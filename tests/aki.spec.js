@@ -699,3 +699,30 @@ test('カレンダーの切り替え: 上のボタンを押すと、そのカレ
   await fam.click();
   await expect(sat).toContainText('20:00 〜 23:00');
 });
+
+test('追加待ち: ブックマークで「コピー」してから「追加できた」を押すと、そのまま取り込み直してTimeTreeの予定として出る', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.clock.install({ time: NOW });
+  const { json } = await runBookmarklet(page);
+  await openApp(page);
+  await importJson(page, json);
+  await page.click('.seg [data-view="add"]');
+  const f = page.locator('#add-form');
+  await f.locator('[name="title"]').fill('カラオケ');
+  await f.locator('[name="date"]').fill('2026-11-28');
+  await f.locator('[name="start"]').fill('20:00');
+  await f.locator('[name="end"]').fill('21:00');
+  await f.locator('button[type="submit"]').click();
+  await page.click('[data-close]');
+  // TimeTreeで追加 → 読み直した予定を「コピー」した
+  const data = JSON.parse(json);
+  data.events.push({ id: 'new', cal: '11', title: 'カラオケ', allDay: false, s: at(2026, 11, 28, 20), e: at(2026, 11, 28, 21), stz: 'Asia/Tokyo', etz: 'Asia/Tokyo' });
+  await page.evaluate((t) => navigator.clipboard.writeText(t), JSON.stringify(data));
+  await page.click('#add-extra #pending-done');
+  await expect(page.locator('#add-extra')).not.toContainText('追加待ち');
+  const st = await page.evaluate(() => JSON.parse(localStorage.getItem('akiJikan')));
+  const k = st.events.filter((e) => e.title === 'カラオケ');
+  expect(k).toHaveLength(1);
+  expect(k[0].id).toBe('tt:new');
+  expect(k[0].pending).toBeFalsy();
+});

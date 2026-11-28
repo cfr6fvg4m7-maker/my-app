@@ -478,7 +478,7 @@ function renderAdd() {
     <h3>TimeTreeに追加待ち(${pend.length}件)</h3>
     <ul class="dlist">${pend.map((e) => `<li><button type="button" class="dl-head" data-ev="${esc(e.id)}" data-s="${e.s}"><span>${esc(e.title)}</span><span class="small muted">${esc(md(e.s))} ${e.allDay ? '終日' : esc(hhmm(e.s))}</span></button></li>`).join('')}</ul>
     <button type="button" class="btn wide" id="pending-copy">まとめてコピーしてTimeTreeを開く</button>
-    <button type="button" class="btn wide" id="pending-done">TimeTreeに追加できた(追加待ちから消す)</button>` : `
+    <button type="button" class="btn wide" id="pending-done">TimeTreeに追加できた(取り込み直す)</button>` : `
     <p class="hint">入れた予定は、TimeTreeのブックマーク「TimeTree取込」→「コピーした予定をTimeTreeに追加」でTimeTreeに入ります。</p>`;
 }
 
@@ -691,7 +691,16 @@ document.addEventListener('click', async (e) => {
   if (t.dataset.add !== undefined) { openAdd(t.dataset.add, t.dataset.addEnd); return; }
   if (t.dataset.fill !== undefined) { fillTime(Number(t.dataset.fill), Number(t.dataset.fillEnd)); return; }
   if (t.id === 'pending-copy') { copyPendingAndGuide(); return; }
-  if (t.id === 'pending-done') { markPendingDone(); return; }
+  if (t.id === 'pending-done') {
+    // ブックマークで「コピー」してあれば、そのまま取り込み直す(TimeTreeに入った予定がアプリに出る)
+    let text = '';
+    try { text = await navigator.clipboard.readText(); } catch { text = ''; }
+    let data = null;
+    try { data = JSON.parse(String(text).trim()); } catch { data = null; }
+    if (data && data.kind === 'aki-timetree') { importText(text); markPendingDone(true); return; }
+    markPendingDone();
+    return;
+  }
   if (t.id === 'pending-not-yet') { state.ui.sentAt = null; save(); closeSheet(); return; }
   if (t.dataset.unpend) {
     state.events = state.events.filter((x) => x.id !== t.dataset.unpend);
@@ -830,14 +839,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 追加待ちを「追加できた」にする: 次にTimeTreeを取り込むまでは、ふつうの予定として空き時間から外しておく
-function markPendingDone() {
+function markPendingDone(quiet) {
   const n = pendingEvents().length;
   for (const e of state.events) if (e.pending) { e.pending = false; e.added = true; }
   state.ui.sentAt = null;
   save();
   closeSheet();
   render();
-  if (n) toast(`追加待ちから消しました(${n}件)`);
+  if (n && !quiet) toast(`追加待ちから消しました(${n}件)。TimeTreeを取り込み直すと、TimeTreeの予定として出ます`);
 }
 
 // TimeTreeから戻ってきたとき、追加待ちがあれば「追加できた?」と聞く
@@ -846,7 +855,7 @@ function askPendingDone() {
   if (!sent || !pendingEvents().length || now() - sent < 5000 || $('#sheet').open) return;
   openSheet('TimeTreeに追加できましたか?', `
     <ul class="timeline">${pendingEvents().sort((a, b) => a.s - b.s).map((e) => `<li class="tl tl-pending"><span class="tt">${esc(md(e.s))} ${e.allDay ? '終日' : esc(hhmm(e.s))}</span>${esc(e.title)}</li>`).join('')}</ul>
-    <button type="button" class="btn primary wide" id="pending-done">追加できた(追加待ちから消す)</button>
+    <button type="button" class="btn primary wide" id="pending-done">追加できた(取り込み直す)</button>
     <button type="button" class="btn wide" id="pending-not-yet">まだ</button>`);
 }
 

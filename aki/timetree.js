@@ -14,7 +14,7 @@
  */
 (function () {
   // 中身を変えたら上げる(画面に「第◯版」と出るので、古いブックマークかどうか分かる)
-  var VERSION = 4;
+  var VERSION = 5;
   var APP_URL = '__APP_URL__';
   // 「自動で最新になるコード」(このファイルを読み込む形)で実行されたときは、読み込み元からアプリのURLを求める
   if (APP_URL.indexOf('http') !== 0 && document.currentScript && document.currentScript.src) {
@@ -175,7 +175,7 @@
     var json = JSON.stringify(out);
     clear();
     msg.textContent = (prefix || '') + out.calendars.length + '個のカレンダー・' + out.events.length + '件の予定を読み取りました';
-    sub.textContent = '「コピー」を押してから、空き時間アプリに戻って「貼り付けて取り込む」を押してください。';
+    sub.textContent = (prefix ? '最後に「コピー」を押して、空き時間アプリに戻り「追加できた」を押してください(アプリに反映されます)。' : '「コピー」を押してから、空き時間アプリに戻って「貼り付けて取り込む」を押してください。');
 
     var ta = document.createElement('textarea');
     ta.value = json;
