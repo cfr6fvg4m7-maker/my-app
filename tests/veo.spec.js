@@ -1,0 +1,75 @@
+// Veo ハイライト編集(veo/): クリップの読み込み・スコアの自動計算・動画の書き出し(速いモード／ふつうモード)
+const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+
+const clip = (file, name) => ({ name, mimeType: 'video/mp4', buffer: fs.readFileSync(path.join(__dirname, 'fixtures/veo', file)) });
+// clip-a: 4秒、clip-b: 3秒(どちらも 640x360・30fps・H.264＋AAC)
+
+async function addClips(page) {
+  await page.fill('#L', '文教大学');
+  await page.fill('#R', '西武文理大学');
+  await page.setInputFiles('#file', [clip('clip-b.mp4', 'b_30分.mp4'), clip('clip-a.mp4', 'a_12分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+}
+
+async function exportVideo(page) {
+  await page.click('#exp');
+  await expect(page.locator('#ps')).toContainText(/完成|失敗/, { timeout: 60_000 });
+  await expect(page.locator('#ps')).toContainText('完成');
+  return page.evaluate(async () => {
+    const v = document.getElementById('ov');
+    if (v.readyState < 1) await new Promise((r) => { v.onloadedmetadata = r; });
+    return { mode: document.body.dataset.mode, w: v.videoWidth, h: v.videoHeight, size: (await (await fetch(v.src)).blob()).size };
+  });
+}
+
+test('ファイル名の「◯分」を読み取り、何分順に並べる。得点からスコアを数える', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await addClips(page);
+  await expect(page.locator('#list .minin').nth(0)).toHaveValue('12');
+  await expect(page.locator('#list .minin').nth(1)).toHaveValue('30');
+  await page.locator('#list .it').nth(1).locator('select').selectOption('goal');
+  await expect(page.locator('#list .it').nth(1).locator('[data-a=sa]')).toHaveAttribute('placeholder', '1');
+  await expect(page.locator('#list .it').nth(1).locator('[data-a=scorer]')).toBeVisible();
+  await expect(page.locator('#cnt')).toHaveText('2本 ・ 合計0:07');
+});
+
+test('速いモードで1本のMP4にして、チャプターを作る', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await addClips(page);
+  await page.locator('#list .it').nth(1).locator('select').selectOption('goal');
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  expect([r.w, r.h]).toEqual([640, 360]);
+  expect(r.size).toBeGreaterThan(10_000);
+  const d = await page.evaluate(() => document.getElementById('ov').duration);
+  expect(d).toBeGreaterThan(6.5);
+  expect(d).toBeLessThan(7.5);
+  await expect(page.locator('#chap')).toHaveValue('0:00 12分 チャンス\n0:04 30分 ゴール');
+});
+
+test('はじめを切ったクリップも書き出せる(キーフレームの途中から)', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await addClips(page);
+  const first = page.locator('#list .it').nth(0);
+  await first.locator('summary').click();
+  await first.locator('button[data-a=ts][data-d="1"]').click();
+  await page.locator('#list .it').nth(0).locator('button[data-a=ts][data-d="1"]').click(); // はじめ2秒カット → 2秒
+  await expect(page.locator('#cnt')).toHaveText('2本 ・ 合計0:05');
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  const d = await page.evaluate(() => document.getElementById('ov').duration);
+  expect(d).toBeGreaterThan(4.5);
+  expect(d).toBeLessThan(5.5);
+  await expect(page.locator('#chap')).toHaveValue('0:00 12分 チャンス\n0:02 30分 チャンス');
+});
+
+test('ふつうモード(再生しながら録画)でも作れる', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/veo/index.html?mode=normal');
+  await addClips(page);
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('normal');
+  expect(r.size).toBeGreaterThan(10_000);
+});
