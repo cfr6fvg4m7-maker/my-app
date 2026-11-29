@@ -174,7 +174,7 @@ const MODE=new URLSearchParams(location.search).get('mode');
 const FAST=MODE!=='normal'&&typeof VideoEncoder!=='undefined'&&typeof VideoDecoder!=='undefined'&&typeof VideoFrame!=='undefined'&&!!window.MP4Box&&!!window.Mp4Muxer;
 const PORDER={kick1:-1,kick2:45.5,end:999};
 let S={L:'',R:'',LL:'',RL:'',LLo:'',RLo:'',LW:true,RW:true,LC:'#b13fe6',RC:'#3d63e6',LCm:false,RCm:false};
-let clips=[],lastDel=null,dl=null,outBlob=null,outExt='mp4',cancel=false,previewEnd=null;
+let fastErr='',clips=[],lastDel=null,dl=null,outBlob=null,outExt='mp4',cancel=false,previewEnd=null;
 const img={L:null,R:null};
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),1800)};
 const Lname=()=>S.L.trim()||'ホーム',Rname=()=>S.R.trim()||'アウェイ';
@@ -347,6 +347,14 @@ function overlay(ctx,c,W,H,prog){
   else scoreboard(ctx,24*s,22*s,56*s,a,b,false);
   caption(ctx,textOf(c),H,s,c.type==='kick1'||c.type==='kick2');
 }
+// テロップは「ゴール前／後」でしか変わらないので、1回だけ描いて使い回す（影つき文字の描画が重いため）
+const ovCache=new Map();
+function overlayFast(ctx,c,W,H,prog){
+  const st=c.type==='end'?'e':isGoal(c)&&prog>=goalFrac(c)?'a':'b',key=c.id+st+W+'x'+H;
+  let o=ovCache.get(key);
+  if(!o){o=document.createElement('canvas');o.width=W;o.height=H;overlay(o.getContext('2d'),c,W,H,prog);ovCache.set(key,o)}
+  ctx.drawImage(o,0,0);
+}
 function drawPreview(){const p=$('pv'),x=p.getContext('2d');x.clearRect(0,0,p.width,p.height);const[a,b]=finalScore();scoreboard(x,p.width/2,15,120,a,b,true)}
 
 
@@ -380,14 +388,17 @@ async function exportFast(list2,total,t0){
   const first=await demux(list2[0].file),fv=first.info.videoTracks[0];if(!fv)throw new Error('no video');
   sizeCanvas(fv.video.width,fv.video.height);
   const W=cv.width,H=cv.height;let codec=null;
-  for(const c of ['avc1.640028','avc1.4d0028','avc1.42E028','avc1.42E01F']){try{const r=await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:6e6,framerate:30});if(r.supported){codec=c;break}}catch(e){}}
-  if(!codec)throw new Error('no encoder');
+  // ハードウェア（速い）を優先し、だめならふつうの設定で
+  let extra={};
+  find:for(const x of [{hardwareAcceleration:'prefer-hardware'},{}])for(const c of ['avc1.640028','avc1.4d0028','avc1.42E028','avc1.42E01F']){try{const r=await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:6e6,framerate:30,...x});if(r.supported){codec=c;extra=x;break find}}catch(e){}}
+  if(!codec)throw new Error('この端末ではMP4を作れません（エンコーダなし）');
+  ovCache.clear();
   const fa=first.info.audioTracks[0];
   const aCfg=fa&&/^mp4a/.test(fa.codec)?{codec:fa.codec,sampleRate:fa.audio.sample_rate,numberOfChannels:fa.audio.channel_count,description:aDesc(first.mp4,fa.id)}:null;
   const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},audio:aCfg?{codec:'aac',sampleRate:aCfg.sampleRate,numberOfChannels:aCfg.numberOfChannels}:undefined,fastStart:'in-memory',firstTimestampBehavior:'offset'});
   let err=null;
   const enc=new VideoEncoder({output:(ch,meta)=>muxer.addVideoChunk(ch,meta),error:e=>{err=e}});
-  enc.configure({codec,width:W,height:H,bitrate:6e6,framerate:30,avc:{format:'avc'}});
+  enc.configure({codec,width:W,height:H,bitrate:6e6,framerate:30,...extra,avc:{format:'avc'}});
   let outBase=0,lastKey=-1e12,aFirst=true,doneUs=0;
   const chap=[];
   for(let i=0;i<list2.length&&!cancel;i++){
@@ -400,7 +411,7 @@ async function exportFast(list2,total,t0){
       const t=fr.timestamp;
       if(t<tsU-2000||t>endU||err){fr.close();return}
       fitSrc(fr,fr.displayWidth,fr.displayHeight);fr.close();
-      overlay(ctx,c,W,H,(t-tsU)/span);
+      overlayFast(ctx,c,W,H,(t-tsU)/span);
       const ot=Math.max(0,base+(t-tsU)),key=ot-lastKey>=2e6;
       const vf=new VideoFrame(cv,{timestamp:ot,duration:33333});enc.encode(vf,{keyFrame:key});vf.close();if(key)lastKey=ot;
       doneUs=base+(t-tsU);progress(doneUs/1e6,total,t0,label);
@@ -409,7 +420,7 @@ async function exportFast(list2,total,t0){
     for(let j=k0;j<vs.length&&!cancel&&!err;j++){
       const sm=vs[j];if(us(sm.dts)>endU+5e5&&us(sm.cts)>endU)break;
       dec.decode(new EncodedVideoChunk({type:sm.is_sync?'key':'delta',timestamp:us(sm.cts),duration:us(sm.duration),data:sm.data}));
-      while((dec.decodeQueueSize>6||enc.encodeQueueSize>6)&&!err)await sleep(4);
+      while((dec.decodeQueueSize>16||enc.encodeQueueSize>16)&&!err)await sleep(2);
     }
     await dec.flush();dec.close();
     if(err)throw err;
@@ -469,17 +480,17 @@ $('exp').onclick=async()=>{
   $('exp').disabled=true;$('prog').hidden=false;$('out').hidden=true;$('ps').textContent='準備中…';$('pb').style.width='0';
   try{await Promise.all(['900 40px "Noto Sans JP"','900 40px "Noto Serif JP"','700 40px "Noto Serif JP"'].map(f=>document.fonts.load(f,'前半開始試合終了0123456789分ゴール')))}catch(e){}
   const list2=clips.slice(),total=list2.reduce((x,c)=>x+len(c),0),t0=performance.now();
-  let r=null;
+  let r=null;fastErr='';
   try{
     if(FAST&&list2.every(c=>c.file)){
       try{r=await exportFast(list2,total,t0)}
-      catch(e){if(cancel)throw e;console.warn(e);toast('速いモードが使えないため、ふつうモードで作ります');r=await exportRealtime(list2,total,performance.now())}
+      catch(e){if(cancel)throw e;console.warn(e);fastErr=(e&&e.message)||String(e);toast('速いモードが使えないため、ふつうモードで作ります');r=await exportRealtime(list2,total,performance.now())}
     }else r=await exportRealtime(list2,total,t0);
     if(!r){toast('中止しました');$('prog').hidden=true;return}
     outBlob=r.blob;outExt=r.ext;document.body.dataset.mode=r.fast?'fast':'normal';
     $('ov').src=URL.createObjectURL(outBlob);$('out').hidden=false;$('pb').style.width='100%';
     const took=(performance.now()-t0)/1000;
-    $('ps').textContent=`完成！（${secTxt(took)}かかりました）`;
+    $('ps').textContent=`完成！（${secTxt(took)}かかりました・${r.fast?'速いモード':'ふつうモード'}）`+(fastErr?`　速いモードが使えなかった理由：${fastErr}`:!FAST&&MODE!=='normal'?'　この端末は速いモードに対応していません':'');
     $('save').hidden=false;
     $('chap').value=r.chap.join('\n');
   }catch(err){toast('動画を作れませんでした');$('ps').textContent='失敗：'+(err&&err.message||err)}
