@@ -138,7 +138,8 @@ details.more .ed{padding:0 0 12px}
 
   <section class="card">
     <h2><b>3</b>クリップを入れる<small id="cnt"></small></h2>
-    <label class="btn big">クリップをえらぶ（何本でも）<input type="file" id="file" accept="video/*" multiple></label>
+    <label class="btn big">クリップをえらぶ（何本でも）<input type="file" id="file" accept="video/*,.zip,application/zip" multiple></label>
+    <p class="hint"><a href="veo-import.html" style="color:inherit;font-weight:700">Veoのクリップをまとめて取り込むには（Veo取込）</a></p>
     <p class="hint">Veoで保存したクリップや、自分で切った動画を選んでください。あとから追加もできます。スコアは得点・失点から自動で数えます。違うときだけ入れてください。</p>
     <div class="stage" id="stage" hidden style="margin-top:12px;position:relative"><video id="v" playsinline controls></video>
       <div id="pickov" hidden><p id="pickmsg"></p><button id="pickno">やめる</button></div></div>
@@ -301,13 +302,33 @@ function render(){
     </div></details></div>`}).join('');
 }
 let ordSeq=0;
+// 「Veo取込」で保存したZIP（無圧縮）から、中の動画を取り出す（中身はコピーせず、ZIPの一部をそのまま使う）
+async function unzipVideos(z){
+  const tail=new DataView(await z.slice(Math.max(0,z.size-65558)).arrayBuffer());let e=-1;
+  for(let i=tail.byteLength-22;i>=0;i--)if(tail.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('ZIPを読めませんでした');
+  const n=tail.getUint16(e+10,true),cs=tail.getUint32(e+12,true),co=tail.getUint32(e+16,true);
+  const cd=new DataView(await z.slice(co,co+cs).arrayBuffer()),dec=new TextDecoder(),out=[];
+  for(let i=0,p=0;i<n;i++){
+    const method=cd.getUint16(p+10,true),size=cd.getUint32(p+20,true),nl=cd.getUint16(p+28,true),xl=cd.getUint16(p+30,true),cl=cd.getUint16(p+32,true),lo=cd.getUint32(p+42,true);
+    const name=dec.decode(new Uint8Array(cd.buffer,p+46,nl));p+=46+nl+xl+cl;
+    if(!/\.(mp4|mov|m4v)$/i.test(name)||name.startsWith('__MACOSX'))continue;
+    if(method!==0)throw new Error('圧縮されたZIPは読めません（Veo取込で保存したZIPを使ってください）');
+    const lh=new DataView(await z.slice(lo,lo+30).arrayBuffer()),start=lo+30+lh.getUint16(26,true)+lh.getUint16(28,true);
+    out.push(new File([z.slice(start,start+size)],name.split('/').pop(),{type:'video/mp4'}));
+  }
+  return out;
+}
 $('file').onchange=async e=>{
-  const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+  let fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+  const zips=fs.filter(f=>/\.zip$/i.test(f.name)||f.type==='application/zip');
+  if(zips.length){fs=fs.filter(f=>!zips.includes(f));for(const z of zips){try{fs.push(...await unzipVideos(z))}catch(err){toast(z.name+'：'+err.message)}}}
+  if(!fs.length)return;
   for(const f of fs){
     const url=URL.createObjectURL(f);
     const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
     const m=f.name.match(/(\d{1,3})\s*分/);
-    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?m[1]:'',type:'chance',text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
+    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',type:/ゴール/.test(f.name)?'goal':'chance',text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
   }
   sortClips();render();$('stage').hidden=false;
   toast(fs.length+'本 追加しました。何分のシーンかを入れてください');
