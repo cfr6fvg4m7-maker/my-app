@@ -322,7 +322,7 @@ async function unzipVideos(z){
 $('file').onchange=async e=>{
   let fs=[...e.target.files];e.target.value='';if(!fs.length)return;
   const zips=fs.filter(f=>/\.zip$/i.test(f.name)||f.type==='application/zip');
-  if(zips.length){fs=fs.filter(f=>!zips.includes(f));for(const z of zips){try{fs.push(...await unzipVideos(z))}catch(err){toast(z.name+'：'+err.message)}}}
+  if(zips.length){fs=fs.filter(f=>!zips.includes(f));for(const z of zips){try{const got=await unzipVideos(z);if(!got.length)toast(z.name+'：中に動画がありませんでした');fs.push(...got)}catch(err){toast(z.name+'：'+err.message)}}}
   if(!fs.length)return;
   for(const f of fs){
     const url=URL.createObjectURL(f);

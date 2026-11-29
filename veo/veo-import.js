@@ -20,7 +20,7 @@
   host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647';
   var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
   root.innerHTML = '<style>' +
-    '*{box-sizing:border-box}' +
+    '*{box-sizing:border-box}[hidden]{display:none!important}' +
     '.bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:10px;font:15px/1.5 -apple-system,system-ui,sans-serif;color:#111}' +
     '.box{background:#fff;border-radius:14px;padding:14px;width:100%;max-width:640px;max-height:92vh;display:flex;flex-direction:column;gap:10px}' +
     '#body{display:flex;flex-direction:column;gap:10px;min-height:0;flex:1}h1{font-size:18px;margin:0}.sub{font-size:13px;color:#555;margin:0}.err{margin:0;background:#fde8e8;color:#b42318;border-radius:8px;padding:8px 10px;font-weight:700}' +
@@ -69,6 +69,7 @@
     body.innerHTML = '<p class="sub"></p><div class="row"><button data-x="all">全部えらぶ</button><button data-x="none">全部はずす</button></div>' +
       '<div class="list"></div>' +
       '<p class="sub">「何分」は録画の時間から計算した目安です（' + (second ? '後半なので45分を足しています' : '前半として計算') + '）。アプリで直せます。</p>' +
+      '<p class="err" id="many" hidden>本数が多いと、iPhoneでは途中で止まることがあります。15本くらいずつ、何回かに分けると安心です。</p>' +
       '<div class="row"><button class="go" data-x="go"></button><button data-x="close">閉じる</button></div>';
     $('.sub').textContent = title + '：クリップ' + items.length + '本。アプリに入れるクリップを選んでください。';
     var list = $('.list');
@@ -83,7 +84,7 @@
       list.appendChild(l);
     });
     var picked = function () { return [].slice.call(root.querySelectorAll('.list input:checked')).map(function (c) { return items[+c.dataset.i]; }); };
-    var upd = function () { var n = picked().length; $('[data-x=go]').textContent = n ? '選んだ' + n + '本をまとめて保存' : 'クリップを選んでください'; $('[data-x=go]').disabled = !n; };
+    var upd = function () { var n = picked().length; $('[data-x=go]').textContent = n ? '選んだ' + n + '本をまとめて保存' : 'クリップを選んでください'; $('[data-x=go]').disabled = !n; $('#many').hidden = n <= 15; };
     list.addEventListener('change', upd); upd();
     $('[data-x=all]').onclick = function () { root.querySelectorAll('.list input').forEach(function (c) { c.checked = true; }); upd(); };
     $('[data-x=none]').onclick = function () { root.querySelectorAll('.list input').forEach(function (c) { c.checked = false; }); upd(); };
@@ -94,14 +95,14 @@
   // ---- 取ってきてZIP（無圧縮）にする
   var CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
   function crc32(u) { var c = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-  function zip(files) { // files: [{name, data:Uint8Array}]
+  function zip(files) { // files: [{name, blob, crc, size}]（中身はBlobのまま。メモリに全部を持たない）
     var enc = new TextEncoder(), parts = [], central = [], off = 0;
     files.forEach(function (f) {
-      var nm = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+      var nm = enc.encode(f.name), crc = f.crc, sz = f.size;
       var h = new DataView(new ArrayBuffer(30));
       h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
       h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, nm.length, true);
-      parts.push(h.buffer, nm, f.data);
+      parts.push(h.buffer, nm, f.blob);
       var c = new DataView(new ArrayBuffer(46));
       c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
       c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
@@ -127,7 +128,9 @@
       fetch(it.url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(function (b) {
         var base = 'veo_' + two(it.min) + '分_' + typeJa(it.type).replace(/[\\/:*?"<>|\s]/g, '');
         var nm = base, k = 2; while (used[nm]) nm = base + '_' + k++; used[nm] = 1;
-        files.push({ name: nm + '.mp4', data: new Uint8Array(b) });
+        var u = new Uint8Array(b); // CRCを計算したら、すぐBlobにしてメモリから手放す
+        files.push({ name: nm + '.mp4', crc: crc32(u), size: u.length, blob: new Blob([u], { type: 'video/mp4' }) });
+        u = b = null;
         i++; $('.bar i').style.width = (i / sel.length * 100) + '%';
         next();
       }).catch(function (e) { linksOnly(sel, e); });
