@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>使い方 - Veo ハイライト編集</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2fa,#0d0b18);--card:light-dark(#fff,#18152a);--ink:light-dark(#1a1630,#ece9f8);--mute:light-dark(#625c7a,#a29cbc);--line:light-dark(#e0dcef,#2c2745);--soft:light-dark(#f1eefb,#221e38);--grad:linear-gradient(90deg,#9b2fd6,#3d63e6)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--grad);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;justify-content:space-between;gap:12px}
+header h1{margin:0;font-size:22px;font-weight:900;line-height:1.2}
+header a{color:#fff;font-weight:700;font-size:15px;border:1.5px solid rgba(255,255,255,.8);border-radius:99px;padding:8px 14px;text-decoration:none;white-space:nowrap}
+main{max-width:760px;margin:0 auto;padding:14px 12px 48px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+h2{font-size:18px;margin:0 0 8px;font-weight:900;display:flex;align-items:center;gap:10px}
+h2 b{flex:none;width:30px;height:30px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:15px}
+ul{margin:0;padding-left:1.2em}li{margin:4px 0}
+p{margin:0 0 6px}
+.note{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
+.ex{font-size:14px;color:var(--mute)}
+.go{display:flex;align-items:center;justify-content:center;min-height:58px;border-radius:10px;background:var(--grad);color:#fff;font-weight:900;font-size:18px;text-decoration:none}
+</style>
+</head>
+<body>
+<header><h1>使い方</h1><a href="index.html">アプリに戻る</a></header>
+<main>
+  <section class="card">
+    <p>Veoで保存したクリップに、スコアボードと「◯分」の字幕を付けて、1本のハイライト動画にするアプリです。</p>
+    <div class="note">iPhoneのSafariか、PCのChromeで使えます。ログイン不要です。動画はこの端末の中だけで作るので、どこにもアップロードされません。</div>
+  </section>
+
+  <section class="card">
+    <h2>準備</h2>
+    <p>Veoの試合ページで、使いたい場面のクリップを「︙ → Download」で保存しておきます。</p>
+    <p class="ex">試合まるごとの動画ではなく、場面ごとのクリップを使ってください。</p>
+  </section>
+
+  <section class="card">
+    <h2><b>1</b>試合の情報</h2>
+    <p>自分のチーム名と相手チーム名を入れます。</p>
+  </section>
+
+  <section class="card">
+    <h2><b>2</b>スコアボードを作る</h2>
+    <ul>
+      <li>それぞれのチームのエンブレム画像を入れます</li>
+      <li>白い背景がある画像は「白い背景を消す」にチェック</li>
+      <li>背景の色はエンブレムから自動で決まります。「色」で変えることもできます</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2><b>3</b>クリップを入れる</h2>
+    <p>「クリップをえらぶ」で、保存したクリップをまとめて選びます。それぞれのクリップに次を入れます。</p>
+    <ul>
+      <li><b>何分のシーンか</b>（大きい数字の欄。ファイル名に「28分」などがあれば自動で入ります）</li>
+      <li><b>種類</b>：チャンス／ピンチ／得点／失点／前半開始／後半開始／試合終了</li>
+      <li><b>スコア</b>は得点・失点から自動で数えます。違うときだけ入れてください</li>
+      <li><b>得点・失点</b>のときは得点者の名前も入れられます<br><span class="ex">例：4年　〇〇〇〇（〇〇高校）</span></li>
+      <li>「▶」で再生してゴールの瞬間で止め、「▶で止めた位置にする」を押すと、そこでスコアが切り替わって得点者が出ます（空なら自動）</li>
+      <li>はじめ／おわりのカットや順番の変更は「字幕・長さ・順番を変える」から</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2><b>4</b>ハイライト動画を作る</h2>
+    <ul>
+      <li>「動画を作る」を押して待ちます（画面はつけたままにしてください）</li>
+      <li>「動画を保存」→ iPhoneは「ビデオを保存」で写真アプリに入ります</li>
+      <li>「チャプターをコピー」をYouTubeの概要欄に貼ると、場面ごとに飛べるようになります</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2><b>5</b>ほかの動画とつなぐ（使うときだけ）</h2>
+    <ul>
+      <li>オープニングは「ハイライトの前につなぐ」、インタビューなどは「ハイライトの後につなぐ」で入れます</li>
+      <li>↑↓で順番を変えて「つないだ動画を作る」→「つないだ動画を保存」</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>うまくいかないとき</h2>
+    <ul>
+      <li><b>時間がかかりすぎる</b>：試合まるごとの長い動画が入っていないか確かめてください（「長い動画です」と赤字が出ます）</li>
+      <li><b>失敗した</b>：画面に出た「失敗：…」の文字をスクショして、このアプリを教えてくれた人に送ってください</li>
+      <li><b>画面が古いまま</b>：Safariを完全に終了して開き直してください</li>
+    </ul>
+  </section>
+
+  <a class="go" href="index.html">アプリを使う</a>
+</main>
+</body>
+</html>

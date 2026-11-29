@@ -215,3 +215,14 @@ test('⑤ つなぐ動画を入れずに押すと教える', async ({ page }) =>
   await expect(page.locator('#toast')).toHaveText('つなぐ動画を入れてください');
   await expect(page.locator('#jprog')).toBeHidden();
 });
+
+test('使い方ページを開いて、アプリに戻れる', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.click('header >> text=使い方');
+  await expect(page).toHaveURL(/veo\/guide\.html$/);
+  await expect(page.locator('h2')).toContainText(['準備', '1試合の情報', '5ほかの動画とつなぐ（使うときだけ）', 'うまくいかないとき']);
+  const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+  expect(noScroll).toBe(true); // スマホ幅で横にはみ出さない
+  await page.click('header >> text=アプリに戻る');
+  await expect(page).toHaveURL(/veo\/index\.html$/);
+});
