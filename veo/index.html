@@ -66,6 +66,7 @@ summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--mute);min-heig
 .it .ed[hidden]{display:none}
 .adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--mute)}
 .adj button{min-width:46px;padding:0 8px;font-size:14px}
+.warn{font-size:13px;font-weight:700;color:var(--pi);margin-top:2px}
 .none{color:var(--mute);font-size:14px;text-align:center;padding:16px 0;margin:0}
 .pbar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:12px}
 .pbar i{display:block;height:100%;width:0;background:var(--grad);transition:width .2s}
@@ -234,7 +235,7 @@ function render(){
         <div class="mrow">${ph?`<span class="min" style="font-size:20px">${NAME[c.type]}</span>`:`<input class="minin" type="number" inputmode="numeric" data-a="min" value="${esc(c.min??'')}" placeholder="?" aria-label="何分のシーン"><span class="fun">分</span>`}
         <select class="tsel" data-a="type" aria-label="種類">${TYPES.map(t=>`<option value="${t}"${t===c.type?' selected':''}>${NAME[t]}</option>`).join('')}</select>
         <span class="scw">スコア<input class="scin" type="number" inputmode="numeric" data-a="sa" value="${esc(c.sa??'')}" placeholder="${SC[c.id].aft[0]}" aria-label="自分のチームの点">-<input class="scin" type="number" inputmode="numeric" data-a="sb" value="${esc(c.sb??'')}" placeholder="${SC[c.id].aft[1]}" aria-label="相手の点"></span></div>
-        <div class="sub">${esc(c.name)} ・ ${Math.round(len(c))}秒</div></div>
+        <div class="sub">${esc(c.name)} ・ ${Math.round(len(c))}秒</div>${len(c)>600?`<div class="warn">長い動画です（${Math.round(len(c)/60)}分）。試合まるごとの動画なら ✕ で外してください</div>`:''}</div>
       <div class="act"><button class="play" data-a="play" aria-label="再生">▶</button><button data-a="del" aria-label="削除">✕</button></div>
     </div>
     ${isGoal(c)?`<div class="gb">
@@ -391,6 +392,27 @@ async function scan(file){
   if(!info)throw new Error('動画の中身を読めませんでした（MP4/MOVではない？）');
   return {mp4,info};
 }
+// 使う部分のサンプルだけをファイルから読む（試合まるごとの長い動画でも、全部はメモリに入れない）
+async function loadRange(file,sc,tsU,endU){
+  const {mp4,info}=sc,vt=info.videoTracks[0];
+  const tv=mp4.getTrackById(vt.id),vsAll=tv&&tv.samples;
+  if(info.isFragmented||!vsAll||!vsAll.length||vsAll.length<vt.nb_samples)return demux(file); // 分割形式などは全部読む
+  const us=(x,ts)=>x*1e6/ts,need=[],samples={};
+  let k0=0;for(let j=0;j<vsAll.length;j++){if(vsAll[j].is_sync&&us(vsAll[j].cts,vt.timescale)<=tsU)k0=j;if(us(vsAll[j].dts,vt.timescale)>tsU)break}
+  const vs=[];for(let j=k0;j<vsAll.length;j++){const sm=vsAll[j];if(us(sm.dts,vt.timescale)>endU+5e5&&us(sm.cts,vt.timescale)>endU)break;vs.push(sm);need.push(sm)}
+  samples[vt.id]=vs;
+  const at=info.audioTracks[0];
+  if(at){const ta=mp4.getTrackById(at.id),as=[];for(const sm of (ta&&ta.samples)||[]){const t=us(sm.cts,at.timescale);if(t<tsU)continue;if(t>=endU)break;as.push(sm);need.push(sm)}samples[at.id]=as}
+  need.sort((a,b)=>a.offset-b.offset);
+  const WIN=32<<20;
+  for(let i=0;i<need.length;){
+    const st=need[i].offset;let j=i;while(j<need.length&&need[j].offset+need[j].size-st<=WIN)j++;if(j===i)j=i+1;
+    const en=Math.max(...need.slice(i,j).map(x=>x.offset+x.size)),buf=await file.slice(st,en).arrayBuffer();
+    for(let k=i;k<j;k++){const x=need[k];x.data=new Uint8Array(buf,x.offset-st,x.size)}
+    i=j;
+  }
+  return {mp4,info,samples};
+}
 const AAC_RATES=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350];
 // 音のないところに入れる無音のAACフレーム（AAC-LC、1024サンプル）
 const AAC_SILENT={1:[0x00,0xc8,0x00,0x80,0x23,0x80],2:[0x21,0x00,0x49,0x90,0x02,0x19,0x00,0x23,0x80]};
@@ -399,6 +421,7 @@ function aDesc(mp4,id){try{const e=mp4.getTrackById(id).mdia.minf.stbl.stsd.entr
 // 周波数やチャンネル数が違うクリップの音：いったん音に戻してから作り直す
 async function reencodeAudio(file,tsU,endU,base,aT,putA){
   if(typeof AudioEncoder==='undefined'||typeof AudioData==='undefined')return false;
+  if(file.size>400e6)return false; // 試合まるごとなど大きすぎる動画は音を作り直さない（メモリ不足になるため）
   const cfg={codec:'mp4a.40.2',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels,bitrate:128000};
   try{if(!(await AudioEncoder.isConfigSupported(cfg)).supported)return false}catch(e){return false}
   let ab;try{ab=await new OfflineAudioContext(aT.numberOfChannels,1,aT.sampleRate).decodeAudioData(await file.arrayBuffer())}catch(e){return false}
@@ -417,10 +440,10 @@ async function reencodeAudio(file,tsU,endU,base,aT,putA){
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function exportFast(list2,total,t0){
   // 下見：全部のクリップが読めるか先に確かめ、音声の形（周波数・チャンネル数）を決める
-  const votes={};
+  const votes={},scans=[];
   for(let i=0;i<list2.length;i++){
-    const c=list2[i];let sc;
-    try{sc=await scan(c.file)}catch(e){throw new Error(`${i+1}本目（${c.name}）：${e.message}`)}
+    const c=list2[i];let sc;$('ps').textContent=`準備中…（${i+1}/${list2.length}本目を確認）`;
+    try{sc=await scan(c.file);scans.push(sc)}catch(e){throw new Error(`${i+1}本目（${c.name}）：${e.message}`)}
     const vt=sc.info.videoTracks[0];if(!vt)throw new Error(`${i+1}本目（${c.name}）に映像がありません`);
     let ok=false;try{ok=(await VideoDecoder.isConfigSupported({codec:vt.codec,codedWidth:vt.video.width,codedHeight:vt.video.height,description:vDesc(sc.mp4,vt.id)})).supported}catch(e){}
     if(!ok)throw new Error(`${i+1}本目（${c.name}）は${/^(hvc|hev)/.test(vt.codec)?'HEVC（iPhoneの高効率）':vt.codec}形式で、この端末の速いモードでは読めません`);
@@ -429,7 +452,7 @@ async function exportFast(list2,total,t0){
   }
   const best=Object.entries(votes).sort((a,b)=>b[1]-a[1])[0];
   const aT=best?{sampleRate:+best[0].split('/')[0],numberOfChannels:+best[0].split('/')[1]}:null;
-  const first=await demux(list2[0].file),fv=first.info.videoTracks[0];
+  const fv=scans[0].info.videoTracks[0];
   sizeCanvas(fv.video.width,fv.video.height);
   const W=cv.width,H=cv.height;let codec=null;
   // ハードウェア（速い）を優先し、だめならふつうの設定で
@@ -454,8 +477,10 @@ async function exportFast(list2,total,t0){
   let outBase=0,lastKey=-1e12,doneUs=0;
   const chap=[];
   for(let i=0;i<list2.length&&!cancel;i++){
-    const c=list2[i],d=i===0?first:await demux(c.file),vt=d.info.videoTracks[0];
-    const vs=d.samples[vt.id]||[],tsU=c.ts*1e6,endU=((c.dur||vt.duration/vt.timescale)-c.te)*1e6,span=endU-tsU,us=x=>x*1e6/vt.timescale;
+    const c=list2[i],vt0=scans[i].info.videoTracks[0],tsU=c.ts*1e6,endU=((c.dur||vt0.duration/vt0.timescale)-c.te)*1e6,span=endU-tsU;
+    $('ps').textContent=`${i+1}/${list2.length}　${chapName(c)}　読み込み中…`;
+    const d=await loadRange(c.file,scans[i],tsU,endU),vt=d.info.videoTracks[0];
+    const vs=d.samples[vt.id]||[],us=x=>x*1e6/vt.timescale;
     chap.push((i===0?'0:00':fmt(outBase/1e6))+' '+chapName(c));
     let k0=0;for(let j=0;j<vs.length;j++){if(vs[j].is_sync&&us(vs[j].cts)<=tsU)k0=j;if(us(vs[j].dts)>tsU)break}
     const base=outBase,label=`${i+1}/${list2.length}　${chapName(c)}`;
@@ -482,10 +507,11 @@ async function exportFast(list2,total,t0){
     const at=d.info.audioTracks[0];
     if(aT&&at){
       if(at.codec==='mp4a.40.2'&&at.audio.sample_rate===aT.sampleRate&&at.audio.channel_count===aT.numberOfChannels){
-        for(const sm of (d.samples[at.id]||[])){const t=sm.cts*1e6/at.timescale;if(t<tsU||t>=endU)continue;putA(sm.data,base+(t-tsU),sm.duration*1e6/at.timescale)}
+        for(const sm of (d.samples[at.id]||[])){const t=sm.cts*1e6/at.timescale;if(t<tsU||t>=endU||!sm.data)continue;putA(sm.data,base+(t-tsU),sm.duration*1e6/at.timescale)}
       }else if(!(await reencodeAudio(c.file,tsU,endU,base,aT,putA)))aNote.push(i+1);
     }
     putA(null,base+span-aFrame*.5,0);
+    for(const id in d.samples)for(const sm of d.samples[id])sm.data=null; // メモリを返す
     outBase+=span;
   }
   if(cancel){try{enc.close()}catch(e){}return null}
@@ -535,6 +561,8 @@ async function exportRealtime(list2,total,t0){
 async function makeVideo(forceNormal){
   if(!clips.length)return;
   sortClips();render();
+  const longs=clips.filter(c=>len(c)>600);
+  if(longs.length&&!confirm(`${longs.map(c=>c.name+'（'+Math.round(len(c)/60)+'分）').join('、')} は長い動画です。全部使うと時間がかかります。このまま作りますか？`))return;
   const miss=clips.filter(c=>!PHASES.includes(c.type)&&!hasMin(c)).length;if(miss)toast(`${miss}本 何分かが空です（字幕なしで作ります）`);
   cancel=false;previewEnd=null;v.pause();
   $('exp').disabled=true;$('prog').hidden=false;$('out').hidden=true;$('ps').textContent='準備中…';$('pb').style.width='0';

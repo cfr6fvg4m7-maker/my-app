@@ -146,3 +146,18 @@ test('速いモードで読めない動画(HEVCなど)は、理由を出して�
   if (ps.includes('失敗')) expect(ps).toContain('2本目（b_30分.mp4）は、この端末では再生できない形式です');
   else expect(ps).toContain('ふつうモード');
 });
+
+test('10分を超える動画は「長い動画です」と出し、書き出す前に確かめる', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4'), clip('long.mp4', 'match.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await expect(page.locator('#list .warn')).toHaveText('長い動画です（10分）。試合まるごとの動画なら ✕ で外してください');
+  let msg = '';
+  page.once('dialog', (d) => { msg = d.message(); d.dismiss(); });
+  await page.click('#exp');
+  await expect.poll(() => msg).toContain('match.mp4（10分） は長い動画です');
+  await expect(page.locator('#prog')).toBeHidden(); // やめたので作らない
+  // ✕ で外すと警告は消える
+  await page.locator('#list .it', { hasText: 'match.mp4' }).locator('button[data-a=del]').click();
+  await expect(page.locator('#list .warn')).toHaveCount(0);
+});
