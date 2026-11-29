@@ -281,3 +281,20 @@ test('16本以上選ぶと「何回かに分けると安心」と出る', async 
   for (let i = 0; i < 3; i++) await ov.locator('label.it input').nth(i).uncheck();
   await expect(ov.locator('#many')).toBeHidden(); // 15本に減らすと消える
 });
+
+test('ほかの人が使うための案内：アプリ③→使い方→登録ページ→PC用のドラッグボタン', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.click('a.vi');
+  await expect(page).toHaveURL(/guide\.html#veo$/);
+  await expect(page.locator('#veo h2')).toHaveText('Veoからクリップを取り込む');
+  await expect(page.locator('#first')).toContainText('部のチームに参加しているアカウント');
+  await page.locator('#first a', { hasText: 'Veo取込の設定ページ' }).click();
+  await expect(page).toHaveURL(/veo-import\.html$/);
+  await expect(page.locator('h1')).toHaveText('Veo取込の登録');
+  await expect(page.locator('#st')).toHaveText('準備できました。');
+  await expect(page.locator('#drag')).toHaveAttribute('href', /^javascript:/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // 使い方ページの「うまくいかないとき」にVeo取込のことが書いてある
+  await page.goto('/veo/guide.html');
+  for (const t of ['試合のページで押してください', 'クリップの一覧を読めませんでした', 'まとめて取ってこられませんでした']) await expect(page.locator('main')).toContainText(t);
+});

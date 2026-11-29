@@ -61,4 +61,6 @@
 - 調べた結果：`/api/app/matches/<slug>/highlights/` がクリップの配列（id, start=録画の秒, duration, type=goal/shot_on_goal など, videos[].url=c.veocdn.com の署名付きmp4）を返す。`/api/app/matches/<slug>/` に title（例「TRMvs 駿河台大学 前半」）
 - 本物：`veo-import.html`／`veo-import.js`。試合ページで押す → 一覧（全部チェック済み）→ 選んだクリップを取ってきて無圧縮ZIP（`Veo_<slug>.zip`）で保存。中のファイル名は `veo_48分_ゴール.mp4` の形（何分＝録画の分+1、タイトルに「後半」があれば+45）
 - アプリの③はZIPも選べる（無圧縮ZIPを読んで、中の動画をそのまま使う）。ファイル名に「ゴール」があれば種類を「得点」にする
-- c.veocdn.com がほかのページからの読み込みを許していないと取ってこられない → そのときは1本ずつのリンク一覧に切り替える。**実機で未確認**
+- c.veocdn.com がほかのページからの読み込みを許していないと取ってこられない → そのときは1本ずつのリンク一覧に切り替える
+- **2026-11-29 持ち主のiPhoneで本物のVeoから取り込めることを確認済み**
+- ほかの部員向けの案内：使い方ページの「はじめての人へ」（#first）と「Veoからクリップを取り込む」（#veo）、登録ページ veo-import.html（iPhone・PCのドラッグ）。アプリ③の「Veoからまとめて取り込むには」→ guide.html#veo

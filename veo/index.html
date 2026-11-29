@@ -63,6 +63,7 @@ summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--mute);min-heig
 .adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--mute)}
 .adj button{min-width:46px;padding:0 8px;font-size:14px}
 .warn{font-size:13px;font-weight:700;color:var(--pi);margin-top:2px}
+.vi{display:flex;align-items:center;justify-content:center;margin-top:8px;text-decoration:none;font-size:15px;min-height:46px}
 .jit{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 0;background:var(--card)}
 .jit .bar{align-self:stretch;background:var(--ph)}.jit.hl .bar{background:var(--go)}
 .jit .nm{font-weight:900}.jit .act{display:flex;gap:6px}.jit .act button{min-width:46px;padding:0 8px}
@@ -139,7 +140,7 @@ details.more .ed{padding:0 0 12px}
   <section class="card">
     <h2><b>3</b>クリップを入れる<small id="cnt"></small></h2>
     <label class="btn big">クリップをえらぶ（何本でも）<input type="file" id="file" accept="video/*,.zip,application/zip" multiple></label>
-    <p class="hint"><a href="veo-import.html" style="color:inherit;font-weight:700">Veoのクリップをまとめて取り込むには（Veo取込）</a></p>
+    <a class="btn vi" href="guide.html#veo">Veoからまとめて取り込むには</a>
     <p class="hint">Veoで保存したクリップや、自分で切った動画を選んでください。あとから追加もできます。スコアは得点・失点から自動で数えます。違うときだけ入れてください。</p>
     <div class="stage" id="stage" hidden style="margin-top:12px;position:relative"><video id="v" playsinline controls></video>
       <div id="pickov" hidden><p id="pickmsg"></p><button id="pickno">やめる</button></div></div>

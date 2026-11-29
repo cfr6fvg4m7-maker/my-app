@@ -19,6 +19,7 @@ h2{font-size:18px;margin:0 0 8px;font-weight:900;display:flex;align-items:center
 h2 b{flex:none;width:30px;height:30px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:15px}
 ul,ol{margin:0;padding-left:1.2em}li{margin:4px 0}
 p{margin:0 0 6px}
+a{color:light-dark(#6a2fc8,#c9a6ff);font-weight:700}
 .note{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
 .ex{font-size:14px;color:var(--mute)}
 .go{display:flex;align-items:center;justify-content:center;min-height:58px;border-radius:10px;background:var(--grad);color:#fff;font-weight:900;font-size:18px;text-decoration:none}
@@ -33,10 +34,26 @@ p{margin:0 0 6px}
     <div class="note" style="margin-top:8px"><b>途中でページを開き直すと、入れたクリップは消えます。</b>チーム名・エンブレム・色・画質は、この端末に覚えておくので次回も残ります。</div>
   </section>
 
-  <section class="card">
-    <h2>準備</h2>
-    <p><b>まとめて取り込む（おすすめ）</b>：ブックマーク「<a href="veo-import.html">Veo取込</a>」を使うと、Veoの試合ページからクリップを全部まとめて1つのZIPに保存できます。そのZIPを③で選ぶと、全部一度に入ります（「何分」と、ゴールのクリップは「得点」も自動で入ります）。</p>
-    <p><b>1本ずつ</b>：Veoの試合ページで、使いたい場面のクリップを「︙ → Download」で保存しておきます。</p>
+  <section class="card" id="first">
+    <h2>はじめての人へ（1回だけの準備）</h2>
+    <ol>
+      <li><b>アプリを開く</b>：<a href="index.html">このアプリ</a>をSafari（PCはChrome）で開きます。共有ボタン→「ホーム画面に追加」しておくと、次から開きやすくなります</li>
+      <li><b>Veoにログインできるか確かめる</b>：Veo（app.veo.co）に、<b>部のチームに参加しているアカウント</b>でログインできるようにしておきます（試合の映像が見られればOK）</li>
+      <li><b>ブックマーク「Veo取込」を登録する</b>：<a href="veo-import.html">Veo取込の設定ページ</a>を開いて、書いてある手順で登録します（iPhone・PCどちらも1〜2分）</li>
+    </ol>
+  </section>
+
+  <section class="card" id="veo">
+    <h2>Veoからクリップを取り込む</h2>
+    <p><b>まとめて取り込む（おすすめ）</b></p>
+    <ol>
+      <li>Veoにログインして、<b>試合のページ</b>（クリップの一覧が見えるページ）を開く</li>
+      <li>ブックマークの「<b>Veo取込</b>」を押す（iPhoneは本のマーク📖から、PCはブックマークバーから）</li>
+      <li>クリップの一覧が出るので、入れたいものにチェック（最初は全部チェック済み）→「<b>まとめて保存</b>」→「<b>ダウンロード</b>」</li>
+      <li>このアプリの③「<b>クリップをえらぶ</b>」→「ファイルを選択」→「ダウンロード」の中の <b>Veo_〜.zip</b> を選ぶ</li>
+    </ol>
+    <p class="ex">「何分」は録画の時間から計算した目安です（「後半」の試合は45分を足します）。ずれていたら③で直してください。Veoが「ゴール」と付けたクリップは「得点」で入ります（相手のゴールなら「失点」に直す）。本数が多いとき（16本以上）は、何回かに分けると安心です。</p>
+    <p style="margin-top:8px"><b>1本ずつ</b>：Veoの試合ページで、クリップの「︙ → Download」で保存して、③で選びます。</p>
     <p class="ex">試合まるごとの動画ではなく、場面ごとのクリップを使ってください。</p>
   </section>
 
@@ -116,6 +133,9 @@ p{margin:0 0 6px}
       <li><b>一部のクリップの音が入らない</b>：「音も入れて作り直す」ボタンが出たら押してください（時間はかかります）</li>
       <li><b>失敗した</b>：画面に出た「失敗：…」の文字をスクショして、このアプリを教えてくれた人に送ってください</li>
       <li><b>画面が古いまま</b>：Safariを完全に終了して開き直してください</li>
+      <li><b>「Veo取込」を押しても何も出ない／「試合のページで押してください」と出る</b>：Veoにログインして、試合のページ（URLに /matches/ が入っているページ）を開いてから押してください</li>
+      <li><b>「クリップの一覧を読めませんでした」</b>：Veoからログアウトしているか、その試合を見る権限がありません。部のチームに参加しているアカウントでログインし直してください</li>
+      <li><b>「まとめて取ってこられませんでした」</b>：通信が切れたなどの理由です。下に出るリンクから1本ずつ保存するか、少し待ってもう一度試してください</li>
     </ul>
   </section>
 
