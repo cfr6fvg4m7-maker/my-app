@@ -150,6 +150,10 @@ details.more .ed{padding:0 0 12px}
 
   <section class="card off" id="s3">
     <h2><b>4</b>ハイライト動画を作る</h2>
+    <div class="f" style="font-size:14px;font-weight:700;margin-bottom:10px">画質
+      <div class="seg" id="q" role="group" aria-label="画質"><button data-q="720" aria-pressed="true">720p（速い）</button><button data-q="1080" aria-pressed="false">1080p（きれい）</button></div>
+      <span class="hint" style="margin:0;font-weight:500">1080pは文字やエンブレムがくっきりしますが、作る時間が約2倍かかります。</span>
+    </div>
     <button class="big" id="exp">動画を作る</button>
     <p class="hint" id="eta">画面はつけたままにしてください。</p>
     <div id="prog" hidden><div class="pbar"><i id="pb"></i></div><div class="row" style="justify-content:space-between;margin-top:8px"><span id="ps" class="hint" style="margin:0"></span><button id="stop">中止</button></div></div>
@@ -199,7 +203,7 @@ const TYPES=['chance','pinch','goal','concede','kick1','kick2','end'],PHASES=['k
 const MODE=new URLSearchParams(location.search).get('mode');
 const FAST=MODE!=='normal'&&typeof VideoEncoder!=='undefined'&&typeof VideoDecoder!=='undefined'&&typeof VideoFrame!=='undefined'&&!!window.MP4Box&&!!window.Mp4Muxer;
 const PORDER={kick1:-1,kick2:45.5,end:999};
-let S={L:'',R:'',LL:'',RL:'',LLo:'',RLo:'',LW:true,RW:true,LC:'#b13fe6',RC:'#3d63e6',LCm:false,RCm:false};
+let S={L:'',R:'',LL:'',RL:'',LLo:'',RLo:'',LW:true,RW:true,LC:'#b13fe6',RC:'#3d63e6',LCm:false,RCm:false,q:720};
 let UI={pb:'pb',ps:'ps'},fastErr='',clips=[],lastDel=null,dl=null,outBlob=null,outExt='mp4',cancel=false,previewEnd=null;
 const img={L:null,R:null};
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),1800)};
@@ -272,7 +276,7 @@ function render(){
   const n=clips.length,SC=runScores();
   $('cnt').textContent=n?`${n}本 ・ 合計${fmt(clips.reduce((a,c)=>a+len(c),0))}`:'';
   $('s3').classList.toggle('off',!n);
-  if(n){const t=clips.reduce((a,c)=>a+len(c),0);$('eta').textContent=FAST?`目安：約${Math.max(5,Math.round(t/3))}〜${Math.round(t/1.5)}秒（端末によって変わります）。画面はつけたままにしてください。`:`目安：約${Math.round(t+n*2)}秒。画面はつけたままにしてください。`}
+  if(n){const t=clips.reduce((a,c)=>a+len(c),0);const k=+S.q===1080?2:1;$('eta').textContent=FAST?`目安：約${Math.max(5,Math.round(t*k/3))}〜${Math.max(10,Math.round(t*k/1.5))}秒（端末によって変わります）。画面はつけたままにしてください。`:`目安：約${Math.round(t+n*2)}秒。画面はつけたままにしてください。`}
   drawPreview();
   if(!n){list.innerHTML='';return}
   list.innerHTML=clips.map((c,i)=>{const ph=PHASES.includes(c.type);
@@ -322,6 +326,8 @@ function logoPick(k){
   $(k+'W').checked=!!S[k+'W'];$(k+'C').value=S[k+'C'];
 }
 logoPick('L');logoPick('R');
+function showQ(){$('q').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.q===+S.q)));render()}
+$('q').onclick=e=>{const b=e.target.closest('button[data-q]');if(!b)return;S.q=+b.dataset.q;save();showQ()};
 const find=el=>clips.find(x=>x.id===el.closest('.it').dataset.id);
 async function playClip(c){
   if(v.src!==c.url){v.src=c.url;await new Promise(r=>{v.onloadedmetadata=r;setTimeout(r,5000)})}
@@ -423,7 +429,10 @@ function progress(done,total,t0,label){
   const rest=p>0.03?el*(1-p)/p:null;
   $(UI.ps).textContent=`${label}　${Math.round(p*100)}%`+(rest!=null?`・あと約${secTxt(rest)}`:'・計算中…');
 }
-function sizeCanvas(w,h){const W=Math.min(1280,w);cv.width=Math.round(W/2)*2;cv.height=Math.round(h*W/w/2)*2}
+// 書き出しの大きさ：720pは元より大きくしない。1080pは小さい元動画も1080pにする（文字がくっきりする）
+function sizeCanvas(w,h){const hi=+S.q===1080,a=w>=h?[hi?1920:1280,hi?1080:720]:[hi?1080:720,hi?1920:1280];
+  let r=Math.min(a[0]/w,a[1]/h);if(!hi)r=Math.min(1,r);cv.width=Math.round(w*r/2)*2;cv.height=Math.round(h*r/2)*2}
+const vbr=()=>+S.q===1080?10e6:6e6;
 
 // ---- 速いモード（WebCodecs：再生せずに作り直す）
 function demux(file){return file.arrayBuffer().then(buf=>new Promise((res,rej)=>{
@@ -508,7 +517,7 @@ async function exportFast(list2,total,t0){
   const W=cv.width,H=cv.height;let codec=null;
   // ハードウェア（速い）を優先し、だめならふつうの設定で
   let extra={};
-  find:for(const x of [{hardwareAcceleration:'prefer-hardware'},{}])for(const c of ['avc1.640028','avc1.4d0028','avc1.42E028','avc1.42E01F']){try{const r=await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:6e6,framerate:30,...x});if(r.supported){codec=c;extra=x;break find}}catch(e){}}
+  find:for(const x of [{hardwareAcceleration:'prefer-hardware'},{}])for(const c of ['avc1.640028','avc1.4d0028','avc1.42E028','avc1.42E01F']){try{const r=await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:vbr(),framerate:30,...x});if(r.supported){codec=c;extra=x;break find}}catch(e){}}
   if(!codec)throw new Error('この端末ではMP4を作れません（エンコーダなし）');
   ovCache.clear();
   const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},audio:aT?{codec:'aac',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels}:undefined,fastStart:'in-memory',firstTimestampBehavior:'offset'});
@@ -524,7 +533,7 @@ async function exportFast(list2,total,t0){
   let lastOt=-1e12;
   let err=null;
   const enc=new VideoEncoder({output:(ch,meta)=>muxer.addVideoChunk(ch,meta),error:e=>{err=e}});
-  enc.configure({codec,width:W,height:H,bitrate:6e6,framerate:30,...extra,avc:{format:'avc'}});
+  enc.configure({codec,width:W,height:H,bitrate:vbr(),framerate:30,...extra,avc:{format:'avc'}});
   let outBase=0,lastKey=-1e12,doneUs=0;
   const chap=[];
   for(let i=0;i<list2.length&&!cancel;i++){
@@ -584,7 +593,7 @@ async function exportRealtime(list2,total,t0){
     sizeCanvas(v.videoWidth||1280,v.videoHeight||720);
     st=cv.captureStream(30);dest.stream.getAudioTracks().forEach(t=>st.addTrack(t));
     const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
-    rec=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:6e6}:{});const chunks=[];
+    rec=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:vbr()}:{});const chunks=[];
     rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
     const stopped=new Promise(r=>rec.onstop=r),canPause=typeof rec.pause==='function';
     let doneSec=0;const chap=[];
@@ -711,7 +720,7 @@ $('jexp').onclick=async()=>{
 };
 $('jstop').onclick=()=>{cancel=true};
 $('jsave').onclick=()=>saveBlob(joinBlob,Lname()+'vs'+Rname()+'_ハイライト_つなぎ.'+joinExt);
-render();
+showQ();
 if(document.fonts)document.fonts.ready.then(drawPreview);
 (async()=>{try{dl=window.claude&&await window.claude.use('downloads')}catch(e){dl=null}})();
 }
