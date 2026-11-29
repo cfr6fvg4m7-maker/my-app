@@ -230,10 +230,11 @@ async function processLogo(k){
   if(!S[k+'Lo']){S[k+'L']='';loadImg(k);save();return}
   const i=await loadEl(S[k+'Lo']),c=document.createElement('canvas');c.width=i.width;c.height=i.height;c.getContext('2d').drawImage(i,0,0);
   if(S[k+'W'])knockWhite(c);
+  // 背景の色は、濃くする前の画像から読み取る（前と同じグラデーションにするため）
+  if(!S[k+'Cm']){const m=mainColor(c);if(m){S[k+'C']=m;$(k+'C').value=m}}
   boostLogo(c);
   const cr=cropLogo(c);
   S[k+'L']=cr.toDataURL('image/png');
-  if(!S[k+'Cm']){const m=mainColor(cr);if(m){S[k+'C']=m;$(k+'C').value=m}}
   loadImg(k);save();
 }
 try{const d=JSON.parse(localStorage.getItem('veo-clip-settings')||'null');if(d)S=Object.assign(S,d)}catch(e){}
