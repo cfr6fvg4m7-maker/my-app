@@ -323,3 +323,43 @@ test('使い方ページのチーム一覧が、アプリで選べるチーム�
   const li = await page.locator('li', { hasText: '選べるチーム' }).textContent();
   expect(li.replace('選べるチーム：', '').split('／')).toEqual(teams);
 });
+
+test('動画のユニをタップして、グラデーションの色にする', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  // クリップがまだないときは教える
+  await page.click('button[data-pick="L"]');
+  await expect(page.locator('#toast')).toContainText('先に③でクリップを入れて');
+  await page.setInputFiles('#file', [clip('green.mp4', 'a_10分.mp4'), clip('white.mp4', 'b_20分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  const pick = async (n, k) => {
+    await page.locator('#list .it').nth(n).locator('button[data-a=play]').click();
+    await page.waitForFunction(() => document.getElementById('v').videoWidth > 0 && document.getElementById('v').readyState >= 2);
+    await page.click(`button[data-pick="${k}"]`);
+    await expect(page.locator('#pickov')).toBeVisible();
+    await expect(page.locator('#pickmsg')).toContainText('のユニをタップ');
+    expect(await page.evaluate(() => document.getElementById('v').controls)).toBe(false);
+    await page.locator('#pickov').click({ position: { x: 60, y: 60 } });
+    await expect(page.locator('#pickov')).toBeHidden();
+  };
+  const rgb = async (id) => { const h = await page.locator(id).inputValue(); return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  await pick(0, 'L'); // 緑 #1e8a3c のユニ
+  const [r, g, b] = await rgb('#LC');
+  expect(Math.abs(r - 0x1e)).toBeLessThan(16);
+  expect(Math.abs(g - 0x8a)).toBeLessThan(16);
+  expect(Math.abs(b - 0x3c)).toBeLessThan(16);
+  await expect(page.locator('#toast')).toHaveText('自分のチームの色をユニの色にしました');
+  await pick(1, 'R'); // 白いユニ → 文字が読めるように少し暗く
+  await expect(page.locator('#toast')).toContainText('少し暗くしました');
+  const w = await rgb('#RC');
+  expect(Math.max(...w)).toBeLessThan(200);
+  // 開き直しても残る
+  await page.reload();
+  expect((await rgb('#LC'))[1]).toBeGreaterThan(110);
+  // やめるボタン
+  await page.setInputFiles('#file', [clip('green.mp4', 'a_10分.mp4')]);
+  await page.locator('#list .it').nth(0).locator('button[data-a=play]').click();
+  await page.waitForFunction(() => document.getElementById('v').videoWidth > 0);
+  await page.click('button[data-pick="R"]');
+  await page.click('#pickno');
+  await expect(page.locator('#pickov')).toBeHidden();
+});
