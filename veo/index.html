@@ -101,9 +101,10 @@ details.more .ed{padding:0 0 12px}
   <section class="card">
     <h2><b>1</b>試合の情報</h2>
     <div class="two">
-      <label class="f">自分のチーム<input type="text" id="L" placeholder="例：文教大学"></label>
-      <label class="f">相手チーム<input type="text" id="R" placeholder="例：西武文理大学"></label>
+      <div class="team"><label class="f">自分のチーム<select id="LT" aria-label="自分のチームをリーグから選ぶ"></select></label><input type="text" id="L" placeholder="チーム名" aria-label="自分のチーム名"></div>
+      <div class="team"><label class="f">相手チーム<select id="RT" aria-label="相手チームをリーグから選ぶ"></select></label><input type="text" id="R" placeholder="チーム名" aria-label="相手チーム名"></div>
     </div>
+    <p class="hint">リーグのチームを選ぶと、チーム名とエンブレムが入ります。ほかのチームは下の欄に名前を入れ、②でエンブレムを入れてください。</p>
   </section>
 
   <section class="card">
@@ -343,7 +344,21 @@ list.addEventListener('toggle',e=>{if(e.target.matches('details.more')){const c=
 list.addEventListener('input',e=>{const a=e.target.dataset.a;if(a==='text'||a==='scorer'){const c=find(e.target);if(c)c[a]=e.target.value}});
 $('undo').onclick=()=>{if(!lastDel)return;clips.push(lastDel);lastDel=null;$('undo').hidden=true;sortClips();render()};
 v.addEventListener('timeupdate',()=>{if(previewEnd!=null&&v.currentTime>=previewEnd){v.pause();previewEnd=null}});
-['L','R'].forEach(k=>$(k).addEventListener('input',()=>{S[k]=$(k).value;save();drawPreview()}));
+['L','R'].forEach(k=>$(k).addEventListener('input',()=>{S[k]=$(k).value;save();drawPreview();$(k+'T').value=teamOf(S[k])?S[k]:''}));
+// リーグのチーム（エンブレムは emblems/ に同梱。背景は透明にしてある）。色を書いたチームはその色、ないチームはエンブレムから自動
+const TEAMS=[['文教大学','bunkyo','#b13fe6'],['駿河台大学','surugadai'],['平成国際大学','heisei'],['尚美学園大学','shobi'],['白鴎大学','hakuoh'],['埼玉工業大学','saiko'],['埼玉大学','saitama'],['常磐大学','tokiwa'],['育英大学','ikuei'],['足利大学','ashikaga'],['獨協大学','dokkyo'],['東洋大川越','toyo']];
+const teamOf=n=>TEAMS.find(t=>t[0]===n);
+const toDataURL=b=>new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=j;f.readAsDataURL(b)});
+['L','R'].forEach(k=>{
+  const sel=$(k+'T');sel.innerHTML='<option value="">リーグのチームから選ぶ</option>'+TEAMS.map(t=>`<option>${t[0]}</option>`).join('')+'<option value="">（その他：下に名前を入れる）</option>';
+  sel.value=teamOf(S[k])?S[k]:'';
+  sel.onchange=async()=>{const t=teamOf(sel.value);if(!t)return;
+    S[k]=t[0];$(k).value=t[0];
+    try{S[k+'Lo']=await toDataURL(await (await fetch('emblems/'+t[1]+'.png')).blob())}catch(e){toast('エンブレムを読み込めませんでした');return}
+    S[k+'W']=false;$(k+'W').checked=false;
+    if(t[2]){S[k+'C']=t[2];$(k+'C').value=t[2];S[k+'Cm']=true}else S[k+'Cm']=false;
+    await processLogo(k);toast(t[0]+' を入れました')};
+});
 
 /* ---------- テロップ描画（Veo風） ---------- */
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}

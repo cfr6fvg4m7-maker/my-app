@@ -283,3 +283,35 @@ test('↑↓で変えた順番のまま動画を作る（作るときに「何�
   await expect(page.locator('#chap')).toHaveValue('0:00 30分 チャンス\n0:03 12分 チャンス');
   await expect(page.locator('#list .minin').nth(0)).toHaveValue('30'); // 画面の並びもそのまま
 });
+
+test('リーグのチームを選ぶと、チーム名とエンブレムが入る（文教は紫のまま、相手はエンブレムの色）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await expect(page.locator('#RT option')).toHaveCount(14); // 案内＋12チーム＋その他
+  await page.selectOption('#LT', '文教大学');
+  await expect(page.locator('#L')).toHaveValue('文教大学');
+  await expect(page.locator('#LRm')).toBeVisible();
+  await expect(page.locator('#LC')).toHaveValue('#b13fe6');
+  await page.selectOption('#RT', '駿河台大学');
+  await expect(page.locator('#R')).toHaveValue('駿河台大学');
+  await expect(page.locator('#RRm')).toBeVisible();
+  await expect(page.locator('#RW')).not.toBeChecked(); // 同梱のエンブレムは背景が透明
+  await expect.poll(() => page.locator('#RC').inputValue()).not.toBe('#3d63e6'); // 白鳥の青緑から色を読み取る
+  // 開き直しても残る
+  await page.reload();
+  await expect(page.locator('#LT')).toHaveValue('文教大学');
+  await expect(page.locator('#RT')).toHaveValue('駿河台大学');
+  await expect(page.locator('#RRm')).toBeVisible();
+  // 名前を書き換えると「その他」扱い
+  await page.fill('#R', '練習試合の相手');
+  await expect(page.locator('#RT')).toHaveValue('');
+});
+
+test('リーグの12チームのエンブレムが全部そろっている', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  const names = await page.locator('#RT option').allTextContents();
+  for (const n of names.slice(1, -1)) {
+    await page.selectOption('#RT', n);
+    await expect(page.locator('#toast')).toHaveText(n + ' を入れました');
+    await expect(page.locator('#RLi')).toBeVisible();
+  }
+});
