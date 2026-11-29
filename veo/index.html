@@ -840,6 +840,7 @@ async function stopNarr(){
   const blob=new Blob(R.chunks,{type:R.rec.mimeType||R.mime||'audio/webm'});
   if(!blob.size){$('nst').textContent='録音できませんでした。もう一度試してください';return}
   nRec={blob,offset:R.offset,len:nv.currentTime};
+  document.body.dataset.noffset=R.offset.toFixed(3); // 声と映像のずれ（確認用）
   const a=document.createElement('audio');a.id='na';a.src=URL.createObjectURL(blob);a.preload='auto';a.hidden=true;document.body.appendChild(a);
   $('nst').textContent=`録音できました（${secTxt(nRec.len)}）。聞いてみて、よければ「実況入りの動画を作る」を押してください`;
   $('ndone').hidden=false;$('nout').hidden=true;
