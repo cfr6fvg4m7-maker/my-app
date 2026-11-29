@@ -73,3 +73,76 @@ test('ふつうモード(再生しながら録画)でも作れる', async ({ pag
   expect(r.mode).toBe('normal');
   expect(r.size).toBeGreaterThan(10_000);
 });
+
+// 書き出した動画の中身(映像・音声の長さ、映像のコマ数)をページの中の mp4box で調べる
+async function outInfo(page) {
+  return page.evaluate(async () => {
+    const buf = await (await fetch(document.getElementById('ov').src)).arrayBuffer();
+    buf.fileStart = 0;
+    const f = MP4Box.createFile();
+    let info = null;
+    f.onReady = (i) => { info = i; };
+    f.appendBuffer(buf); f.flush();
+    const v = info.videoTracks[0], a = info.audioTracks[0];
+    return { v: v.duration / v.timescale, frames: v.nb_samples, a: a ? a.duration / a.timescale : null };
+  });
+}
+
+test('音のないクリップが先でも、後のクリップの音が入る(音のない所は無音)', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('noaudio60.mp4', 'x_5分.mp4'), clip('clip-a.mp4', 'y_9分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  expect((await exportVideo(page)).mode).toBe('fast');
+  const i = await outInfo(page);
+  expect(i.v).toBeGreaterThan(5.8);
+  expect(i.a).toBeGreaterThan(5.8); // 2秒(無音)＋4秒
+});
+
+test('60fpsのクリップは30fpsに間引いて速く作る', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('noaudio60.mp4', 'x_5分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  expect((await exportVideo(page)).mode).toBe('fast');
+  const i = await outInfo(page);
+  expect(i.frames).toBeGreaterThanOrEqual(58);
+  expect(i.frames).toBeLessThanOrEqual(62);
+});
+
+test('音の周波数が違うクリップ：変換できる端末なら音を入れ、できなければ「音も入れて作り直す」を出す', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4'), clip('a44k.mp4', 'b_30分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  expect((await exportVideo(page)).mode).toBe('fast');
+  const i = await outInfo(page);
+  expect(i.a).toBeGreaterThan(5.8); // 音声は最後まで続く
+  const canAac = await page.evaluate(async () => {
+    try { return (await AudioEncoder.isConfigSupported({ codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 })).supported; } catch (e) { return false; }
+  });
+  if (canAac) {
+    await expect(page.locator('#redo')).toBeHidden();
+  } else {
+    await expect(page.locator('#ps')).toContainText('2本目は、音の形式が他のクリップと違い');
+    await page.click('#redo');
+    await expect(page.locator('#ps')).toContainText(/完成|失敗/, { timeout: 60_000 });
+    await expect(page.locator('#ps')).toContainText('ふつうモード');
+    await expect(page.locator('#redo')).toBeHidden();
+  }
+});
+
+test('速いモードで読めない動画(HEVCなど)は、理由を出してふつうモードで作る', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/veo/index.html');
+  const hevcOk = await page.evaluate(async () => {
+    try { return (await VideoDecoder.isConfigSupported({ codec: 'hvc1.1.6.L60.90', codedWidth: 320, codedHeight: 180 })).supported; } catch (e) { return false; }
+  });
+  test.skip(hevcOk, 'この環境ではHEVCも速いモードで読める');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4'), clip('hevc.mp4', 'b_30分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await page.click('#exp');
+  await expect(page.locator('#ps')).toContainText(/完成|失敗/, { timeout: 60_000 });
+  // 速いモードが使えない理由を必ず日本語で出す。ふつうモードで再生できない端末なら、何本目がだめかも出す
+  await expect(page.locator('#ps')).toContainText('2本目（b_30分.mp4）はHEVC');
+  const ps = await page.textContent('#ps');
+  if (ps.includes('失敗')) expect(ps).toContain('2本目（b_30分.mp4）は、この端末では再生できない形式です');
+  else expect(ps).toContain('ふつうモード');
+});
