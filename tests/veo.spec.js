@@ -173,3 +173,41 @@ test('エンブレムを濃くしても、背景のグラデーションの色�
   await page.waitForTimeout(300);
   await expect(page.locator('#RC')).toHaveValue('#3d63e6');
 });
+
+test('⑤ ほかの動画とつなぐ：順番を変えてつなぎ、チャプターの時刻もずらす', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await expect(page.locator('#s5')).toHaveClass(/off/); // ハイライトを作るまでは使えない
+  await addClips(page); // 12分(4秒)・30分(3秒)
+  await exportVideo(page);
+  await expect(page.locator('#s5')).not.toHaveClass(/off/);
+  await expect(page.locator('#jlist .jit')).toHaveCount(1);
+  await page.setInputFiles('#jfile', [clip('clip-b.mp4', 'オープニング.mp4'), clip('a44k.mp4', 'インタビュー.mp4')]);
+  await expect(page.locator('#jlist .jit')).toHaveCount(3);
+  // オープニングをハイライトの前へ（↑）
+  await page.locator('#jlist .jit', { hasText: 'オープニング.mp4' }).locator('button[data-a=up]').click();
+  await expect(page.locator('#jlist .jit .nm')).toHaveText(['オープニング.mp4', '④のハイライト', 'インタビュー.mp4']);
+  await page.locator('#jlist .jit', { hasText: 'インタビュー.mp4' }).locator('input[data-a=title]').fill('監督インタビュー');
+  await page.click('#jexp');
+  await expect(page.locator('#jps')).toContainText(/完成|失敗/, { timeout: 60_000 });
+  await expect(page.locator('#jps')).toContainText('完成');
+  // 3秒 + 7秒 + 2秒
+  const d = await page.evaluate(async () => { const v = document.getElementById('jov'); if (v.readyState < 1) await new Promise((r) => { v.onloadedmetadata = r; }); return v.duration; });
+  expect(d).toBeGreaterThan(11.5);
+  expect(d).toBeLessThan(12.5);
+  await expect(page.locator('#jchap')).toHaveValue('0:00 オープニング\n0:03 12分 チャンス\n0:07 30分 チャンス\n0:10 監督インタビュー');
+  // ④の結果はそのまま
+  await expect(page.locator('#chap')).toHaveValue('0:00 12分 チャンス\n0:04 30分 チャンス');
+  // ✕ で外せる（ハイライトは外せない）
+  await expect(page.locator('#jlist .jit.hl button[data-a=del]')).toHaveCount(0);
+  await page.locator('#jlist .jit', { hasText: 'オープニング.mp4' }).locator('button[data-a=del]').click();
+  await expect(page.locator('#jlist .jit')).toHaveCount(2);
+});
+
+test('⑤ つなぐ動画を入れずに押すと教える', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await addClips(page);
+  await exportVideo(page);
+  await page.click('#jexp');
+  await expect(page.locator('#toast')).toHaveText('つなぐ動画を入れてください');
+  await expect(page.locator('#jprog')).toBeHidden();
+});
