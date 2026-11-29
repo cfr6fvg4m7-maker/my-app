@@ -46,6 +46,7 @@
 - Veoの試合ページはログイン必須で、リンクから直接動画は取れない。Veoの「Download」やクリップの「︙→Download」でMP4を保存して使う
 
 ## 公開
+- 使い方ページ：`guide.html`（右上の「使い方」）。機能を変えたらここも直す
 - GitHub Pages：`https://cfr6fvg4m7-maker.github.io/my-app/veo/`
 - 保存：iPhone は共有シート（「ビデオを保存」で写真へ）、それ以外は <a download>。claude.ai アーティファクト上では `window.claude.use("downloads")`
 
