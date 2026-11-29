@@ -205,6 +205,22 @@ function knockWhite(c){const x=c.getContext('2d'),W=c.width,H=c.height,d=x.getIm
   for(let i=0;i<W;i++){q.push(i,(H-1)*W+i)}for(let j=0;j<H;j++){q.push(j*W,j*W+W-1)}
   while(q.length){const i=q.pop();if(seen[i])continue;seen[i]=1;if(!white(i)&&p[i*4+3]>0)continue;p[i*4+3]=0;const xx=i%W,yy=(i/W)|0;if(xx>0)q.push(i-1);if(xx<W-1)q.push(i+1);if(yy>0)q.push(i-W);if(yy<H-1)q.push(i+W)}
   x.putImageData(d,0,0)}
+// エンブレムを濃くする：半透明のところをはっきりさせる
+function boostLogo(c){const x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height),p=d.data;
+  for(let i=3;i<p.length;i+=4)if(p[i]>0)p[i]=Math.min(255,p[i]*2);
+  x.putImageData(d,0,0)}
+// まわりの透明な余白を切り落とす（エンブレムが小さく見えないように）
+function cropLogo(c){const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,W=c.width,H=c.height;let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(p[(y*W+x)*4+3]>24){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+  if(x1<0)return c;const o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;o.getContext('2d').drawImage(c,-x0,-y0);return o}
+// きれいに縮める（半分ずつ縮めてから、最後に目的の大きさへ）
+const logoCache=new Map();
+function logoAt(i,w,h){w=Math.max(1,Math.round(w));h=Math.max(1,Math.round(h));const key=i.src.length+':'+i.src.slice(-40)+':'+w+'x'+h;
+  let o=logoCache.get(key);if(o)return o;
+  let src=i,sw=i.width,sh=i.height;
+  while(sw>w*2&&sh>h*2){const t=document.createElement('canvas');t.width=Math.ceil(sw/2);t.height=Math.ceil(sh/2);const tx=t.getContext('2d');tx.imageSmoothingQuality='high';tx.drawImage(src,0,0,t.width,t.height);src=t;sw=t.width;sh=t.height}
+  o=document.createElement('canvas');o.width=w;o.height=h;const ox=o.getContext('2d');ox.imageSmoothingQuality='high';ox.drawImage(src,0,0,w,h);
+  logoCache.set(key,o);return o}
 // エンブレムの代表色
 function mainColor(c){const p=c.getContext('2d').getImageData(0,0,c.width,c.height).data,bins=Array.from({length:12},()=>({w:0,r:0,g:0,b:0}));
   for(let i=0;i<p.length;i+=16){if(p[i+3]<128)continue;const r=p[i],g=p[i+1],b=p[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b),sat=mx?(mx-mn)/mx:0;if(sat<.35||mx<60)continue;
@@ -214,12 +230,16 @@ async function processLogo(k){
   if(!S[k+'Lo']){S[k+'L']='';loadImg(k);save();return}
   const i=await loadEl(S[k+'Lo']),c=document.createElement('canvas');c.width=i.width;c.height=i.height;c.getContext('2d').drawImage(i,0,0);
   if(S[k+'W'])knockWhite(c);
-  S[k+'L']=c.toDataURL('image/png');
-  if(!S[k+'Cm']){const m=mainColor(c);if(m){S[k+'C']=m;$(k+'C').value=m}}
+  boostLogo(c);
+  const cr=cropLogo(c);
+  S[k+'L']=cr.toDataURL('image/png');
+  if(!S[k+'Cm']){const m=mainColor(cr);if(m){S[k+'C']=m;$(k+'C').value=m}}
   loadImg(k);save();
 }
 try{const d=JSON.parse(localStorage.getItem('veo-clip-settings')||'null');if(d)S=Object.assign(S,d)}catch(e){}
 $('L').value=S.L;$('R').value=S.R;loadImg('L');loadImg('R');
+// 前に入れたエンブレムも、今の処理（濃く・余白カット）で作り直す
+['L','R'].forEach(k=>{if(S[k+'Lo'])processLogo(k).catch(()=>{})});
 
 function render(){
   const n=clips.length,SC=runScores();
@@ -266,7 +286,7 @@ $('file').onchange=async e=>{
 };
 function logoPick(k){
   $(k+'Lf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
-    try{const u=URL.createObjectURL(f),i=await loadEl(u),z=256,r=Math.min(1,z/Math.max(i.width,i.height)),c=document.createElement('canvas');
+    try{const u=URL.createObjectURL(f),i=await loadEl(u),z=512,r=Math.min(1,z/Math.max(i.width,i.height)),c=document.createElement('canvas');
       c.width=Math.max(1,Math.round(i.width*r));c.height=Math.max(1,Math.round(i.height*r));c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);
       S[k+'Lo']=c.toDataURL('image/png');S[k+'Cm']=false;await processLogo(k);toast('エンブレムを入れました')}catch(err){toast('この画像は読み込めませんでした')}};
   $(k+'W').onchange=()=>{S[k+'W']=$(k+'W').checked;processLogo(k)};
@@ -307,7 +327,9 @@ v.addEventListener('timeupdate',()=>{if(previewEnd!=null&&v.currentTime>=preview
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
 function drawLogo(ctx,k,x,y,z,name){
   const i=img[k];
-  if(i){const r=Math.min(z/i.width,z/i.height);ctx.drawImage(i,x+(z-i.width*r)/2,y+(z-i.height*r)/2,i.width*r,i.height*r);return}
+  if(i){const r=Math.min(z/i.width,z/i.height),w=i.width*r,h=i.height*r;
+    ctx.save();ctx.shadowColor='rgba(255,255,255,.85)';ctx.shadowBlur=z*.1; // 白い光でふちどって背景から浮かせる
+    ctx.drawImage(logoAt(i,w,h),Math.round(x+(z-w)/2),Math.round(y+(z-h)/2));ctx.restore();return}
   ctx.fillStyle='rgba(255,255,255,.9)';ctx.beginPath();ctx.arc(x+z/2,y+z/2,z*.42,0,Math.PI*2);ctx.fill();
   ctx.fillStyle=S[k+'C']||'#9b2fd6';ctx.font=`900 ${z*.45}px "Noto Sans JP",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(name.slice(0,1),x+z/2,y+z/2+z*.03);
 }
