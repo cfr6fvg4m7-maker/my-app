@@ -92,6 +92,8 @@ textarea{width:100%;font:14px/1.6 "Noto Sans JP",sans-serif;border:1px solid var
 .up img{width:48px;height:48px;object-fit:contain;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/12px 12px;border-radius:6px}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:40px}
 .chk input{width:22px;height:22px}
+input[type=range]{width:100%;accent-color:#7b3fe4;min-height:36px}
+#nrec.on{background:#e8322e}
 input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;padding:2px;background:var(--bg)}
 .tsel{width:auto!important;min-height:44px!important;font-weight:700}
 details.more{border-top:1px solid var(--line);margin:0;padding:0 12px}
@@ -185,6 +187,27 @@ details.more .ed{padding:0 0 12px}
       <h2 style="margin-top:18px">YouTube用チャプター</h2>
       <textarea id="jchap" readonly></textarea>
       <button id="jcopy" style="margin-top:8px;width:100%">チャプターをコピー</button>
+    </div>
+  </section>
+
+  <section class="card off" id="s6">
+    <h2><b>6</b>実況を入れる<small>使うときだけ</small></h2>
+    <p class="hint" style="margin:0 0 10px">できた動画を流しながら、マイクに向かって実況を録音します。<b>イヤホンをつける</b>と、試合の音を聞きながらしゃべれて、マイクに試合の音が入りません。</p>
+    <label class="f" style="font-size:14px">使う動画<select id="nsel"></select></label>
+    <video id="nv" playsinline style="width:100%;border-radius:10px;margin-top:10px;background:#000"></video>
+    <label class="chk"><input type="checkbox" id="nhear" checked> 録音中に試合の音を流す（イヤホンのとき）</label>
+    <button class="big" id="nrec">● 録音スタート</button>
+    <p class="hint" id="nst" style="font-size:15px;font-weight:700"></p>
+    <div id="ndone" hidden>
+      <div class="row" style="margin-top:6px"><button id="nplay" class="play" style="flex:1">▶ 実況つきで聞いてみる</button><button id="nredo">録り直す</button></div>
+      <label class="f" style="font-size:14px;margin-top:10px">実況の音量 <span id="nnv"></span><input type="range" id="nn" min="0" max="200" step="10" value="100"></label>
+      <label class="f" style="font-size:14px;margin-top:6px">試合の音量 <span id="ngv"></span><input type="range" id="ng" min="0" max="100" step="5" value="30"></label>
+      <button class="big" id="nexp" style="margin-top:12px">実況入りの動画を作る</button>
+      <div id="nprog" hidden><div class="pbar"><i id="npb"></i></div><div class="row" style="justify-content:space-between;margin-top:8px"><span id="nps" class="hint" style="margin:0"></span><button id="nstop">中止</button></div></div>
+      <div id="nout" hidden>
+        <video id="nov" controls playsinline style="width:100%;border-radius:10px;margin-top:12px;background:#000"></video>
+        <button id="nsave" class="big" style="margin-top:10px">実況入りの動画を保存</button>
+      </div>
     </div>
   </section>
 </main>
@@ -725,7 +748,7 @@ async function makeVideo(forceNormal){
     // ⑤でつなぐときに使う：今作ったハイライトを1本の動画として持っておく
     hl={id:'hl',plain:true,title:'ハイライト',file:new File([outBlob],'highlight.'+outExt,{type:outBlob.type}),url:$('ov').src,name:'④のハイライト',dur:total,ts:0,te:0,
       sub:r.chap.map(l=>{const m=l.match(/^(\d+):(\d+) (.*)$/);return m?{t:+m[1]*60+ +m[2],name:m[3]}:null}).filter(Boolean)};
-    $('s5').classList.remove('off');renderJoin();
+    $('s5').classList.remove('off');renderJoin();renderNarr('hl');
   }catch(err){toast('動画を作れませんでした');$('ps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
   finally{$('exp').disabled=false}
 }
@@ -787,11 +810,170 @@ $('jexp').onclick=async()=>{
     joinBlob=r.blob;joinExt=r.ext;document.body.dataset.jmode=r.fast?'fast':'normal';
     $('jov').src=URL.createObjectURL(joinBlob);$('jout').hidden=false;$('jpb').style.width='100%';
     $('jps').textContent=modeTxt(r,(performance.now()-t0)/1000)+(r.aNote&&r.aNote.length?`　${r.aNote.join('・')}本目は、音の形式が違い、この端末では変換できないため無音です`:'');
-    $('jchap').value=r.chap.join('\n');
+    $('jchap').value=r.chap.join('\n');renderNarr('join');
   }catch(err){toast('動画を作れませんでした');$('jps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
   finally{$('jexp').disabled=$('exp').disabled=false;UI={pb:'pb',ps:'ps'}}
 };
 $('jstop').onclick=()=>{cancel=true};
+
+/* ---------- ⑥ 実況を入れる ---------- */
+// 録った実況は「動画の◯秒目 ＝ 実況の(◯＋offset)秒目」として重ねる
+let nSrcs=[],nRec=null,nRecording=null,nOut=null,nOutExt='mp4',nSyncing=false;
+function renderNarr(prefer){
+  nSrcs=[];if(outBlob)nSrcs.push({k:'hl',label:'④のハイライト',blob:outBlob,ext:outExt});if(joinBlob)nSrcs.push({k:'join',label:'⑤でつないだ動画',blob:joinBlob,ext:joinExt});
+  $('s6').classList.toggle('off',!nSrcs.length);if(!nSrcs.length)return;
+  const keep=$('nsel').value;$('nsel').innerHTML=nSrcs.map(x=>`<option value="${x.k}">${x.label}</option>`).join('');
+  $('nsel').value=nSrcs.some(x=>x.k===prefer)?prefer:nSrcs.some(x=>x.k===keep)?keep:nSrcs[nSrcs.length-1].k;loadNarrSrc();
+}
+const nSrc=()=>nSrcs.find(x=>x.k===$('nsel').value);
+function loadNarrSrc(){const x=nSrc();if(!x)return;if($('nv').dataset.k!==x.k+x.blob.size){$('nv').src=URL.createObjectURL(x.blob);$('nv').dataset.k=x.k+x.blob.size;resetNarr()}}
+function resetNarr(){nRec=null;$('ndone').hidden=true;$('nout').hidden=true;$('nst').textContent='';$('na')&&$('na').remove()}
+$('nsel').onchange=()=>{loadNarrSrc()};
+const nGain=()=>({g:+$('ng').value/100,n:+$('nn').value/100});
+const showGain=()=>{$('ngv').textContent=$('ng').value+'%';$('nnv').textContent=$('nn').value+'%';if(nSyncing){$('nv').volume=Math.min(1,nGain().g);const a=$('na');if(a)a.volume=Math.min(1,nGain().n)}};
+$('ng').oninput=$('nn').oninput=showGain;showGain();
+async function stopNarr(){
+  const R=nRecording;if(!R)return;nRecording=null;
+  const nv=$('nv');nv.pause();nv.onended=null;clearInterval(R.tick);
+  const stopped=new Promise(r=>R.rec.onstop=r);try{R.rec.stop()}catch(e){}await stopped;R.stream.getTracks().forEach(t=>t.stop());
+  $('nrec').classList.remove('on');$('nrec').textContent='● 録音スタート';
+  const blob=new Blob(R.chunks,{type:R.rec.mimeType||R.mime||'audio/webm'});
+  if(!blob.size){$('nst').textContent='録音できませんでした。もう一度試してください';return}
+  nRec={blob,offset:R.offset,len:nv.currentTime};
+  const a=document.createElement('audio');a.id='na';a.src=URL.createObjectURL(blob);a.preload='auto';a.hidden=true;document.body.appendChild(a);
+  $('nst').textContent=`録音できました（${secTxt(nRec.len)}）。聞いてみて、よければ「実況入りの動画を作る」を押してください`;
+  $('ndone').hidden=false;$('nout').hidden=true;
+}
+$('nrec').onclick=async()=>{
+  if(nRecording){stopNarr();return}
+  if(!nSrc())return;
+  if(!navigator.mediaDevices||!window.MediaRecorder){toast('この端末では録音できません');return}
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){toast('マイクを使えませんでした。設定でマイクを許可してください');$('nst').textContent='マイクを使えませんでした（設定 → Safari → マイク を「許可」にしてください）';return}
+  resetNarr();v.pause();
+  const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+  const rec=new MediaRecorder(stream,mime?{mimeType:mime}:{}),chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  nRecording={rec,stream,chunks,mime,offset:0,tick:0};
+  $('nrec').classList.add('on');$('nrec').textContent='■ 録音をとめる';
+  const nv=$('nv');nv.pause();nv.currentTime=0;nv.muted=!$('nhear').checked;nv.volume=.6;
+  for(const n of [3,2,1]){if(!nRecording)return;$('nst').textContent=`${n}… 動画が始まったら、しゃべり始めてください`;await sleep(700)}
+  if(!nRecording)return;
+  let tRec=0;const started=new Promise(r=>{rec.onstart=()=>{tRec=performance.now();r()}});rec.start(500);await started;
+  const playing=new Promise(r=>nv.addEventListener('playing',()=>r(performance.now()),{once:true}));
+  try{await nv.play()}catch(e){}
+  const tVid=await playing;nRecording.offset=Math.max(0,(tVid-tRec)/1000-nv.currentTime);
+  nRecording.tick=setInterval(()=>{if(nRecording)$('nst').textContent=`● 録音中 ${fmt(nv.currentTime)} / ${fmt(nv.duration||0)}`},250);
+  nv.onended=()=>stopNarr();
+};
+$('nredo').onclick=()=>{resetNarr();$('nrec').click()};
+// 実況つきで聞いてみる（動画と録音を合わせて流す）
+$('nplay').onclick=()=>{
+  const nv=$('nv'),a=$('na');if(!a||!nRec)return;
+  if(nSyncing&&!nv.paused){nv.pause();return}
+  nSyncing=true;nv.muted=false;showGain();
+  const sync=()=>{a.currentTime=Math.max(0,nv.currentTime+nRec.offset)};
+  nv.onplay=()=>{if(!nSyncing)return;sync();a.play().catch(()=>{})};nv.onpause=()=>a.pause();nv.onseeked=()=>{if(nSyncing)sync()};
+  nv.onended=()=>{a.pause();$('nplay').textContent='▶ 実況つきで聞いてみる'};
+  if(nv.ended||nv.currentTime>=(nv.duration||0)-.1)nv.currentTime=0;
+  nv.play().catch(()=>{});$('nplay').textContent='❚❚ とめる';
+  nv.addEventListener('pause',()=>{$('nplay').textContent='▶ 実況つきで聞いてみる'},{once:true});
+};
+
+// AudioData を f32 の planar（チャンネルごと）に取り出す（端末によって形式が違うので変換する）
+function audioPlanes(ad){
+  const n=ad.numberOfFrames,ch=ad.numberOfChannels,out=[];
+  try{for(let c=0;c<ch;c++){const b=new Float32Array(n);ad.copyTo(b,{planeIndex:c,format:'f32-planar'});out.push(b)}return out}catch(e){}
+  const f=ad.format,planar=/planar/.test(f),bytes=ad.allocationSize({planeIndex:0}),Arr=/s16/.test(f)?Int16Array:/s32/.test(f)?Int32Array:/u8/.test(f)?Uint8Array:Float32Array;
+  const scale=/s16/.test(f)?32768:/s32/.test(f)?2147483648:/u8/.test(f)?128:1,bias=/u8/.test(f)?-1:0;
+  if(planar){for(let c=0;c<ch;c++){const raw=new Arr(ad.allocationSize({planeIndex:c})/Arr.BYTES_PER_ELEMENT);ad.copyTo(raw,{planeIndex:c});out.push(Float32Array.from(raw,x=>x/scale+bias))}}
+  else{const raw=new Arr(bytes/Arr.BYTES_PER_ELEMENT);ad.copyTo(raw,{planeIndex:0});for(let c=0;c<ch;c++){const b=new Float32Array(n);for(let i=0;i<n;i++)b[i]=raw[i*ch+c]/scale+bias;out.push(b)}}
+  return out;
+}
+// 実況の録音を、指定の周波数・モノラルの音にする
+async function narrPCM(blob,sr){
+  const ab=await new OfflineAudioContext(1,1,sr).decodeAudioData(await blob.arrayBuffer());
+  const d=new Float32Array(ab.length);for(let c=0;c<ab.numberOfChannels;c++){const x=ab.getChannelData(c);for(let i=0;i<d.length;i++)d[i]+=x[i]/ab.numberOfChannels}
+  return d;
+}
+const soft=x=>x>1?1:x<-1?-1:x; // 音割れ防止（はみ出した分を切る）
+
+// 速い作り方：映像はそのままコピーし、試合の音と実況を混ぜた音だけ作り直す（MP4の動画だけ）
+async function narrFast(src,narr,G,onp){
+  const file=new File([src.blob],'v.mp4',{type:'video/mp4'}),sc=await scan(file),vt=sc.info.videoTracks[0],at=sc.info.audioTracks[0];
+  if(!vt||!/^avc/.test(vt.codec))throw new Error('この動画は速い作り方に対応していません');
+  const sr=at&&at.audio?at.audio.sample_rate:48000,CH=2;
+  let acodec=null;for(const c of ['mp4a.40.2','opus']){try{if((await AudioEncoder.isConfigSupported({codec:c,sampleRate:sr,numberOfChannels:CH,bitrate:160000})).supported){acodec=c;break}}catch(e){}}
+  if(!acodec)throw new Error('この端末では音を作り直せません（音声エンコーダなし）');
+  if(at&&!(await AudioDecoder.isConfigSupported({codec:at.codec,sampleRate:sr,numberOfChannels:at.audio.channel_count,description:aDesc(sc.mp4,at.id)}).catch(()=>({}))).supported)throw new Error('この端末では試合の音を読めません');
+  const T=vt.duration/vt.timescale,d=await loadRange(file,sc,0,T*1e6+1e6),nd=await narrPCM(narr.blob,sr),off=narr.offset;
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:vt.video.width,height:vt.video.height},audio:{codec:acodec==='opus'?'opus':'aac',sampleRate:sr,numberOfChannels:CH},fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  // 映像：作り直さずにそのままコピー
+  const us=(x,ts)=>Math.round(x*1e6/ts),vs=d.samples[vt.id]||[],desc=vDesc(sc.mp4,vt.id);
+  vs.forEach((sm,i)=>muxer.addVideoChunkRaw(sm.data,sm.is_sync?'key':'delta',us(sm.cts,vt.timescale),us(sm.duration,vt.timescale),i===0?{decoderConfig:{codec:vt.codec,codedWidth:vt.video.width,codedHeight:vt.video.height,description:desc}}:undefined,us(sm.cts-sm.dts,vt.timescale)));
+  // 音：試合の音（なければ無音）に実況を足して、作り直す
+  let err=null,done=0;
+  const enc=new AudioEncoder({output:(ch,meta)=>muxer.addAudioChunk(ch,meta),error:e=>{err=e}});
+  enc.configure({codec:acodec,sampleRate:sr,numberOfChannels:CH,bitrate:160000});
+  const mix=(planes,n,t0)=>{ // planes: 試合の音（チャンネルごと）、t0: 動画の秒
+    const outp=new Float32Array(n*CH),k0=Math.round((t0+off)*sr);
+    for(let c=0;c<CH;c++){const g=planes[Math.min(c,planes.length-1)];for(let i=0;i<n;i++){const k=k0+i,nv=k>=0&&k<nd.length?nd[k]:0;outp[c*n+i]=soft((g?g[i]:0)*G.g+nv*G.n)}}
+    const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:CH,timestamp:Math.round(t0*1e6),data:outp});enc.encode(ad);ad.close();
+    done=t0+n/sr;onp(done/T);
+  };
+  if(at){
+    const dec=new AudioDecoder({output:ad=>{try{if(!err&&!cancel)mix(audioPlanes(ad),ad.numberOfFrames,ad.timestamp/1e6)}finally{ad.close()}},error:e=>{err=e}});
+    dec.configure({codec:at.codec,sampleRate:sr,numberOfChannels:at.audio.channel_count,description:aDesc(sc.mp4,at.id)});
+    for(const sm of (d.samples[at.id]||[])){if(cancel||err)break;if(!sm.data)continue;dec.decode(new EncodedAudioChunk({type:'key',timestamp:us(sm.cts,at.timescale),duration:us(sm.duration,at.timescale),data:sm.data}));while(dec.decodeQueueSize>20||enc.encodeQueueSize>20)await sleep(2)}
+    await dec.flush();dec.close();
+  }
+  // 試合の音がない・短いときは、最後まで無音＋実況で埋める
+  const step=1024;for(let t=done;t<T-1e-3&&!cancel&&!err;t+=step/sr){mix([],Math.min(step,Math.round((T-t)*sr))||1,t);if(enc.encodeQueueSize>20)await sleep(2)}
+  if(cancel){try{enc.close()}catch(e){}return null}
+  await enc.flush();enc.close();if(err)throw err;
+  muxer.finalize();
+  return {blob:new Blob([muxer.target.buffer],{type:'video/mp4'}),ext:'mp4',fast:true};
+}
+// ふつうの作り方：動画を再生しながら、試合の音と実況を混ぜて録画する（動画の長さぶん時間がかかる）
+async function narrRealtime(src,narr,G,onp){
+  if(!window.MediaRecorder||!cv.captureStream)throw new Error('このブラウザは動画を作れません');
+  const pv=document.createElement('video');pv.playsInline=true;pv.src=URL.createObjectURL(src.blob);pv.preload='auto';
+  await waitEv(pv,'loadeddata',10000);if(!pv.videoWidth)throw new Error('動画を読めませんでした');
+  const ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+  const dest=ac.createMediaStreamDestination(),gg=ac.createGain(),gn=ac.createGain();gg.gain.value=G.g;gn.gain.value=G.n;
+  ac.createMediaElementSource(pv).connect(gg).connect(dest);
+  const nb=await ac.decodeAudioData(await narr.blob.arrayBuffer()),ns=ac.createBufferSource();ns.buffer=nb;ns.connect(gn).connect(dest);
+  cv.width=Math.round(Math.min(1920,pv.videoWidth)/2)*2;cv.height=Math.round(pv.videoHeight*cv.width/pv.videoWidth/2)*2;
+  const st=cv.captureStream(30);dest.stream.getAudioTracks().forEach(t=>st.addTrack(t));
+  const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m))||'';
+  const rec=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:vbr()}:{}),chunks=[];rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(r=>rec.onstop=r);
+  try{
+    fitSrc(pv,pv.videoWidth,pv.videoHeight);rec.start(1000);
+    await pv.play();ns.start(0,narr.offset+pv.currentTime);
+    await new Promise(res=>{const f=()=>{fitSrc(pv,pv.videoWidth,pv.videoHeight);onp(pv.currentTime/(pv.duration||1));if(cancel||pv.ended)res();else requestAnimationFrame(f)};f()});
+  }finally{try{ns.stop()}catch(e){}pv.pause();rec.stop();await stopped;st.getTracks().forEach(t=>t.stop());ac.close()}
+  if(cancel)return null;
+  return {blob:new Blob(chunks,{type:mime||'video/webm'}),ext:mime.includes('mp4')?'mp4':'webm',fast:false};
+}
+$('nexp').onclick=async()=>{
+  const src=nSrc();if(!src||!nRec)return;
+  const nv=$('nv');nv.pause();$('na')&&$('na').pause();nSyncing=false;
+  cancel=false;$('nexp').disabled=true;$('nprog').hidden=false;$('nout').hidden=true;$('nps').textContent='準備中…';$('npb').style.width='0';
+  const G=nGain(),t0=performance.now(),onp=p=>{$('npb').style.width=(Math.min(1,p)*100).toFixed(1)+'%';const el=(performance.now()-t0)/1000;$('nps').textContent=`${Math.round(Math.min(1,p)*100)}%`+(p>.03?`・あと約${secTxt(el*(1-p)/p)}`:'')};
+  let r=null,why='';
+  try{
+    if(MODE!=='normal'&&src.ext==='mp4'&&typeof AudioEncoder!=='undefined'&&typeof AudioDecoder!=='undefined'&&window.MP4Box&&window.Mp4Muxer){
+      try{r=await narrFast(src,nRec,G,onp)}catch(e){if(cancel)throw e;console.warn(e);why=(e&&e.message)||String(e)}
+    }
+    if(!r&&!cancel){$('nps').textContent='動画を流しながら作っています（動画の長さぶん時間がかかります）';r=await narrRealtime(src,nRec,G,onp)}
+    if(!r){toast('中止しました');$('nprog').hidden=true;return}
+    nOut=r.blob;nOutExt=r.ext;document.body.dataset.nmode=r.fast?'fast':'normal';
+    $('nov').src=URL.createObjectURL(nOut);$('nout').hidden=false;$('npb').style.width='100%';
+    $('nps').textContent=`完成！（${secTxt((performance.now()-t0)/1000)}かかりました・${r.fast?'速いモード':'ふつうモード'}）`+(why?`　速いモードが使えなかった理由：${why}`:'');
+  }catch(err){toast('動画を作れませんでした');$('nps').textContent='失敗：'+(err&&err.message||err)}
+  finally{$('nexp').disabled=false}
+};
+$('nstop').onclick=()=>{cancel=true};
+$('nsave').onclick=()=>saveBlob(nOut,Lname()+'vs'+Rname()+'_ハイライト_実況.'+nOutExt);
 $('jsave').onclick=()=>saveBlob(joinBlob,Lname()+'vs'+Rname()+'_ハイライト_つなぎ.'+joinExt);
 showQ();
 if(document.fonts)document.fonts.ready.then(drawPreview);
