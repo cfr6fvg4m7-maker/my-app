@@ -242,3 +242,20 @@ test('画質：720p（初期）と1080pを選べて、選んだほうを覚え�
   await page.reload();
   await expect(page.locator('#q button[data-q="1080"]')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('前半開始・後半開始・試合終了のクリップも、ほかと同じ形で表示される（崩れない）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'Screen Recording 2026-11-29 13-39-24_1.mov'), clip('clip-b.mp4', 'b_30分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  for (const t of ['kick1', 'kick2', 'end']) {
+    const it = page.locator('#list .it', { hasText: 'Screen Recording' });
+    await it.locator('select').selectOption(t);
+    const box = await it.boundingBox(), main = await it.locator('.main').boundingBox(), more = await it.locator('details.more').boundingBox();
+    expect(Math.abs(main.width - box.width)).toBeLessThan(4); // 横いっぱい
+    expect(Math.abs(more.width - box.width)).toBeLessThan(4);
+    const play = await it.locator('button[data-a=play]').boundingBox();
+    expect(more.y).toBeGreaterThan(play.y + play.height); // 「字幕・長さ・順番を変える」は▶より下に来る
+    expect(play.x).toBeGreaterThan(box.x + box.width / 2); // ▶は右側にある
+    expect(box.height).toBeLessThan(300); // 縦に細長くつぶれない
+  }
+});
