@@ -67,6 +67,9 @@ summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--mute);min-heig
 .adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--mute)}
 .adj button{min-width:46px;padding:0 8px;font-size:14px}
 .warn{font-size:13px;font-weight:700;color:var(--pi);margin-top:2px}
+.jit{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 0;background:var(--card)}
+.jit .bar{align-self:stretch;background:var(--ph)}.jit.hl .bar{background:var(--go)}
+.jit .nm{font-weight:900}.jit .act{display:flex;gap:6px}.jit .act button{min-width:46px;padding:0 8px}
 .none{color:var(--mute);font-size:14px;text-align:center;padding:16px 0;margin:0}
 .pbar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:12px}
 .pbar i{display:block;height:100%;width:0;background:var(--grad);transition:width .2s}
@@ -159,6 +162,22 @@ details.more .ed{padding:0 0 12px}
       <p class="hint">YouTubeの説明欄に貼ると「何分のシーンか」で飛べるようになります。</p>
     </div>
   </section>
+
+  <section class="card off" id="s5">
+    <h2><b>5</b>ほかの動画とつなぐ<small>使うときだけ</small></h2>
+    <p class="hint" style="margin:0 0 10px">オープニングやインタビューなどを、④のハイライトの前やあとにつなげます。テロップは付けず、そのままつなぎます。</p>
+    <label class="btn big">つなぐ動画をえらぶ<input type="file" id="jfile" accept="video/*" multiple></label>
+    <div class="chap" id="jlist" style="margin-top:12px"></div>
+    <button class="big" id="jexp" style="margin-top:12px">つないだ動画を作る</button>
+    <div id="jprog" hidden><div class="pbar"><i id="jpb"></i></div><div class="row" style="justify-content:space-between;margin-top:8px"><span id="jps" class="hint" style="margin:0"></span><button id="jstop">中止</button></div></div>
+    <div id="jout" hidden>
+      <video id="jov" controls playsinline style="width:100%;border-radius:10px;margin-top:12px;background:#000"></video>
+      <button id="jsave" class="big" style="margin-top:10px">つないだ動画を保存</button>
+      <h2 style="margin-top:18px">YouTube用チャプター</h2>
+      <textarea id="jchap" readonly></textarea>
+      <button id="jcopy" style="margin-top:8px;width:100%">チャプターをコピー</button>
+    </div>
+  </section>
 </main>
 <div class="toast" id="toast"></div>
 <canvas id="cv" hidden></canvas>
@@ -176,14 +195,16 @@ const MODE=new URLSearchParams(location.search).get('mode');
 const FAST=MODE!=='normal'&&typeof VideoEncoder!=='undefined'&&typeof VideoDecoder!=='undefined'&&typeof VideoFrame!=='undefined'&&!!window.MP4Box&&!!window.Mp4Muxer;
 const PORDER={kick1:-1,kick2:45.5,end:999};
 let S={L:'',R:'',LL:'',RL:'',LLo:'',RLo:'',LW:true,RW:true,LC:'#b13fe6',RC:'#3d63e6',LCm:false,RCm:false};
-let fastErr='',clips=[],lastDel=null,dl=null,outBlob=null,outExt='mp4',cancel=false,previewEnd=null;
+let UI={pb:'pb',ps:'ps'},fastErr='',clips=[],lastDel=null,dl=null,outBlob=null,outExt='mp4',cancel=false,previewEnd=null;
 const img={L:null,R:null};
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),1800)};
 const Lname=()=>S.L.trim()||'ホーム',Rname=()=>S.R.trim()||'アウェイ';
 const hasMin=c=>c.min!==''&&c.min!=null&&!isNaN(+c.min);
 const autoText=c=>PHASES.includes(c.type)?NAME[c.type]:hasMin(c)?c.min+'分'+(c.type==='goal'?' ゴール！':''):'';
 const textOf=c=>c.text==null?autoText(c):c.text;
-const chapName=c=>PHASES.includes(c.type)?NAME[c.type]:(hasMin(c)?c.min+'分 ':'')+(c.type==='goal'?'ゴール':NAME[c.type]);
+const chapName=c=>c.plain?c.title:PHASES.includes(c.type)?NAME[c.type]:(hasMin(c)?c.min+'分 ':'')+(c.type==='goal'?'ゴール':NAME[c.type]);
+// チャプターの行（つなぐ動画の中にチャプターがあれば、時刻をずらして全部入れる）
+const chapLines=(c,off)=>c.plain&&c.sub&&c.sub.length?c.sub.map(x=>fmt(off+x.t)+' '+x.name):[fmt(off)+' '+chapName(c)];
 const len=c=>Math.max(0.5,(c.dur||0)-c.ts-c.te);
 // スコア：得点・失点から自動で数える。手入力があればそれを使う
 const has=x=>x!==''&&x!=null&&!isNaN(+x);
@@ -366,6 +387,7 @@ function scorerLine(ctx,text,cx,y,s){
 const isGoal=c=>c.type==='goal'||c.type==='concede';
 const goalFrac=c=>has(c.gs)?Math.max(0,Math.min(1,(+c.gs-c.ts)/len(c))):0.6;
 function overlay(ctx,c,W,H,prog){
+  if(c.plain)return;
   const s=H/720,[a,b]=scoreAt(c,prog),after=isGoal(c)&&prog>=goalFrac(c);
   if(c.type==='end')scoreboard(ctx,W/2,H*.6,84*s,a,b,true);
   else if(after){scoreboard(ctx,W/2,H*.56,84*s,a,b,true);if(c.scorer&&c.scorer.trim())scorerLine(ctx,c.scorer.trim(),W/2,H*.56+84*s+52*s,s)}
@@ -375,6 +397,7 @@ function overlay(ctx,c,W,H,prog){
 // テロップは「ゴール前／後」でしか変わらないので、1回だけ描いて使い回す（影つき文字の描画が重いため）
 const ovCache=new Map();
 function overlayFast(ctx,c,W,H,prog){
+  if(c.plain)return;
   const st=c.type==='end'?'e':isGoal(c)&&prog>=goalFrac(c)?'a':'b',key=c.id+st+W+'x'+H;
   let o=ovCache.get(key);
   if(!o){o=document.createElement('canvas');o.width=W;o.height=H;overlay(o.getContext('2d'),c,W,H,prog);ovCache.set(key,o)}
@@ -391,9 +414,9 @@ const waitEv=(el,ev,ms)=>new Promise(r=>{let ok=false;const d=()=>{if(!ok){ok=tr
 const secTxt=x=>x>=60?Math.floor(x/60)+'分'+String(Math.round(x%60)).padStart(2,'0')+'秒':Math.max(1,Math.round(x))+'秒';
 function progress(done,total,t0,label){
   const el=(performance.now()-t0)/1000,p=Math.min(1,done/Math.max(0.01,total));
-  $('pb').style.width=(p*100).toFixed(1)+'%';
+  $(UI.pb).style.width=(p*100).toFixed(1)+'%';
   const rest=p>0.03?el*(1-p)/p:null;
-  $('ps').textContent=`${label}　${Math.round(p*100)}%`+(rest!=null?`・あと約${secTxt(rest)}`:'・計算中…');
+  $(UI.ps).textContent=`${label}　${Math.round(p*100)}%`+(rest!=null?`・あと約${secTxt(rest)}`:'・計算中…');
 }
 function sizeCanvas(w,h){const W=Math.min(1280,w);cv.width=Math.round(W/2)*2;cv.height=Math.round(h*W/w/2)*2}
 
@@ -465,7 +488,7 @@ async function exportFast(list2,total,t0){
   // 下見：全部のクリップが読めるか先に確かめ、音声の形（周波数・チャンネル数）を決める
   const votes={},scans=[];
   for(let i=0;i<list2.length;i++){
-    const c=list2[i];let sc;$('ps').textContent=`準備中…（${i+1}/${list2.length}本目を確認）`;
+    const c=list2[i];let sc;$(UI.ps).textContent=`準備中…（${i+1}/${list2.length}本目を確認）`;
     try{sc=await scan(c.file);scans.push(sc)}catch(e){throw new Error(`${i+1}本目（${c.name}）：${e.message}`)}
     const vt=sc.info.videoTracks[0];if(!vt)throw new Error(`${i+1}本目（${c.name}）に映像がありません`);
     let ok=false;try{ok=(await VideoDecoder.isConfigSupported({codec:vt.codec,codedWidth:vt.video.width,codedHeight:vt.video.height,description:vDesc(sc.mp4,vt.id)})).supported}catch(e){}
@@ -501,10 +524,10 @@ async function exportFast(list2,total,t0){
   const chap=[];
   for(let i=0;i<list2.length&&!cancel;i++){
     const c=list2[i],vt0=scans[i].info.videoTracks[0],tsU=c.ts*1e6,endU=((c.dur||vt0.duration/vt0.timescale)-c.te)*1e6,span=endU-tsU;
-    $('ps').textContent=`${i+1}/${list2.length}　${chapName(c)}　読み込み中…`;
+    $(UI.ps).textContent=`${i+1}/${list2.length}　${chapName(c)}　読み込み中…`;
     const d=await loadRange(c.file,scans[i],tsU,endU),vt=d.info.videoTracks[0];
     const vs=d.samples[vt.id]||[],us=x=>x*1e6/vt.timescale;
-    chap.push((i===0?'0:00':fmt(outBase/1e6))+' '+chapName(c));
+    chap.push(...chapLines(c,outBase/1e6));
     let k0=0;for(let j=0;j<vs.length;j++){if(vs[j].is_sync&&us(vs[j].cts)<=tsU)k0=j;if(us(vs[j].dts)>tsU)break}
     const base=outBase,label=`${i+1}/${list2.length}　${chapName(c)}`;
     const dec=new VideoDecoder({output:fr=>{
@@ -568,7 +591,7 @@ async function exportRealtime(list2,total,t0){
       const sk=waitEv(v,'seeked',3000);v.currentTime=c.ts;await sk;
       fitSrc(v,v.videoWidth||cv.width,v.videoHeight||cv.height);overlay(ctx,c,cv.width,cv.height,0);
       if(i===0)rec.start(1000);else if(canPause&&rec.state==='paused')rec.resume();
-      chap.push((i===0?'0:00':fmt(doneSec))+' '+chapName(c));
+      chap.push(...chapLines(c,doneSec));
       try{await v.play()}catch(e){throw new Error(`${i+1}本目（${c.name}）は、この端末では再生できない形式です`)}
       await new Promise(res=>{const f=()=>{const p=Math.max(0,v.currentTime-c.ts);fitSrc(v,v.videoWidth||cv.width,v.videoHeight||cv.height);overlay(ctx,c,cv.width,cv.height,p/L);
         progress(doneSec+p,total,t0,label);
@@ -581,6 +604,15 @@ async function exportRealtime(list2,total,t0){
   }finally{gain.gain.value=1;if(st)st.getVideoTracks().forEach(t=>t.stop());try{if(rec&&rec.state!=='inactive')rec.stop()}catch(e){}}
 }
 
+async function runExport(list2,total,t0,forceNormal){
+  fastErr='';
+  if(FAST&&!forceNormal&&list2.every(c=>c.file)){
+    try{return await exportFast(list2,total,t0)}
+    catch(e){if(cancel)throw e;console.warn(e);fastErr=(e&&e.message)||String(e);toast('速いモードが使えないため、ふつうモードで作ります');return await exportRealtime(list2,total,performance.now())}
+  }
+  return exportRealtime(list2,total,t0);
+}
+const modeTxt=(r,took)=>`完成！（${secTxt(took)}かかりました・${r.fast?'速いモード':'ふつうモード'}）`+(fastErr?`　速いモードが使えなかった理由：${fastErr}`:!FAST&&MODE!=='normal'?'　この端末は速いモードに対応していません':'');
 async function makeVideo(forceNormal){
   if(!clips.length)return;
   sortClips();render();
@@ -591,30 +623,31 @@ async function makeVideo(forceNormal){
   $('exp').disabled=true;$('prog').hidden=false;$('out').hidden=true;$('ps').textContent='準備中…';$('pb').style.width='0';
   try{await Promise.all(['900 40px "Noto Sans JP"','900 40px "Noto Serif JP"','700 40px "Noto Serif JP"'].map(f=>document.fonts.load(f,'前半開始試合終了0123456789分ゴール')))}catch(e){}
   const list2=clips.slice(),total=list2.reduce((x,c)=>x+len(c),0),t0=performance.now();
-  let r=null;fastErr='';
+  let r=null;UI={pb:'pb',ps:'ps'};
   try{
-    if(FAST&&!forceNormal&&list2.every(c=>c.file)){
-      try{r=await exportFast(list2,total,t0)}
-      catch(e){if(cancel)throw e;console.warn(e);fastErr=(e&&e.message)||String(e);toast('速いモードが使えないため、ふつうモードで作ります');r=await exportRealtime(list2,total,performance.now())}
-    }else r=await exportRealtime(list2,total,t0);
+    r=await runExport(list2,total,t0,forceNormal);
     if(!r){toast('中止しました');$('prog').hidden=true;return}
     outBlob=r.blob;outExt=r.ext;document.body.dataset.mode=r.fast?'fast':'normal';
     $('ov').src=URL.createObjectURL(outBlob);$('out').hidden=false;$('pb').style.width='100%';
     const took=(performance.now()-t0)/1000;
-    $('ps').textContent=`完成！（${secTxt(took)}かかりました・${r.fast?'速いモード':'ふつうモード'}）`+(fastErr?`　速いモードが使えなかった理由：${fastErr}`:!FAST&&MODE!=='normal'?'　この端末は速いモードに対応していません':'');
+    $('ps').textContent=modeTxt(r,took);
     $('save').hidden=false;
     const mute=r.aNote&&r.aNote.length;$('redo').hidden=!mute;
     if(mute)$('ps').textContent+=`　${r.aNote.join('・')}本目は、音の形式が他のクリップと違い、この端末では変換できないため無音です`;
     $('chap').value=r.chap.join('\n');
+    // ⑤でつなぐときに使う：今作ったハイライトを1本の動画として持っておく
+    hl={id:'hl',plain:true,title:'ハイライト',file:new File([outBlob],'highlight.'+outExt,{type:outBlob.type}),url:$('ov').src,name:'④のハイライト',dur:total,ts:0,te:0,
+      sub:r.chap.map(l=>{const m=l.match(/^(\d+):(\d+) (.*)$/);return m?{t:+m[1]*60+ +m[2],name:m[3]}:null}).filter(Boolean)};
+    $('s5').classList.remove('off');renderJoin();
   }catch(err){toast('動画を作れませんでした');$('ps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
   finally{$('exp').disabled=false}
 }
 $('exp').onclick=()=>makeVideo(false);
 $('redo').onclick=()=>makeVideo(true);
 $('stop').onclick=()=>{cancel=true};
-$('save').onclick=async()=>{
+$('save').onclick=()=>saveBlob(outBlob,Lname()+'vs'+Rname()+'_ハイライト.'+outExt);
+async function saveBlob(outBlob,name){
   if(!outBlob)return;
-  const name=Lname()+'vs'+Rname()+'_ハイライト.'+outExt;
   if(!dl){
     // iPhone：共有シートから「ビデオを保存」で写真アプリに入れられる
     const file=new File([outBlob],name,{type:outBlob.type||'video/mp4'});
@@ -624,8 +657,52 @@ $('save').onclick=async()=>{
     const a=document.createElement('a');a.href=URL.createObjectURL(outBlob);a.download=name;document.body.appendChild(a);a.click();a.remove();return}
   try{await dl.save({filename:name,data:outBlob});toast('保存しました')}
   catch(e){toast(e&&e.code==='declined'?'保存をやめました':'保存できませんでした')}
+}
+const copyTa=id=>async()=>{try{await navigator.clipboard.writeText($(id).value);toast('コピーしました')}catch(e){$(id).select();toast('選択したのでコピーしてください')}};
+$('copy').onclick=copyTa('chap');$('jcopy').onclick=copyTa('jchap');
+
+/* ---------- ⑤ ほかの動画とつなぐ ---------- */
+let hl=null,joins=[{id:'hl'}],joinBlob=null,joinExt='mp4';
+const jget=j=>j.id==='hl'?hl:j;
+function renderJoin(){
+  const n=joins.length;
+  $('jlist').innerHTML=joins.map((j,i)=>{const c=jget(j);if(!c)return '';const isH=j.id==='hl';
+    return `<div class="jit${isH?' hl':''}" data-id="${j.id}"><span class="bar"></span><div>
+      <div class="nm">${isH?'④のハイライト':esc(c.name)}</div>
+      ${isH?`<div class="sub hint" style="margin:0">${fmt(len(c))}・チャプター${c.sub.length}個</div>`:`<label class="f" style="font-size:13px;font-weight:500">チャプター名<input type="text" data-a="title" value="${esc(c.title)}"></label><div class="hint" style="margin:0">${fmt(len(c))}</div>`}
+    </div><div class="act"><button data-a="up" ${i===0?'disabled':''} aria-label="前へ">↑</button><button data-a="down" ${i===n-1?'disabled':''} aria-label="後ろへ">↓</button>${isH?'':'<button data-a="del" aria-label="外す">✕</button>'}</div></div>`}).join('');
+}
+$('jfile').onchange=async e=>{
+  const fs=[...e.target.files];e.target.value='';
+  for(const f of fs){const url=URL.createObjectURL(f);
+    const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
+    joins.push({id:Math.random().toString(36).slice(2,9),plain:true,file:f,url,name:f.name,title:f.name.replace(/\.[^.]+$/,''),dur,ts:0,te:0})}
+  renderJoin();if(fs.length)toast(fs.length+'本 追加しました。↑↓で順番を決めてください');
 };
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('chap').value);toast('コピーしました')}catch(e){$('chap').select();toast('選択したのでコピーしてください')}};
+$('jlist').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const id=b.closest('.jit').dataset.id,i=joins.findIndex(j=>j.id===id),a=b.dataset.a;
+  if(a==='del')joins.splice(i,1);
+  if(a==='up'&&i>0)[joins[i-1],joins[i]]=[joins[i],joins[i-1]];
+  if(a==='down'&&i<joins.length-1)[joins[i+1],joins[i]]=[joins[i],joins[i+1]];
+  renderJoin()});
+$('jlist').addEventListener('input',e=>{if(e.target.dataset.a==='title'){const j=joins.find(x=>x.id===e.target.closest('.jit').dataset.id);if(j)j.title=e.target.value}});
+$('jexp').onclick=async()=>{
+  if(!hl){toast('先に④でハイライトを作ってください');return}
+  if(joins.length<2){toast('つなぐ動画を入れてください');return}
+  cancel=false;previewEnd=null;v.pause();UI={pb:'jpb',ps:'jps'};
+  $('jexp').disabled=$('exp').disabled=true;$('jprog').hidden=false;$('jout').hidden=true;$('jps').textContent='準備中…';$('jpb').style.width='0';
+  const list2=joins.map(jget),total=list2.reduce((x,c)=>x+len(c),0),t0=performance.now();
+  try{
+    const r=await runExport(list2,total,t0,false);
+    if(!r){toast('中止しました');$('jprog').hidden=true;return}
+    joinBlob=r.blob;joinExt=r.ext;document.body.dataset.jmode=r.fast?'fast':'normal';
+    $('jov').src=URL.createObjectURL(joinBlob);$('jout').hidden=false;$('jpb').style.width='100%';
+    $('jps').textContent=modeTxt(r,(performance.now()-t0)/1000)+(r.aNote&&r.aNote.length?`　${r.aNote.join('・')}本目は、音の形式が違い、この端末では変換できないため無音です`:'');
+    $('jchap').value=r.chap.join('\n');
+  }catch(err){toast('動画を作れませんでした');$('jps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
+  finally{$('jexp').disabled=$('exp').disabled=false;UI={pb:'pb',ps:'ps'}}
+};
+$('jstop').onclick=()=>{cancel=true};
+$('jsave').onclick=()=>saveBlob(joinBlob,Lname()+'vs'+Rname()+'_ハイライト_つなぎ.'+joinExt);
 render();
 if(document.fonts)document.fonts.ready.then(drawPreview);
 (async()=>{try{dl=window.claude&&await window.claude.use('downloads')}catch(e){dl=null}})();
