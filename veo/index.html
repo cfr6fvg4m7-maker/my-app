@@ -165,8 +165,11 @@ details.more .ed{padding:0 0 12px}
 
   <section class="card off" id="s5">
     <h2><b>5</b>ほかの動画とつなぐ<small>使うときだけ</small></h2>
-    <p class="hint" style="margin:0 0 10px">オープニングやインタビューなどを、④のハイライトの前やあとにつなげます。テロップは付けず、そのままつなぎます。</p>
-    <label class="btn big">つなぐ動画をえらぶ<input type="file" id="jfile" accept="video/*" multiple></label>
+    <p class="hint" style="margin:0 0 10px">オープニングは「前」、インタビューなどは「後」に入れます。あとから↑↓で順番を変えられます。テロップは付けず、そのままつなぎます。</p>
+    <div class="two">
+      <label class="btn big" style="font-size:16px">ハイライトの<br>前につなぐ<input type="file" id="jfileB" accept="video/*" multiple></label>
+      <label class="btn big" style="font-size:16px">ハイライトの<br>後につなぐ<input type="file" id="jfileA" accept="video/*" multiple></label>
+    </div>
     <div class="chap" id="jlist" style="margin-top:12px"></div>
     <button class="big" id="jexp" style="margin-top:12px">つないだ動画を作る</button>
     <div id="jprog" hidden><div class="pbar"><i id="jpb"></i></div><div class="row" style="justify-content:space-between;margin-top:8px"><span id="jps" class="hint" style="margin:0"></span><button id="jstop">中止</button></div></div>
@@ -672,13 +675,16 @@ function renderJoin(){
       ${isH?`<div class="sub hint" style="margin:0">${fmt(len(c))}・チャプター${c.sub.length}個</div>`:`<label class="f" style="font-size:13px;font-weight:500">チャプター名<input type="text" data-a="title" value="${esc(c.title)}"></label><div class="hint" style="margin:0">${fmt(len(c))}</div>`}
     </div><div class="act"><button data-a="up" ${i===0?'disabled':''} aria-label="前へ">↑</button><button data-a="down" ${i===n-1?'disabled':''} aria-label="後ろへ">↓</button>${isH?'':'<button data-a="del" aria-label="外す">✕</button>'}</div></div>`}).join('');
 }
-$('jfile').onchange=async e=>{
+async function addJoin(e,before){
   const fs=[...e.target.files];e.target.value='';
+  let at=before?joins.findIndex(j=>j.id==='hl'):joins.length;
   for(const f of fs){const url=URL.createObjectURL(f);
     const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
-    joins.push({id:Math.random().toString(36).slice(2,9),plain:true,file:f,url,name:f.name,title:f.name.replace(/\.[^.]+$/,''),dur,ts:0,te:0})}
-  renderJoin();if(fs.length)toast(fs.length+'本 追加しました。↑↓で順番を決めてください');
-};
+    joins.splice(at++,0,{id:Math.random().toString(36).slice(2,9),plain:true,file:f,url,name:f.name,title:f.name.replace(/\.[^.]+$/,''),dur,ts:0,te:0})}
+  renderJoin();if(fs.length)toast(`${fs.length}本 ハイライトの${before?'前':'後'}に追加しました`);
+}
+$('jfileB').onchange=e=>addJoin(e,true);
+$('jfileA').onchange=e=>addJoin(e,false);
 $('jlist').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(!b)return;const id=b.closest('.jit').dataset.id,i=joins.findIndex(j=>j.id===id),a=b.dataset.a;
   if(a==='del')joins.splice(i,1);
   if(a==='up'&&i>0)[joins[i-1],joins[i]]=[joins[i],joins[i-1]];

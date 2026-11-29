@@ -181,10 +181,14 @@ test('⑤ ほかの動画とつなぐ：順番を変えてつなぎ、チャプ�
   await exportVideo(page);
   await expect(page.locator('#s5')).not.toHaveClass(/off/);
   await expect(page.locator('#jlist .jit')).toHaveCount(1);
-  await page.setInputFiles('#jfile', [clip('clip-b.mp4', 'オープニング.mp4'), clip('a44k.mp4', 'インタビュー.mp4')]);
-  await expect(page.locator('#jlist .jit')).toHaveCount(3);
-  // オープニングをハイライトの前へ（↑）
-  await page.locator('#jlist .jit', { hasText: 'オープニング.mp4' }).locator('button[data-a=up]').click();
+  await page.setInputFiles('#jfileA', [clip('a44k.mp4', 'インタビュー.mp4')]);
+  await page.setInputFiles('#jfileB', [clip('clip-b.mp4', 'オープニング.mp4')]);
+  await expect(page.locator('#toast')).toHaveText('1本 ハイライトの前に追加しました');
+  await expect(page.locator('#jlist .jit .nm')).toHaveText(['オープニング.mp4', '④のハイライト', 'インタビュー.mp4']);
+  // ↑↓でも入れ替えられる
+  await page.locator('#jlist .jit', { hasText: 'インタビュー.mp4' }).locator('button[data-a=up]').click();
+  await expect(page.locator('#jlist .jit .nm')).toHaveText(['オープニング.mp4', 'インタビュー.mp4', '④のハイライト']);
+  await page.locator('#jlist .jit', { hasText: 'インタビュー.mp4' }).locator('button[data-a=down]').click();
   await expect(page.locator('#jlist .jit .nm')).toHaveText(['オープニング.mp4', '④のハイライト', 'インタビュー.mp4']);
   await page.locator('#jlist .jit', { hasText: 'インタビュー.mp4' }).locator('input[data-a=title]').fill('監督インタビュー');
   await page.click('#jexp');
