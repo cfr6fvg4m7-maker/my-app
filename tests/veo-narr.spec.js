@@ -142,3 +142,67 @@ test('録音を途中でとめても、そこまでの実況で作れる', async
   expect(out.vdur).toBeGreaterThan(6.5); // 動画は最後まで（実況が途中で終わっても）
 });
 
+
+test('1080pで作ったハイライトにも実況を入れられる／声と映像のずれが小さい', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('hd1080.mp4', 'a_10分.mp4'), clip('clip-a.mp4', 'b_20分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await page.click('#q button[data-q="1080"]'); // ④はクリップを入れてから押せる
+  await page.click('#exp');
+  await expect(page.locator('#ps')).toContainText('完成', { timeout: 60_000 });
+  const src = await outInfo(page, '#ov');
+  await record(page);
+  const off = +(await page.evaluate(() => document.body.dataset.noffset));
+  expect(off).toBeGreaterThanOrEqual(0);
+  expect(off).toBeLessThan(0.5); // 録音開始〜動画開始のずれ（この分を自動で合わせる）
+  await page.click('#nexp');
+  await expect(page.locator('#nps')).toContainText('完成', { timeout: 60_000 });
+  expect(await page.evaluate(() => document.body.dataset.nmode)).toBe('fast');
+  const out = await outInfo(page, '#nov');
+  expect(out.frames).toBe(src.frames);
+  const wh = await page.evaluate(() => { const v = document.getElementById('nov'); return new Promise((r) => { const f = () => r([v.videoWidth, v.videoHeight]); v.readyState >= 1 ? f() : v.onloadedmetadata = f; }); });
+  expect(wh).toEqual([1920, 1080]);
+});
+
+test('「録音中に試合の音を流す」を外すと、録音中の動画は音が出ない', async ({ page }) => {
+  test.setTimeout(90_000);
+  await makeHighlight(page);
+  await page.uncheck('#nhear');
+  await page.click('#nrec');
+  await expect(page.locator('#nst')).toContainText('● 録音中', { timeout: 10_000 });
+  expect(await page.evaluate(() => document.getElementById('nv').muted)).toBe(true);
+  await page.click('#nrec');
+  await expect(page.locator('#nst')).toContainText('録音できました');
+  // 聞いてみるときは音が出る
+  await page.click('#nplay');
+  expect(await page.evaluate(() => document.getElementById('nv').muted)).toBe(false);
+});
+
+for (const [w, scheme] of [[320, 'light'], [390, 'dark']]) {
+  test(`録音後の⑥の画面が崩れない（${w}px・${scheme}）`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, colorScheme: scheme, permissions: ['microphone'] });
+    const page = await ctx.newPage();
+    await makeHighlight(page);
+    await page.click('#nrec');
+    await expect(page.locator('#nst')).toContainText('● 録音中', { timeout: 10_000 });
+    await page.click('#nrec');
+    await expect(page.locator('#ndone')).toBeVisible();
+    const bad = await page.evaluate(() => {
+      const out = [], s6 = document.getElementById('s6').getBoundingClientRect();
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push('横にはみ出す');
+      for (const el of document.querySelectorAll('#s6 *')) {
+        if (el.closest('[hidden]')) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width && (b.right > s6.right + 1 || b.left < s6.left - 1)) out.push('はみ出し ' + el.tagName + '#' + el.id);
+        if (['BUTTON', 'INPUT'].includes(el.tagName) && el.type !== 'checkbox' && el.type !== 'range' && b.height < 40) out.push('小さい ' + el.id);
+      }
+      const a = document.getElementById('nplay').getBoundingClientRect(), r = document.getElementById('nredo').getBoundingClientRect();
+      if (Math.min(a.right, r.right) - Math.max(a.left, r.left) > 2 && Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top) > 2) out.push('ボタンが重なる');
+      return out;
+    });
+    expect(bad).toEqual([]);
+    await ctx.close();
+  });
+}
