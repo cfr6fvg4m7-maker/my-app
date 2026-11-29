@@ -20,44 +20,53 @@ ol,ul{margin:0;padding-left:1.3em}li{margin:4px 0}p{margin:0 0 6px}
 button{font:inherit;min-height:52px;width:100%;border-radius:10px;border:0;background:var(--grad);color:#fff;font-weight:900;font-size:17px;cursor:pointer}
 button:disabled{opacity:.45}
 button.sub{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:15px;min-height:46px;margin-top:8px}
+a{color:light-dark(#6a2fc8,#c9a6ff);font-weight:700}
 .note{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
-#st{font-size:13px;color:var(--mute);margin:8px 0 0}
+#st{font-size:13px;color:var(--mute);margin:0}
+.drag{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:10px;border:2px dashed #7b3fe4;color:#7b3fe4;font-weight:900;text-decoration:none;cursor:grab}
 </style>
 </head>
 <body>
-<header><h1>Veo取込（ブックマーク）</h1><a href="index.html">アプリに戻る</a></header>
+<header><h1>Veo取込の登録</h1><a href="index.html">アプリへ</a></header>
 <main>
   <section class="card">
     <p>Veoの試合ページから、クリップを<b>まとめて</b>取ってきて、1つのZIPファイルに保存するブックマークです。そのZIPをアプリの③で選ぶと、全部まとめて入ります。</p>
-    <div class="note">取ってきた動画はこの端末の中だけで扱い、どこにも送りません。</div>
+    <div class="note">使うには、Veoに<b>部のチームに参加しているアカウント</b>でログインできることが必要です。取ってきた動画はこの端末の中だけで扱い、どこにも送りません。</div>
   </section>
 
   <section class="card">
-    <button id="copy" disabled>コードをコピー</button>
-    <button id="copyShort" class="sub" disabled>短いコードをコピー（長いコードを保存できないとき）</button>
-    <p id="st">読み込み中…</p>
-  </section>
-
-  <section class="card">
-    <h2>iPhone（Safari）での設定（1回だけ）</h2>
+    <h2>iPhone（Safari）での登録（1回だけ）</h2>
     <ol>
       <li>このページを表示したまま、Safari下の<b>共有ボタン</b>（□に↑）→「<b>ブックマークを追加</b>」。名前を「<b>Veo取込</b>」にして保存</li>
-      <li>上の「<b>コードをコピー</b>」を押す</li>
+      <li>下の「<b>コードをコピー</b>」を押す
+        <button id="copy" disabled style="margin:8px 0 4px">コードをコピー</button>
+        <p id="st">読み込み中…</p>
+      </li>
       <li>Safariの<b>ブックマーク</b>（本のマーク）→「<b>編集</b>」→「Veo取込」をタップ</li>
       <li>アドレス欄の文字を<b>全部消して</b>、長押しで「<b>ペースト</b>」→「完了」</li>
+    </ol>
+    <p class="note" style="margin-top:8px">うまく保存できないとき（Braveなど）は、こちらの短いコードを使ってください。<button id="copyShort" class="sub" disabled>短いコードをコピー</button></p>
+  </section>
+
+  <section class="card">
+    <h2>PC（Chrome）での登録（1回だけ）</h2>
+    <ol>
+      <li>ブックマークバーを出す（Ctrl＋Shift＋B）</li>
+      <li>下のボタンを、ブックマークバーまで<b>ドラッグ</b>する
+        <p style="margin:8px 0"><a id="drag" class="drag" href="#" onclick="return false">Veo取込</a></p>
+      </li>
     </ol>
   </section>
 
   <section class="card">
     <h2>使い方</h2>
     <ol>
-      <li>SafariでVeo（app.veo.co）にログインして、<b>試合のページ</b>を開く</li>
-      <li>ブックマーク（本のマーク）から「<b>Veo取込</b>」をタップ</li>
-      <li>クリップの一覧が出るので、入れたいものにチェック（最初は全部チェック済み）→「<b>まとめて保存</b>」</li>
-      <li>「<b>ダウンロード</b>」を押してZIPを保存</li>
-      <li>アプリの③「<b>クリップをえらぶ</b>」→「<b>ファイルを選択</b>」→「<b>ダウンロード</b>」の中のZIPを選ぶ</li>
+      <li>Veo（app.veo.co）にログインして、<b>試合のページ</b>（クリップの一覧が見えるページ）を開く</li>
+      <li>ブックマークの「<b>Veo取込</b>」を押す（iPhoneは本のマーク📖から、PCはブックマークバーから）</li>
+      <li>クリップの一覧が出るので、入れたいものにチェック（最初は全部チェック済み）→「<b>まとめて保存</b>」→「<b>ダウンロード</b>」</li>
+      <li>アプリの③「<b>クリップをえらぶ</b>」→「ファイルを選択」→「ダウンロード」の中の <b>Veo_〜.zip</b> を選ぶ</li>
     </ol>
-    <p class="note" style="margin-top:8px">「何分」は録画の時間から計算した目安です（タイトルに「後半」があれば45分を足します）。違っていたらアプリで直してください。種類が「ゴール」のクリップは「得点」として入ります。</p>
+    <p class="note" style="margin-top:8px">「何分」は録画の時間から計算した目安です（タイトルに「後半」があれば45分を足します）。ずれていたらアプリで直してください。Veoが「ゴール」と付けたクリップは「得点」で入ります。うまくいかないときは<a href="guide.html#veo">使い方ページ</a>の「うまくいかないとき」を見てください。</p>
   </section>
 </main>
 <script>
@@ -76,6 +85,7 @@ button.sub{background:var(--card);color:var(--ink);border:1px solid var(--line);
     document.getElementById('copyShort').onclick = () => copy(shortCode, '短いコードをコピーしました。ブックマークのアドレス欄に貼り付けてください。');
     document.getElementById('copy').disabled = document.getElementById('copyShort').disabled = false;
     window.__veoImportCode = code;
+    document.getElementById('drag').href = code;
     st.textContent = '準備できました。';
   } catch (e) {
     st.textContent = '読み込めませんでした。通信状態を確認してください。';
