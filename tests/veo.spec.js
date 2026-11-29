@@ -389,8 +389,9 @@ test('Veo調べブックマーク：動画やAPIの情報を集めて、鍵の�
   await page.route('**/api/app/matches/abc123/clips/', (r) => r.fulfill({ status: 403, body: 'forbidden' }));
   await page.goto('/matches/abc123/');
   await page.evaluate(decodeURIComponent(code.slice('javascript:'.length)));
-  const ta = page.locator('#veo-check-overlay textarea');
+  const ta = page.locator('#veo-check-overlay textarea'); // Playwright は Shadow DOM の中も探せる
   await expect(ta).toBeVisible();
+  await expect(page.locator('#veo-check-overlay .warn')).toHaveCount(1); // テストのページは veo.co ではないので注意が出る
   const text = await ta.inputValue();
   expect(text).toContain('## video タグ');
   expect(text).toContain('clip-a.mp4?Signature=***&Expires=***&w=1'); // 鍵は伏せ、ほかは残す
@@ -403,4 +404,20 @@ test('Veo調べブックマーク：動画やAPIの情報を集めて、鍵の�
   for (const secret of ['SECRET', 'abc123&', 'zzz', 'ccc']) expect(text).not.toContain(secret);
   await page.click('#veo-check-overlay button[data-x=close]');
   await expect(page.locator('#veo-check-overlay')).toHaveCount(0);
+});
+
+test('Veo調べ：ボタンを横いっぱいにするページの上でも、結果画面が崩れない', async ({ page }) => {
+  await page.goto('/veo/veo-check.html'); // このページ自体が button{width:100%} などの見た目を持っている
+  await expect(page.locator('#st')).toHaveText('準備できました。');
+  const code = await page.evaluate(() => window.__veoCheckCode);
+  await page.evaluate(decodeURIComponent(code.slice('javascript:'.length)));
+  const copy = await page.locator('#veo-check-overlay button[data-x=copy]').boundingBox();
+  const close = await page.locator('#veo-check-overlay button[data-x=close]').boundingBox();
+  const ta = await page.locator('#veo-check-overlay textarea').boundingBox();
+  expect(copy.width).toBeGreaterThan(150); // 細く縦長につぶれない
+  expect(copy.height).toBeLessThan(70);
+  expect(close.height).toBeLessThan(70);
+  expect(Math.abs(copy.y - close.y)).toBeLessThan(4); // 横に並ぶ
+  expect(copy.y).toBeGreaterThan(ta.y + ta.height - 1); // 結果欄の下
+  await expect(page.locator('#veo-check-overlay .warn')).toContainText('Veoのページではありません');
 });

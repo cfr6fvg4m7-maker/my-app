@@ -68,18 +68,28 @@
   function show() {
     var text = out.join('\n');
     if (text.length > LIMIT) text = text.slice(0, LIMIT) + '\n…（長いので省略）';
-    var box = document.createElement('div');
-    box.id = ID;
-    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px;font:14px/1.5 -apple-system,system-ui,sans-serif';
-    box.innerHTML = '<div style="background:#fff;color:#111;border-radius:12px;padding:14px;width:100%;max-width:640px;max-height:90vh;display:flex;flex-direction:column;gap:8px">' +
-      '<b style="font-size:16px">Veoの調べ結果</b>' +
-      '<span style="font-size:13px;color:#555">「コピー」を押して、Claudeに貼り付けて送ってください。URLの鍵の部分は***で伏せてあります。</span>' +
-      '<textarea readonly style="flex:1;min-height:240px;font:12px/1.4 ui-monospace,monospace;border:1px solid #ccc;border-radius:8px;padding:8px"></textarea>' +
-      '<div style="display:flex;gap:8px"><button data-x="copy" style="flex:1;min-height:44px;border-radius:10px;border:0;background:#7b3fe4;color:#fff;font-weight:700;font-size:16px">コピー</button>' +
-      '<button data-x="close" style="min-height:44px;border-radius:10px;border:1px solid #ccc;background:#fff;padding:0 16px;font-size:16px">閉じる</button></div></div>';
-    var ta = box.querySelector('textarea');
+    // まわりのページの見た目が効かないように、結果画面は Shadow DOM の中に作る
+    var host = document.createElement('div');
+    host.id = ID;
+    host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647';
+    var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    var warn = /(^|\.)veo\.co$/.test(location.hostname) ? '' : '<p class="warn">ここはVeoのページではありません。Veoにログインして、試合のページを開いてから押してください。</p>';
+    root.innerHTML = '<style>' +
+      ':host,*{box-sizing:border-box}' +
+      '.bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:12px;font:14px/1.5 -apple-system,system-ui,sans-serif}' +
+      '.box{background:#fff;color:#111;border-radius:12px;padding:14px;width:100%;max-width:640px;max-height:90vh;display:flex;flex-direction:column;gap:8px}' +
+      'b{font-size:16px}.sub{font-size:13px;color:#555;margin:0}.warn{margin:0;background:#fde8e8;color:#b42318;border-radius:8px;padding:8px 10px;font-weight:700}' +
+      'textarea{flex:1;min-height:200px;width:100%;font:12px/1.4 ui-monospace,monospace;border:1px solid #ccc;border-radius:8px;padding:8px;color:#111;background:#fff;resize:none}' +
+      '.row{display:flex;gap:8px}button{font:700 16px -apple-system,system-ui,sans-serif;min-height:46px;border-radius:10px;margin:0;width:auto}' +
+      '.copy{flex:1;border:0;background:#7b3fe4;color:#fff}.close{flex:none;border:1px solid #ccc;background:#fff;color:#111;padding:0 18px}' +
+      '</style><div class="bg"><div class="box"><b>Veoの調べ結果</b>' + warn +
+      '<p class="sub">「コピー」を押して、Claudeに貼り付けて送ってください。URLの鍵の部分は***で伏せてあります。</p>' +
+      '<textarea readonly></textarea>' +
+      '<div class="row"><button class="copy" data-x="copy">コピー</button><button class="close" data-x="close">閉じる</button></div></div></div>';
+    var box = host;
+    var ta = root.querySelector('textarea');
     ta.value = text;
-    box.addEventListener('click', function (e) {
+    root.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('button');
       if (!b) return;
       if (b.dataset.x === 'close') { box.remove(); return; }
@@ -87,7 +97,7 @@
       if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () { ta.select(); document.execCommand('copy'); done(); });
       else { ta.select(); document.execCommand('copy'); done(); }
     });
-    document.body.appendChild(box);
+    document.body.appendChild(host);
   }
 
   if (!tries.length) { add('API', ['（URLに /matches/◯◯/ がないので試していません。試合のページで押してください）']); show(); return; }
