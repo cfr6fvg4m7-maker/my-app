@@ -726,3 +726,18 @@ test('追加待ち: ブックマークで「コピー」してから「追加で
   expect(k[0].id).toBe('tt:new');
   expect(k[0].pending).toBeFalsy();
 });
+
+test('週の画面: 夜勤(1:00〜4:00)など、時間帯の外の予定がある週は表示を広げて見せる', async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  const { json } = await runBookmarklet(page);
+  await openApp(page);
+  await importJson(page, json);
+  await expect(page.locator('#panel-week .hr').first()).toHaveText('8時');
+  await withEvents(page, [['n1', '夜勤', at(2026, 11, 30, 1), at(2026, 11, 30, 4)]]);
+  const busy = page.locator('#panel-week .busy', { hasText: '夜勤' });
+  await expect(busy).toHaveCount(1);
+  await expect(busy).toBeVisible();
+  await expect(page.locator('#panel-week .hr').first()).toHaveText('1時');
+  const box = await busy.boundingBox();
+  expect(box.height).toBeGreaterThan(100); // 3時間ぶんの高さ
+});

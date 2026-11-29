@@ -212,7 +212,18 @@ function renderWeek() {
   const today = startOfDay(now());
   const ws = addDays(today, (state.ui.weekOffset || 0) * 7);
   const days = computeDays(ws, 7);
-  const { from, to } = hourRange();
+  // ふだんは設定の時間帯だけ。夜勤など時間帯の外に予定がある週は、その時間まで広げて見せる
+  let { from, to } = hourRange();
+  for (const d of days) {
+    for (const o of d.occ) {
+      if (o.ev.allDay) continue;
+      const a = (Math.max(o.s, d.day) - d.day) / 3600000;
+      const b = (Math.min(o.e, addDays(d.day, 1)) - d.day) / 3600000;
+      if (b <= a) continue;
+      from = Math.min(from, Math.floor(a));
+      to = Math.max(to, Math.ceil(b));
+    }
+  }
   const h = (to - from) * HOUR_PX;
   const y = (day, t) => ((t - day) / MIN / 60 - from) * HOUR_PX;
 
