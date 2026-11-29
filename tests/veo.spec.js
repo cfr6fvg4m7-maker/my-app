@@ -161,3 +161,15 @@ test('10分を超える動画は「長い動画です」と出し、書き出す
   await page.locator('#list .it', { hasText: 'match.mp4' }).locator('button[data-a=del]').click();
   await expect(page.locator('#list .warn')).toHaveCount(0);
 });
+
+test('エンブレムを濃くしても、背景のグラデーションの色は変わらない', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  // 半透明の薄いエンブレム：前の版では色を読み取らず、初期の青のままだった
+  await page.setInputFiles('#RLf', path.join(__dirname, 'fixtures/veo/emblem-faint.png'));
+  await expect(page.locator('#RRm')).toBeVisible();
+  await expect(page.locator('#RC')).toHaveValue('#3d63e6');
+  await page.reload(); // 開き直しても同じ
+  await expect(page.locator('#RRm')).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.locator('#RC')).toHaveValue('#3d63e6');
+});
