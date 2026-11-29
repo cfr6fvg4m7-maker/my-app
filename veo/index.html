@@ -346,7 +346,7 @@ $('undo').onclick=()=>{if(!lastDel)return;clips.push(lastDel);lastDel=null;$('un
 v.addEventListener('timeupdate',()=>{if(previewEnd!=null&&v.currentTime>=previewEnd){v.pause();previewEnd=null}});
 ['L','R'].forEach(k=>$(k).addEventListener('input',()=>{S[k]=$(k).value;save();drawPreview();$(k+'T').value=teamOf(S[k])?S[k]:''}));
 // リーグのチーム（エンブレムは emblems/ に同梱。背景は透明にしてある）。色を書いたチームはその色、ないチームはエンブレムから自動
-const TEAMS=[['文教大学','bunkyo','#b13fe6'],['駿河台大学','surugadai'],['平成国際大学','heisei'],['尚美学園大学','shobi'],['白鴎大学','hakuoh'],['埼玉工業大学','saiko'],['埼玉大学','saitama'],['常磐大学','tokiwa'],['育英大学','ikuei'],['足利大学','ashikaga'],['獨協大学','dokkyo'],['東洋大川越','toyo']];
+const TEAMS=[['文教大学','bunkyo','#b13fe6'],['駿河台大学','surugadai'],['平成国際大学','heisei'],['尚美学園大学','shobi'],['白鴎大学','hakuoh'],['埼玉工業大学','saiko'],['埼玉大学','saitama'],['常磐大学','tokiwa'],['育英大学','ikuei'],['足利大学','ashikaga'],['獨協大学','dokkyo'],['東洋大川越','toyo'],['上武大学','jobu'],['ウェルネススポーツ大学','wellness','#5e4210']];
 const teamOf=n=>TEAMS.find(t=>t[0]===n);
 const toDataURL=b=>new Promise((r,j)=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=j;f.readAsDataURL(b)});
 ['L','R'].forEach(k=>{
