@@ -286,7 +286,7 @@ test('↑↓で変えた順番のまま動画を作る（作るときに「何�
 
 test('リーグのチームを選ぶと、チーム名とエンブレムが入る（文教は紫のまま、相手はエンブレムの色）', async ({ page }) => {
   await page.goto('/veo/index.html');
-  await expect(page.locator('#RT option')).toHaveCount(14); // 案内＋12チーム＋その他
+  await expect(page.locator('#RT option')).toHaveCount(16); // 案内＋14チーム＋その他
   await page.selectOption('#LT', '文教大学');
   await expect(page.locator('#L')).toHaveValue('文教大学');
   await expect(page.locator('#LRm')).toBeVisible();
@@ -306,7 +306,7 @@ test('リーグのチームを選ぶと、チーム名とエンブレムが入�
   await expect(page.locator('#RT')).toHaveValue('');
 });
 
-test('リーグの12チームのエンブレムが全部そろっている', async ({ page }) => {
+test('リーグの全チームのエンブレムがそろっている', async ({ page }) => {
   await page.goto('/veo/index.html');
   const names = await page.locator('#RT option').allTextContents();
   for (const n of names.slice(1, -1)) {
