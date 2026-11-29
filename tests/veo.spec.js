@@ -315,3 +315,11 @@ test('リーグの12チームのエンブレムが全部そろっている', asy
     await expect(page.locator('#RLi')).toBeVisible();
   }
 });
+
+test('使い方ページのチーム一覧が、アプリで選べるチームと同じ', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  const teams = (await page.locator('#RT option').allTextContents()).slice(1, -1);
+  await page.goto('/veo/guide.html');
+  const li = await page.locator('li', { hasText: '選べるチーム' }).textContent();
+  expect(li.replace('選べるチーム：', '').split('／')).toEqual(teams);
+});
