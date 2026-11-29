@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Veo取込</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2fa,#0d0b18);--card:light-dark(#fff,#18152a);--ink:light-dark(#1a1630,#ece9f8);--mute:light-dark(#625c7a,#a29cbc);--line:light-dark(#e0dcef,#2c2745);--soft:light-dark(#f1eefb,#221e38);--grad:linear-gradient(90deg,#9b2fd6,#3d63e6)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--grad);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;justify-content:space-between;gap:12px}
+header h1{margin:0;font-size:20px;font-weight:900;line-height:1.2}
+header a{color:#fff;font-weight:700;font-size:15px;border:1.5px solid rgba(255,255,255,.8);border-radius:99px;padding:8px 14px;text-decoration:none;white-space:nowrap}
+main{max-width:760px;margin:0 auto;padding:14px 12px 48px;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+h2{font-size:17px;margin:0 0 8px;font-weight:900}
+ol,ul{margin:0;padding-left:1.3em}li{margin:4px 0}p{margin:0 0 6px}
+button{font:inherit;min-height:52px;width:100%;border-radius:10px;border:0;background:var(--grad);color:#fff;font-weight:900;font-size:17px;cursor:pointer}
+button:disabled{opacity:.45}
+button.sub{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:15px;min-height:46px;margin-top:8px}
+.note{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;color:var(--mute)}
+#st{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+</head>
+<body>
+<header><h1>Veo取込（ブックマーク）</h1><a href="index.html">アプリに戻る</a></header>
+<main>
+  <section class="card">
+    <p>Veoの試合ページから、クリップを<b>まとめて</b>取ってきて、1つのZIPファイルに保存するブックマークです。そのZIPをアプリの③で選ぶと、全部まとめて入ります。</p>
+    <div class="note">取ってきた動画はこの端末の中だけで扱い、どこにも送りません。</div>
+  </section>
+
+  <section class="card">
+    <button id="copy" disabled>コードをコピー</button>
+    <button id="copyShort" class="sub" disabled>短いコードをコピー（長いコードを保存できないとき）</button>
+    <p id="st">読み込み中…</p>
+  </section>
+
+  <section class="card">
+    <h2>iPhone（Safari）での設定（1回だけ）</h2>
+    <ol>
+      <li>このページを表示したまま、Safari下の<b>共有ボタン</b>（□に↑）→「<b>ブックマークを追加</b>」。名前を「<b>Veo取込</b>」にして保存</li>
+      <li>上の「<b>コードをコピー</b>」を押す</li>
+      <li>Safariの<b>ブックマーク</b>（本のマーク）→「<b>編集</b>」→「Veo取込」をタップ</li>
+      <li>アドレス欄の文字を<b>全部消して</b>、長押しで「<b>ペースト</b>」→「完了」</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>使い方</h2>
+    <ol>
+      <li>SafariでVeo（app.veo.co）にログインして、<b>試合のページ</b>を開く</li>
+      <li>ブックマーク（本のマーク）から「<b>Veo取込</b>」をタップ</li>
+      <li>クリップの一覧が出るので、入れたいものにチェック（最初は全部チェック済み）→「<b>まとめて保存</b>」</li>
+      <li>「<b>ダウンロード</b>」を押してZIPを保存</li>
+      <li>アプリの③「<b>クリップをえらぶ</b>」→「<b>ファイルを選択</b>」→「<b>ダウンロード</b>」の中のZIPを選ぶ</li>
+    </ol>
+    <p class="note" style="margin-top:8px">「何分」は録画の時間から計算した目安です（タイトルに「後半」があれば45分を足します）。違っていたらアプリで直してください。種類が「ゴール」のクリップは「得点」として入ります。</p>
+  </section>
+</main>
+<script>
+(async () => {
+  const st = document.getElementById('st');
+  try {
+    let src = await (await fetch('veo-import.js', { cache: 'no-store' })).text();
+    src = src.replace(/^\/\*[\s\S]*?\*\/\s*/, '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//')).join('\n');
+    const code = 'javascript:' + encodeURIComponent(src);
+    const jsUrl = new URL('veo-import.js', location.href).href;
+    const shortCode = encodeURI("javascript:(function(){var s=document.createElement('script');s.src='" + jsUrl + "?t='+Date.now();s.onerror=function(){alert('読み込めませんでした（Veoのページが外のファイルの読み込みを止めているかもしれません。長いコードを使ってください）')};document.body.appendChild(s)})()");
+    const copy = async (text, msg) => {
+      try { await navigator.clipboard.writeText(text); st.textContent = msg; } catch { st.textContent = 'コピーできませんでした。'; }
+    };
+    document.getElementById('copy').onclick = () => copy(code, 'コピーしました。ブックマークのアドレス欄に貼り付けてください。');
+    document.getElementById('copyShort').onclick = () => copy(shortCode, '短いコードをコピーしました。ブックマークのアドレス欄に貼り付けてください。');
+    document.getElementById('copy').disabled = document.getElementById('copyShort').disabled = false;
+    window.__veoImportCode = code;
+    st.textContent = '準備できました。';
+  } catch (e) {
+    st.textContent = '読み込めませんでした。通信状態を確認してください。';
+  }
+})();
+</script>
+</body>
+</html>

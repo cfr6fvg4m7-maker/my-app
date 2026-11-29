@@ -55,7 +55,10 @@
 - 実機（iPhone Safari / Windows Chrome）で動作確認し、不具合を直す
 - 必要ならPCで動くツール（例：Python＋ffmpeg）版も検討
 
-## Veo取り込み（調査中）
+## Veo取込（ブックマークレット）
 - Veoのダウンロードが面倒なので、manaba取込と同じブックマークレット方式で取り込めないか調べている
 - 調べる用：`veo-check.html`（設定ページ）／`veo-check.js`（本体）。Veoの試合ページで押すと、video タグ・ダウンロードリンク・読み込んだ動画/API・埋め込みJSON・ありそうなAPI（/api/app/matches/<slug>/…）の結果を一覧にする。URLの署名・トークンは *** で伏せる。どこにも送らない
-- 次：持ち主から結果をもらって、本物の「Veo取込」を作る
+- 調べた結果：`/api/app/matches/<slug>/highlights/` がクリップの配列（id, start=録画の秒, duration, type=goal/shot_on_goal など, videos[].url=c.veocdn.com の署名付きmp4）を返す。`/api/app/matches/<slug>/` に title（例「TRMvs 駿河台大学 前半」）
+- 本物：`veo-import.html`／`veo-import.js`。試合ページで押す → 一覧（全部チェック済み）→ 選んだクリップを取ってきて無圧縮ZIP（`Veo_<slug>.zip`）で保存。中のファイル名は `veo_48分_ゴール.mp4` の形（何分＝録画の分+1、タイトルに「後半」があれば+45）
+- アプリの③はZIPも選べる（無圧縮ZIPを読んで、中の動画をそのまま使う）。ファイル名に「ゴール」があれば種類を「得点」にする
+- c.veocdn.com がほかのページからの読み込みを許していないと取ってこられない → そのときは1本ずつのリンク一覧に切り替える。**実機で未確認**

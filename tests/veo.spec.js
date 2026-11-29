@@ -421,3 +421,81 @@ test('Veo調べ：ボタンを横いっぱいにするページの上でも、�
   expect(copy.y).toBeGreaterThan(ta.y + ta.height - 1); // 結果欄の下
   await expect(page.locator('#veo-check-overlay .warn')).toContainText('Veoのページではありません');
 });
+
+// ---- Veo取込（ブックマークレット）
+async function veoImportCode(page) {
+  await page.goto('/veo/veo-import.html');
+  await expect(page.locator('#st')).toHaveText('準備できました。');
+  return decodeURIComponent((await page.evaluate(() => window.__veoImportCode)).slice('javascript:'.length));
+}
+async function fakeVeo(page, { title = 'TRMvs 駿河台大学 後半', cdnStatus = 200 } = {}) {
+  const slug = '20261122-recording-2a09-test';
+  const hl = (id, start, type, file) => ({ id, start, duration: 25, type, is_ai_generated: true,
+    videos: [{ mime_type: 'video/mp4', render_type: 'standard', url: `https://c.veocdn.com/x/highlight-v2/${id}/video.mp4?Expires=1&Signature=s&f=${file}`, thumbnail: '' }] });
+  await page.route(`**/matches/${slug}/`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><title>Veo | ' + title + '</title><style>button{width:100%}</style></head><body><h1>試合</h1></body></html>' }));
+  await page.route(`**/api/app/matches/${slug}/`, (r) => r.fulfill({ json: { slug, title } }));
+  await page.route(`**/api/app/matches/${slug}/highlights/`, (r) => r.fulfill({ json: [hl('c3', 1500, 'corner', 'clip-b.mp4'), hl('g1', 125, 'goal', 'clip-a.mp4'), hl('s2', 610, 'shot_on_goal', 'a44k.mp4')] }));
+  await page.route('https://c.veocdn.com/**', (r) => {
+    const f = new URL(r.request().url()).searchParams.get('f');
+    if (cdnStatus !== 200) return r.fulfill({ status: cdnStatus, body: 'no' });
+    r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'video/mp4' }, body: fs.readFileSync(path.join(__dirname, 'fixtures/veo', f)) });
+  });
+  await page.goto(`/matches/${slug}/`);
+}
+
+test('Veo取込：クリップを選んでまとめてZIPに保存し、アプリで選ぶと全部入る', async ({ page }) => {
+  const code = await veoImportCode(page);
+  await fakeVeo(page);
+  await page.evaluate(code);
+  const ov = page.locator('#veo-import-overlay');
+  await expect(ov.locator('label.it')).toHaveCount(3);
+  // 録画の時間順・後半は45分を足す（125秒 → 2分台 → 48分）
+  await expect(ov.locator('label.it .t')).toHaveText(['48分 ゴール', '56分 シュート', '71分 CK']);
+  await expect(ov.locator('label.it .m').first()).toHaveText('録画の2:05・25秒');
+  await ov.locator('label.it').nth(2).locator('input').uncheck(); // CKは入れない
+  await expect(ov.locator('button[data-x=go]')).toHaveText('選んだ2本をまとめて保存');
+  const dl = page.waitForEvent('download');
+  await ov.locator('button[data-x=go]').click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toBe('Veo_20261122-recording-2a09-test.zip');
+  const zipPath = test.info().outputPath('veo.zip');
+  await d.saveAs(zipPath);
+  const zipBuf = fs.readFileSync(zipPath); // 日本語を含む場所のファイルはそのまま渡せないので、中身で渡す
+  await expect(ov).toContainText('2本をZIPにしました');
+  // アプリの③でZIPを選ぶ
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', { name: 'Veo_20261122-recording-2a09-test.zip', mimeType: 'application/zip', buffer: zipBuf });
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await expect(page.locator('#list .minin').nth(0)).toHaveValue('48');
+  await expect(page.locator('#list .minin').nth(1)).toHaveValue('56');
+  await expect(page.locator('#list .it').nth(0).locator('select')).toHaveValue('goal');
+  await expect(page.locator('#list .it').nth(1).locator('select')).toHaveValue('chance');
+  await expect(page.locator('#list .it .sub').nth(0)).toContainText('veo_48分_ゴール.mp4');
+  // 取り込んだクリップでそのまま動画が作れる（長さは4秒＋2秒）
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  await expect(page.locator('#chap')).toHaveValue('0:00 48分 ゴール\n0:04 56分 チャンス');
+});
+
+test('Veo取込：動画を取ってこられないときは、1本ずつ開けるリンクを出す', async ({ page }) => {
+  const code = await veoImportCode(page);
+  await fakeVeo(page, { cdnStatus: 403 });
+  await page.evaluate(code);
+  const ov = page.locator('#veo-import-overlay');
+  await expect(ov.locator('label.it')).toHaveCount(3);
+  await ov.locator('button[data-x=go]').click();
+  await expect(ov.locator('.err')).toContainText('まとめて取ってこられませんでした（HTTP 403）');
+  await expect(ov.locator('.list a')).toHaveCount(3);
+  await expect(ov.locator('.list a').first()).toHaveText('48分 ゴール（25秒）');
+});
+
+test('Veo取込：試合のページ以外で押すと教える／ボタンが崩れない', async ({ page }) => {
+  const code = await veoImportCode(page); // このページは button{width:100%} を持っている
+  await page.evaluate(code);
+  const ov = page.locator('#veo-import-overlay');
+  await expect(ov.locator('.err')).toContainText('Veoの試合のページで押してください');
+  const b = await ov.locator('button[data-x=close]').boundingBox();
+  expect(b.height).toBeLessThan(70);
+  expect(b.width).toBeLessThan(200);
+});
+
