@@ -374,3 +374,33 @@ test('動画のユニをタップして、グラデーションの色にする',
   await page.click('#pickno');
   await expect(page.locator('#pickov')).toBeHidden();
 });
+
+test('Veo調べブックマーク：動画やAPIの情報を集めて、鍵の部分は伏せる', async ({ page }) => {
+  await page.goto('/veo/veo-check.html');
+  await expect(page.locator('#st')).toHaveText('準備できました。');
+  const code = await page.evaluate(() => window.__veoCheckCode);
+  expect(code.startsWith('javascript:')).toBe(true);
+  // 偽のVeo試合ページ（ログイン中の想定）
+  const html = fs.readFileSync(path.join(__dirname, 'fixtures/veo/fake-veo/index.html'), 'utf8');
+  await page.route('**/matches/abc123/', (r) => r.fulfill({ contentType: 'text/html', body: html }));
+  await page.route('**/api/app/matches/abc123/highlights/', (r) => r.fulfill({ json: { results: [{ id: 1, title: 'ゴール', video_url: 'https://cdn.example.com/h1.mp4?X-Amz-Signature=zzz&X-Amz-Credential=ccc', start: 600, duration: 25 }] } }));
+  await page.route('**/api/app/matches/abc123/', (r) => r.fulfill({ status: 200, json: { slug: 'abc123', title: '文教 vs 駿河台' } }));
+  await page.route('**/api/app/matches/abc123/videos/', (r) => r.fulfill({ status: 404, body: 'not found' }));
+  await page.route('**/api/app/matches/abc123/clips/', (r) => r.fulfill({ status: 403, body: 'forbidden' }));
+  await page.goto('/matches/abc123/');
+  await page.evaluate(decodeURIComponent(code.slice('javascript:'.length)));
+  const ta = page.locator('#veo-check-overlay textarea');
+  await expect(ta).toBeVisible();
+  const text = await ta.inputValue();
+  expect(text).toContain('## video タグ');
+  expect(text).toContain('clip-a.mp4?Signature=***&Expires=***&w=1'); // 鍵は伏せ、ほかは残す
+  expect(text).toContain('Download → https://cdn.example.com/clip1.mp4?token=***');
+  expect(text).toContain('__NEXT_DATA__');
+  expect(text).toContain('/api/app/matches/abc123/highlights/  →  200');
+  expect(text).toContain('"video_url":');
+  expect(text).toContain('動画っぽいURL: https://cdn.example.com/h1.mp4?X-Amz-Signature=***&X-Amz-Credential=***');
+  expect(text).toContain('/api/app/matches/abc123/clips/  →  403');
+  for (const secret of ['SECRET', 'abc123&', 'zzz', 'ccc']) expect(text).not.toContain(secret);
+  await page.click('#veo-check-overlay button[data-x=close]');
+  await expect(page.locator('#veo-check-overlay')).toHaveCount(0);
+});
