@@ -259,3 +259,15 @@ test('前半開始・後半開始・試合終了のクリップも、ほかと�
     expect(box.height).toBeLessThan(300); // 縦に細長くつぶれない
   }
 });
+
+test('チーム名が長くても、スコアボードは画面からはみ出さない', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.fill('#L', '文教大学サッカー部トップチーム');
+  await page.fill('#R', '西武文理大学サッカー部トップチーム');
+  // プレビューの左右の端に帯がかかっていない（＝帯が全部見えている）
+  const edge = await page.evaluate(() => {
+    const c = document.getElementById('pv'), x = c.getContext('2d'), y = Math.round(c.height / 2);
+    return [x.getImageData(2, y, 1, 1).data[3], x.getImageData(c.width - 3, y, 1, 1).data[3], x.getImageData(c.width / 2, y, 1, 1).data[3]];
+  });
+  expect(edge).toEqual([0, 0, 255]);
+});
