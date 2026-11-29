@@ -226,3 +226,19 @@ test('使い方ページを開いて、アプリに戻れる', async ({ page }) 
   await page.click('header >> text=アプリに戻る');
   await expect(page).toHaveURL(/veo\/index\.html$/);
 });
+
+test('画質：720p（初期）と1080pを選べて、選んだほうを覚える', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('hd1080.mp4', 'a_12分.mp4'), clip('clip-a.mp4', 'b_30分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await expect(page.locator('#q button[data-q="720"]')).toHaveAttribute('aria-pressed', 'true');
+  let r = await exportVideo(page);
+  expect([r.w, r.h]).toEqual([1280, 720]);
+  await page.click('#q button[data-q="1080"]');
+  await expect(page.locator('#q button[data-q="1080"]')).toHaveAttribute('aria-pressed', 'true');
+  r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  expect([r.w, r.h]).toEqual([1920, 1080]);
+  await page.reload();
+  await expect(page.locator('#q button[data-q="1080"]')).toHaveAttribute('aria-pressed', 'true');
+});
