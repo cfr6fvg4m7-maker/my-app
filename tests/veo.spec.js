@@ -348,10 +348,21 @@ test('動画のユニをタップして、グラデーションの色にする',
   expect(Math.abs(g - 0x8a)).toBeLessThan(16);
   expect(Math.abs(b - 0x3c)).toBeLessThan(16);
   await expect(page.locator('#toast')).toHaveText('自分のチームの色をユニの色にしました');
-  await pick(1, 'R'); // 白いユニ → 文字が読めるように少し暗く
-  await expect(page.locator('#toast')).toContainText('少し暗くしました');
-  const w = await rgb('#RC');
-  expect(Math.max(...w)).toBeLessThan(200);
+  await pick(1, 'R'); // 白いユニ・エンブレムなし → 紺
+  await expect(page.locator('#toast')).toContainText('白いユニなので、文字が読める紺色にしました');
+  await expect(page.locator('#RC')).toHaveValue('#2b3a67');
+  await page.selectOption('#RT', '常磐大学'); // エンブレムあり → エンブレムの色（緑系）
+  await expect(page.locator('#RRm')).toBeVisible();
+  await pick(1, 'R');
+  await expect(page.locator('#toast')).toContainText('エンブレムの色にしました');
+  const [er, eg] = await rgb('#RC');
+  expect(eg).toBeGreaterThan(er);
+  await page.selectOption('#LT', '文教大学'); // チームの決まった色 → 紫
+  await expect(page.locator('#LRm')).toBeVisible();
+  await pick(1, 'L');
+  await expect(page.locator('#toast')).toContainText('チームの色にしました');
+  await expect(page.locator('#LC')).toHaveValue('#b13fe6');
+  await pick(0, 'L'); // 緑に戻す（次の確認用）
   // 開き直しても残る
   await page.reload();
   expect((await rgb('#LC'))[1]).toBeGreaterThan(110);

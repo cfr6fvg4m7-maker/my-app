@@ -345,11 +345,17 @@ $('pickov').addEventListener('click',e=>{
   for(let i=0;i<d.length;i+=4)px.push([d[i],d[i+1],d[i+2]]);
   px.sort((a,b)=>(a[0]+a[1]+a[2])-(b[0]+b[1]+b[2]));const mid=px.slice(Math.floor(px.length*.2),Math.ceil(px.length*.8));
   let [rr,gg,bb]=[0,1,2].map(j=>mid.reduce((s,p)=>s+p[j],0)/mid.length);
-  // 白っぽいユニは白い文字が読めなくなるので、少し暗くする
-  const lum=(.299*rr+.587*gg+.114*bb)/255;let note='';
-  if(lum>.72){const f=.72/lum;rr*=f;gg*=f;bb*=f;note='（白っぽいので文字が読めるよう少し暗くしました）'}
-  const hex='#'+[rr,gg,bb].map(x=>Math.round(x).toString(16).padStart(2,'0')).join('');
-  const k=pickK;pickK=null;$('pickov').hidden=true;v.controls=true;
+  const k=pickK,lum=(.299*rr+.587*gg+.114*bb)/255,mx=Math.max(rr,gg,bb),sat=mx?(mx-Math.min(rr,gg,bb))/mx:0;let note='',hex;
+  if(lum>.72&&sat<.2){
+    // 白いユニ：白い文字が読めないので、チームの決まった色 → エンブレムの色 → 紺 の順で見やすい色にする
+    const t=teamOf(k==='L'?Lname():Rname());let c=t&&t[2];
+    if(!c&&img[k]){const e=document.createElement('canvas');e.width=img[k].width;e.height=img[k].height;e.getContext('2d').drawImage(img[k],0,0);c=mainColor(e)}
+    hex=c||'#2b3a67';note=`（白いユニなので、文字が読める${t&&t[2]?'チームの色':c?'エンブレムの色':'紺色'}にしました）`;
+  }else{
+    // 明るい色（薄い黄色や水色など）は、色はそのままで少し濃くする
+    if(lum>.72){const f=.72/lum;rr*=f;gg*=f;bb*=f;note='（明るいので文字が読めるよう少し濃くしました）'}
+    hex='#'+[rr,gg,bb].map(x=>Math.round(x).toString(16).padStart(2,'0')).join('');
+  }pickK=null;$('pickov').hidden=true;v.controls=true;
   S[k+'C']=hex;S[k+'Cm']=true;$(k+'C').value=hex;save();drawPreview();
   toast(`${k==='L'?'自分のチーム':'相手チーム'}の色をユニの色にしました${note}`);
 });
