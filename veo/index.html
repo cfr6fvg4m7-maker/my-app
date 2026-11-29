@@ -622,7 +622,7 @@ async function runExport(list2,total,t0,forceNormal){
 const modeTxt=(r,took)=>`完成！（${secTxt(took)}かかりました・${r.fast?'速いモード':'ふつうモード'}）`+(fastErr?`　速いモードが使えなかった理由：${fastErr}`:!FAST&&MODE!=='normal'?'　この端末は速いモードに対応していません':'');
 async function makeVideo(forceNormal){
   if(!clips.length)return;
-  sortClips();render();
+  render(); // ↑↓で決めた順番はそのまま使う（ここでは並べ直さない）
   const longs=clips.filter(c=>len(c)>600);
   if(longs.length&&!confirm(`${longs.map(c=>c.name+'（'+Math.round(len(c)/60)+'分）').join('、')} は長い動画です。全部使うと時間がかかります。このまま作りますか？`))return;
   const miss=clips.filter(c=>!PHASES.includes(c.type)&&!hasMin(c)).length;if(miss)toast(`${miss}本 何分かが空です（字幕なしで作ります）`);

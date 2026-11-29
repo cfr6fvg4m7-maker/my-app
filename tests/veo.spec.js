@@ -271,3 +271,15 @@ test('チーム名が長くても、スコアボードは画面からはみ出�
   });
   expect(edge).toEqual([0, 0, 255]);
 });
+
+test('↑↓で変えた順番のまま動画を作る（作るときに「何分」順に戻さない）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await addClips(page); // 12分・30分の順に並ぶ
+  const second = page.locator('#list .it').nth(1);
+  await second.locator('summary').click();
+  await second.locator('button[data-a=up]').click();
+  await expect(page.locator('#list .minin').nth(0)).toHaveValue('30');
+  await exportVideo(page);
+  await expect(page.locator('#chap')).toHaveValue('0:00 30分 チャンス\n0:03 12分 チャンス');
+  await expect(page.locator('#list .minin').nth(0)).toHaveValue('30'); // 画面の並びもそのまま
+});
