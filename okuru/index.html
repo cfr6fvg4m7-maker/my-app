@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="おくる">
+  <title>おくる</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>おくる</h1>
+    <div id="status" class="status" data-state="off"><span class="dot"></span><span id="status-text">準備中…</span></div>
+    <button id="btn-settings" class="btn icon" type="button" aria-label="設定">⚙</button>
+  </header>
+
+  <main>
+    <!-- 最初の1回: つなぐ相手を決める -->
+    <section id="pair" class="card" hidden>
+      <h2>はじめに(1回だけ)</h2>
+      <p class="muted">iPhoneとパソコンの両方でこのページを開き、片方に出ているコードを、もう片方に入力します。</p>
+      <div class="mycode-box">
+        <div class="muted small">この端末のコード</div>
+        <div id="mycode" class="mycode"></div>
+      </div>
+      <form id="pair-form" class="row">
+        <input id="pair-input" type="text" inputmode="latin" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="相手のコード(8文字)" maxlength="12" aria-label="相手のコード">
+        <button class="btn primary" type="submit">つなぐ</button>
+      </form>
+      <p id="pair-msg" class="msg" role="status"></p>
+    </section>
+
+    <!-- 送る -->
+    <section id="send" class="card" hidden>
+      <h2 id="send-title">送る</h2>
+      <div class="pick">
+        <label class="btn big primary">🖼 写真・動画<input id="pick-media" type="file" accept="image/*,video/*" multiple hidden></label>
+        <label class="btn big">📄 ファイル<input id="pick-file" type="file" multiple hidden></label>
+      </div>
+      <textarea id="text" rows="3" placeholder="送る文章(URLも)" aria-label="送る文章"></textarea>
+      <div class="row">
+        <button id="btn-send-text" class="btn primary" type="button">文章を送る</button>
+        <button id="btn-paste" class="btn" type="button">📋 コピーした文章を送る</button>
+      </div>
+      <p class="muted small pc-only">このページに画像・ファイルをドラッグするか、Ctrl+V(貼り付け)でも送れます。</p>
+      <ul id="outbox" class="outbox"></ul>
+    </section>
+
+    <!-- 受け取ったもの -->
+    <section id="inbox-card" class="card" hidden>
+      <div class="inbox-head">
+        <h2>受け取ったもの</h2>
+        <div class="row tight">
+          <button id="btn-save-all" class="btn small" type="button" hidden>まだ保存していない画像・ファイルを保存</button>
+          <button id="btn-clear" class="btn small" type="button" hidden>全部消す</button>
+        </div>
+      </div>
+      <p id="inbox-empty" class="muted">まだありません。相手の端末から送ると、ここに出ます。</p>
+      <ul id="inbox" class="inbox"></ul>
+    </section>
+
+    <!-- 設定 -->
+    <section id="settings" class="card" hidden>
+      <h2>設定</h2>
+      <p>この端末のコード: <b id="mycode2"></b></p>
+      <p>つないでいる相手: <b id="partner-name">なし</b></p>
+      <label class="field">この端末の名前(相手に表示)<input id="my-name" type="text" maxlength="20"></label>
+      <div class="row">
+        <button id="btn-repair" class="btn" type="button">別の端末とつなぎ直す</button>
+        <button id="btn-settings-close" class="btn primary" type="button">閉じる</button>
+      </div>
+      <p class="muted small">送ったものはサーバーに保存されず、端末どうしで直接やりとりします(つなぐための合図だけ PeerJS のサーバーを使います)。受け取ったものはこの端末の中だけに保存されます。両方の端末でこのページを開いているときに届きます。</p>
+    </section>
+  </main>
+
+  <div id="drop" class="drop" hidden>ここに離すと送ります</div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="peerjs.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

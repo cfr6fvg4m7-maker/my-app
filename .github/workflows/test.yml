@@ -55,7 +55,7 @@ jobs:
             echo "Pages: $build"
             if [ "$build" = "built $sha" ]; then
               ok=1
-              for f in sw.js aki/sw.js aki/app.js aki/index.html; do
+              for f in sw.js aki/sw.js aki/app.js aki/index.html okuru/sw.js okuru/app.js; do
                 curl -fsS "$base/$f?t=$(date +%s)" -o /tmp/live && cmp -s /tmp/live "$f" || ok=0
               done
               if [ "$ok" = 1 ]; then echo "公開ページに反映されました: $base/aki/"; exit 0; fi
