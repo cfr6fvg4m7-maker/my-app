@@ -238,8 +238,13 @@ iPhone とパソコンのあいだで、写真・動画・ファイル・文章�
 4. 受け取ったもの: パソコンは「保存」「まだ保存していない…を保存」「コピー」「画像をコピー」、iPhoneは「写真に保存・共有」
 
 ## しくみ
-- 中身は端末どうしで直接送る(WebRTC)。つなぐための合図だけ PeerJS の無料サーバー(0.peerjs.com)を使う。`okuru/peerjs.min.js` は peerjs 1.5.4(MIT)
-- 大きいファイルは256KBずつに分けて、相手の受け取りを確かめながら送る。5秒ごとに相手が生きているか確かめ、
+- 中身は端末どうしで直接送る(WebRTC のデータチャネル。暗号化される)。`okuru/link.js`
+- つなぐための短い合図(SDP)は、無料の公開サーバー5つに同時に流し、どれか1つでも届けばつながる:
+  PeerJS(0.peerjs.com)・ntfy.sh・MQTT(broker.emqx.io / broker.hivemq.com / test.mosquitto.org)。
+  どれが使えているかは ⚙ の「合図の通り道」に ○× で出る。全部 × のままなら、上の表示が「サーバーに届きません」になる
+  - PeerJS のサーバーは本物の SDP が入った形しか中継しないので、使い捨ての SDP を入れ物にして合図を label に入れて送る
+  - コードの小さい方が offer を作る(両方から同時につなぐ衝突を起こさない)
+- 大きいファイルは60KBずつに分けて、相手の受け取りを確かめながら送る。5秒ごとに相手が生きているか確かめ、
   返事がないとき(iPhoneでアプリを裏に回したときなど)はつなぎ直して、届いていない分を送り直す
 - 設定(自分のコード・相手)は `localStorage` の `okuru`、受け取ったものは IndexedDB の `okuru`(この端末の中だけ)
-- テストは `tests/okuru.spec.js`(本物の PeerJS の代わりに `tests/fixtures/fake-peer.js` を使う)
+- テストは `tests/okuru.spec.js`(公開サーバーの代わりに `tests/fixtures/fake-bus.js` で合図を配り、WebRTC は本物を使う)

@@ -75,14 +75,15 @@
         <button id="btn-repair" class="btn" type="button">別の端末とつなぎ直す</button>
         <button id="btn-settings-close" class="btn primary" type="button">閉じる</button>
       </div>
-      <p class="muted small">送ったものはサーバーに保存されず、端末どうしで直接やりとりします(つなぐための合図だけ PeerJS のサーバーを使います)。受け取ったものはこの端末の中だけに保存されます。両方の端末でこのページを開いているときに届きます。</p>
+      <p id="paths" class="muted small"></p>
+      <p class="muted small">送ったものはサーバーに保存されず、端末どうしで直接やりとりします(つなぐための短い合図だけ、無料の公開サーバーを使います)。受け取ったものはこの端末の中だけに保存されます。両方の端末でこのページを開いているときに届きます。</p>
     </section>
   </main>
 
   <div id="drop" class="drop" hidden>ここに離すと送ります</div>
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <script src="peerjs.min.js"></script>
+  <script src="link.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

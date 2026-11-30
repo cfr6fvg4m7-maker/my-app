@@ -1,12 +1,12 @@
 // おくるアプリを開きやすくする Service Worker(/okuru/ の中だけ)。
 // アプリのファイルを変更したら CACHE の番号を上げる。
-const CACHE = 'okuru-v1';
+const CACHE = 'okuru-v3';
 const ASSETS = [
   './',
   'index.html',
   'style.css',
   'app.js',
-  'peerjs.min.js',
+  'link.js',
   'manifest.webmanifest',
   'icons/apple-touch-icon.png',
   'icons/icon-192.png',

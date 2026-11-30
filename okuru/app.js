@@ -1,13 +1,13 @@
 // おくる: iPhone とパソコンのあいだで写真・文章を直接(WebRTC)送り合う。
-// つなぐための合図だけ PeerJS の無料サーバーを使い、中身は端末どうしで直接送る。
+// つなぐための合図だけ公開サーバー(okuru/link.js)を使い、中身は端末どうしで直接送る。
 // 設定は localStorage の okuru、受け取ったものは IndexedDB の okuru(この端末の中だけ)。
 (() => {
   'use strict';
 
   const PREFIX = 'okuru-';
   const ALPHA = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // 見まちがえやすい 0 1 I L O は使わない
-  const CHUNK = 256 * 1024; // 1回に送る大きさ
-  const WINDOW = 16; // 返事を待たずに送ってよいかたまりの数(4MB)
+  const CHUNK = 60 * 1024; // 1回に送る大きさ(iPhone の Safari でも受け取れる大きさ)
+  const WINDOW = 48; // 返事を待たずに送ってよいかたまりの数(約3MB)
   const $ = (id) => document.getElementById(id);
   const isPhone = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
   if (isPhone) document.documentElement.classList.add('is-phone');
@@ -88,88 +88,86 @@
     updateStatus();
   }
   function updateStatus() {
-    if (!peer || !peerReady) return setStatus('wait', '準備中…');
+    drawPaths();
+    if (!link) return setStatus('wait', '準備中…');
+    if (S.partner && isOpen(conn)) return setStatus('on', `${S.partner.name} とつながっています`);
+    if (!link.ready()) return setStatus('wait', sinceStart() > 15000 ? 'つなぐためのサーバーに届きません。再試行中…' : '準備中…');
     if (!S.partner) return setStatus('wait', 'つなぐ相手を待っています');
-    if (isOpen(conn)) return setStatus('on', `${S.partner.name} とつながっています`);
     setStatus('off', `${S.partner.name} でこのページが開いていません`);
   }
+  const started = Date.now();
+  const sinceStart = () => Date.now() - started;
+  function drawPaths() {
+    const el = $('paths');
+    if (!el || !link) return;
+    el.textContent = '合図の通り道: ' + link.paths().map((p) => `${p.name} ${p.ok ? '○' : '×'}`).join(' / ');
+  }
 
-  // ---------- つなぐ ----------
-  let peer = null, peerReady = false, conn = null, retryTimer = null;
+  // ---------- つなぐ(okuru/link.js) ----------
+  let link = null, conn = null, knockTimer = null;
   const isOpen = (c) => !!(c && c.open);
 
-  function startPeer() {
-    if (peer && !peer.destroyed) {
-      if (peer.disconnected) { try { peer.reconnect(); } catch (e) { /* 次の再試行で */ } }
-      return;
-    }
-    if (typeof Peer !== 'function') { setStatus('off', 'つなぐ部品を読み込めませんでした'); return; }
-    peerReady = false;
-    const p = new Peer(PREFIX + S.myCode, { debug: 0 });
-    peer = p;
-    p.on('open', () => { if (peer !== p) return; peerReady = true; updateStatus(); connectPartner(); });
-    p.on('connection', (c) => setupConn(c, false));
-    p.on('disconnected', () => { if (peer !== p) return; peerReady = false; updateStatus(); scheduleRetry(); });
-    p.on('close', () => { if (peer !== p) return; peerReady = false; peer = null; scheduleRetry(); });
-    p.on('error', (e) => {
-      if (peer !== p) return;
-      const type = e && e.type;
-      if (type === 'peer-unavailable') {
-        if (pairing) { pairMsg('相手が見つかりません。相手の端末でこのページを開いて、コードを確かめてください', true); pairing = null; }
-        updateStatus();
-      } else if (type === 'unavailable-id') {
-        peerReady = false;
-        setStatus('off', 'このアプリが別のタブ・画面で開いています。そちらを閉じてください');
-      } else {
-        peerReady = false;
-        setStatus('off', 'インターネットにつながりません。再試行します');
-        if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed') {
-          try { peer.destroy(); } catch (err) { /* そのまま */ }
-          peer = null;
-        }
-      }
-      scheduleRetry();
-    });
+  function startLink() {
+    if (link) return;
+    if (!window.OkuruLink) { setStatus('off', 'つなぐ部品を読み込めませんでした'); return; }
+    link = window.OkuruLink.createLink(S.myCode);
+    link.on('state', () => { updateStatus(); if (link.ready()) knockPartner(); });
+    link.on('conn', (c) => setupConn(c));
+    knockLoop();
+    updateStatus();
+  }
+  function stopLink() {
+    if (!link) return;
+    const l = link; link = null;
+    if (conn) { conn = null; resetSending(); }
+    l.stop();
   }
 
-  function scheduleRetry() {
-    clearTimeout(retryTimer);
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      if (!peer || peer.destroyed || peer.disconnected) startPeer();
-      else connectPartner();
-    }, document.hidden ? 30000 : 4000);
+  // つながっていないあいだは、相手に数秒ごとに「つないで」と合図する
+  // (公開サーバーに負担をかけないよう、最初の数回は5秒おき、そのあとは15秒おき)
+  let lastKnock = 0, knocks = 0;
+  function knockPartner() {
+    if (!link || !link.ready() || !S.partner || isOpen(conn) || Date.now() - lastKnock < 1000) return;
+    lastKnock = Date.now();
+    knocks++;
+    link.knock(S.partner.code);
+  }
+  function knockLoop(fresh) {
+    clearTimeout(knockTimer);
+    if (fresh) knocks = 0;
+    knockPartner();
+    if (pairing && link) link.knock(pairing);
+    updateStatus();
+    knockTimer = setTimeout(knockLoop, document.hidden ? 60000 : knocks < 4 ? 5000 : 15000);
   }
 
-  let pairing = null; // つなぎ始めた相手のコード
-  function connectPartner(code) {
-    const target = code || (S.partner && S.partner.code);
-    if (!target || !peer || !peerReady) return;
-    if (!code && isOpen(conn)) return;
-    const c = peer.connect(PREFIX + target, { reliable: true, serialization: 'binary' });
-    if (c) setupConn(c, true);
-    scheduleRetry();
+  let pairing = null, pairTimer = null; // つなぎ始めた相手のコード
+  function startPairing(code) {
+    pairing = code;
+    link.knock(code);
+    clearTimeout(pairTimer);
+    pairTimer = setTimeout(() => {
+      if (pairing !== code) return;
+      pairing = null;
+      pairMsg('相手が見つかりません。相手の端末でこのページを開いたまま、コードを確かめてもう一度押してください', true);
+    }, 20000);
   }
 
-  function setupConn(c, outgoing) {
-    const initiator = outgoing ? PREFIX + S.myCode : c.peer;
-    c._okuruInit = initiator;
-    c.on('open', () => {
-      if (isOpen(conn) && conn !== c) {
-        // 両方から同時につないだときは、コードの小さい方がつないだ線を残す(両端で同じ結論になる)
-        if (initiator <= conn._okuruInit) { const old = conn; conn = c; old.close(); } else { c.close(); return; }
-      } else conn = c;
-      c._lastRx = Date.now();
-      c.send({ t: 'hello', code: S.myCode, name: S.myName });
-      updateStatus();
-      if (S.partner) pump();
-    });
+  function setupConn(c) {
+    if (window.__okuruDebug) console.log('setupConn');
+    const old = conn;
+    conn = c;
+    if (old && old !== c) { resetSending(); old.close(); }
+    c._lastRx = Date.now();
     c.on('data', (d) => { c._lastRx = Date.now(); onData(c, d); });
-    const gone = () => {
-      if (conn === c) { conn = null; resetSending(); updateStatus(); scheduleRetry(); }
-    };
-    c.on('close', gone);
-    c.on('error', gone);
+    c.on('close', () => {
+      if (conn === c) { conn = null; resetSending(); updateStatus(); knockLoop(true); }
+    });
+    // hello は相手から hello が来るまで1秒おきに送り直す(念のため)
+    const hello = () => { if (conn === c && c.open && !c._gotHello && (c._helloN = (c._helloN || 0) + 1) <= 10) { c.send({ t: 'hello', code: S.myCode, name: S.myName }); setTimeout(hello, 1000); } };
+    hello();
+    updateStatus();
+    if (S.partner) pump();
   }
 
   function onHello(c, d) {
@@ -179,7 +177,7 @@
     S.partner = { code, name: String(d.name || '相手').slice(0, 20) };
     save();
     if (pairing || was !== code) { toast(`${S.partner.name} とつながりました`); pairMsg(''); }
-    pairing = null;
+    pairing = null; clearTimeout(pairTimer);
     showMain();
     pump();
   }
@@ -286,9 +284,10 @@
   const incoming = {}; // id → { meta, parts }
   async function onData(c, d) {
     if (!d || typeof d !== 'object') return;
+    if (window.__okuruDebug && d.t !== 'chunk' && d.t !== 'got') console.log('data', d.t);
     if (d.t === 'ping') { c.send({ t: 'pong' }); return; }
     if (d.t === 'pong') return;
-    if (d.t === 'hello') return onHello(c, d);
+    if (d.t === 'hello') { c._gotHello = true; return onHello(c, d); }
     if (d.t === 'got' || d.t === 'ok') return onAck(d);
     if (d.t === 'text') {
       if (!items.some((x) => x.id === d.id)) await addItem({ id: d.id, kind: 'text', text: String(d.text), at: Date.now(), from: S.partner ? S.partner.name : '' });
@@ -487,10 +486,9 @@
     const code = normCode($('pair-input').value);
     if (code.length !== 8) { pairMsg('コードは8文字です', true); return; }
     if (code === S.myCode) { pairMsg('それはこの端末のコードです。相手の端末に出ているコードを入れてください', true); return; }
-    if (!peerReady) { pairMsg('まだ準備中です。少し待ってからもう一度押してください', true); return; }
-    pairing = code;
-    pairMsg('つないでいます…');
-    connectPartner(code);
+    if (!link || !link.ready()) { pairMsg('まだ準備中です。少し待ってからもう一度押してください', true); return; }
+    pairMsg('つないでいます…(相手の端末でもこのページを開いておいてください)');
+    startPairing(code);
   });
   $('pair-input').addEventListener('input', () => pairMsg(''));
 
@@ -570,7 +568,7 @@
     if (!c) return;
     conn = null; resetSending(); updateStatus();
     try { c.close(); } catch (e) { /* もう切れている */ }
-    scheduleRetry();
+    knockPartner();
   }
   setInterval(() => {
     if (!isOpen(conn) || document.hidden) return;
@@ -585,12 +583,12 @@
     if (document.hidden) return;
     unread = 0; document.title = 'おくる';
     if (isOpen(conn) && Date.now() - (conn._lastRx || 0) > 8000) dropConn();
-    if (!peer || peer.destroyed || peer.disconnected) startPeer(); else connectPartner();
+    if (!link) startLink(); else { link.kick(); knockLoop(true); }
   });
-  window.addEventListener('online', () => startPeer());
-  // 閉じるときはコードをすぐ手放す(開き直したときに「使用中」にならないように)
-  window.addEventListener('pagehide', () => { const p = peer; peer = null; peerReady = false; try { if (p) p.destroy(); } catch (e) { /* 閉じるだけ */ } });
-  window.addEventListener('pageshow', (e) => { if (e.persisted) startPeer(); });
+  window.addEventListener('online', () => { if (link) { link.kick(); knockLoop(true); } });
+  // 閉じるときは相手にすぐ切れたことが伝わるように閉じる
+  window.addEventListener('pagehide', stopLink);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) startLink(); });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -598,5 +596,5 @@
 
   loadInbox().then(() => { showMain(); });
   showMain();
-  startPeer();
+  startLink();
 })();
