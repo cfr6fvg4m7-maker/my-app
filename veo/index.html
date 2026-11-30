@@ -22,7 +22,9 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .help{color:#fff;font-weight:700;font-size:15px;border:1.5px solid rgba(255,255,255,.8);border-radius:99px;padding:8px 14px;text-decoration:none;white-space:nowrap}
 main{max-width:760px;margin:0 auto;padding:14px 12px 48px;display:grid;gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-.card.off{opacity:.5;pointer-events:none}
+.card.off{pointer-events:none}.card.off>*:not(h2):not(.lock){opacity:.45}
+.lock{display:none;margin:-4px 0 12px;background:var(--soft);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:700;color:var(--ink)}.card.off .lock{display:block}
+.card.off h2{opacity:.7}.card.off video{display:none}
 h2{font-size:18px;margin:0 0 12px;font-weight:900;display:flex;align-items:center;gap:10px}
 h2 b{flex:none;width:30px;height:30px;border-radius:50%;background:var(--grad);color:#fff;display:grid;place-items:center;font-size:15px}
 h2 small{font-size:13px;font-weight:500;color:var(--mute);margin-inline-start:auto}
@@ -164,6 +166,7 @@ details.more .ed{padding:0 0 12px}
 
   <section class="card off" id="s3">
     <h2><b>4</b>ハイライト動画を作る</h2>
+    <p class="lock">③でクリップを入れると使えます</p>
     <div class="f" style="font-size:14px;font-weight:700;margin-bottom:10px">画質
       <div class="seg" id="q" role="group" aria-label="画質"><button data-q="720" aria-pressed="true">720p（速い）</button><button data-q="1080" aria-pressed="false">1080p（きれい）</button></div>
       <span class="hint" style="margin:0;font-weight:500">1080pは文字やエンブレムがくっきりしますが、作る時間が約2倍かかります。</span>
@@ -185,6 +188,7 @@ details.more .ed{padding:0 0 12px}
 
   <section class="card off" id="s5">
     <h2><b>5</b>ほかの動画とつなぐ<small>使うときだけ</small></h2>
+    <p class="lock">④で動画を作ると使えます</p>
     <p class="hint" style="margin:0 0 10px">オープニングは「前」、インタビューなどは「後」に入れます。あとから↑↓で順番を変えられます。テロップは付けず、そのままつなぎます。</p>
     <div class="two">
       <label class="btn big" style="font-size:16px">ハイライトの<br>前につなぐ<input type="file" id="jfileB" accept="video/*" multiple></label>
@@ -204,6 +208,7 @@ details.more .ed{padding:0 0 12px}
 
   <section class="card off" id="s6">
     <h2><b>6</b>実況を入れる<small>使うときだけ</small></h2>
+    <p class="lock">④で動画を作ると使えます</p>
     <p class="hint" style="margin:0 0 10px">できた動画を流しながら、マイクに向かって実況を録音します。<b>イヤホンをつける</b>と、試合の音を聞きながらしゃべれて、マイクに試合の音が入りません。</p>
     <label class="f" style="font-size:14px">使う動画<select id="nsel"></select></label>
     <video id="nv" playsinline style="width:100%;border-radius:10px;margin-top:10px;background:#000"></video>
