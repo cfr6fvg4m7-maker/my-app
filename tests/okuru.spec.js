@@ -1,11 +1,14 @@
 // おくる(okuru/): iPhone とパソコンのあいだで写真・文章を送り合う
-// 本物の PeerJS の代わりに tests/fixtures/fake-peer.js を使い、別々のブラウザコンテキスト(=別の端末)を
-// テスト側の hub でつなぐ。
+// 公開サーバーの代わりに tests/fixtures/fake-bus.js を使い、別々のブラウザコンテキスト(=別の端末)の合図を
+// テスト側の hub で配る。データは本物の WebRTC で送る。
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
-const FAKE = fs.readFileSync(path.join(__dirname, 'fixtures', 'fake-peer.js'), 'utf8');
+const FAKE = fs.readFileSync(path.join(__dirname, 'fixtures', 'fake-bus.js'), 'utf8');
+
+// 同じパソコンの中で WebRTC をつなぐため、ローカルIPを mDNS の名前に置き換えない
+test.use({ launchOptions: { args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] } });
 
 // 合図を全ページに配る。ページごとに順番を守る
 function makeHub() {
@@ -23,7 +26,8 @@ function makeHub() {
           queues.set(p, prev.then(() => p.evaluate((msg) => window.__fakeRecv && window.__fakeRecv(msg), m)).catch(() => {}));
         }
       });
-      await page.route('**/okuru/peerjs.min.js', (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE }));
+      await page.addInitScript(FAKE);
+      if (process.env.DBG) { await page.addInitScript(() => { window.__okuruDebug = 1; }); const n = pages.size; page.on('console', (m) => console.log(n, Date.now() % 100000, m.text().slice(0, 110))); }
     },
   };
 }
@@ -81,8 +85,11 @@ test.describe('おくる', () => {
     await p.fill('#pair-input', code);
     await p.click('#pair-form button');
     await expect(p.locator('#pair-msg')).toContainText('この端末のコード');
+    await p.clock.install();
     await p.fill('#pair-input', 'ZZZZ2222');
     await p.click('#pair-form button');
+    await expect(p.locator('#pair-msg')).toContainText('つないでいます');
+    await p.clock.runFor(21000);
     await expect(p.locator('#pair-msg')).toContainText('相手が見つかりません');
   });
 
@@ -183,7 +190,7 @@ test.describe('おくる', () => {
     await pc.click('#pair-form button');
     await expect(pc.locator('#status')).toHaveText(/iPhone とつながっています/);
     // iPhone 側が止まる(合図が届かなくなる)
-    hub.pages.delete(phone);
+    await phone.evaluate(() => { window.__okuruDrop = true; });
     await pc.fill('#text', '止まっている間に送った');
     await pc.click('#btn-send-text');
     await expect(pc.locator('#outbox li').first()).toContainText('送信中');
@@ -191,7 +198,7 @@ test.describe('おくる', () => {
     await expect(pc.locator('#status')).toHaveText(/iPhone でこのページが開いていません/);
     await expect(pc.locator('#outbox li').first()).toContainText('相手が開いたら送ります');
     // iPhone が戻ってくると届く
-    hub.pages.add(phone);
+    await phone.evaluate(() => { window.__okuruDrop = false; });
     await expect(phone.locator('#inbox li .text')).toHaveText('止まっている間に送った', { timeout: 10000 });
     await expect(pc.locator('#outbox li').first()).toContainText('✓ 届きました');
   });
