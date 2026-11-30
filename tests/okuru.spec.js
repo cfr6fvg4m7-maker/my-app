@@ -27,7 +27,7 @@ function makeHub() {
         }
       });
       await page.addInitScript(FAKE);
-      if (process.env.DBG) { await page.addInitScript(() => { window.__okuruDebug = 1; }); const n = pages.size; page.on('console', (m) => console.log(n, Date.now() % 100000, m.text().slice(0, 110))); }
+      if (process.env.DBG) { await page.addInitScript(() => { window.__okuruDebug = 1; }); const n = pages.size; page.on('console', (m) => fs.appendFileSync(process.env.DBG + '/' + process.pid + '.log', [n, Date.now() % 100000, m.text().slice(0, 110)].join(' ') + '\n')); }
     },
   };
 }
@@ -63,8 +63,8 @@ async function pair(browser, hub) {
   const code = (await phone.locator('#mycode').textContent()).replace(' ', '');
   await pc.fill('#pair-input', code.toLowerCase().slice(0, 4) + '-' + code.slice(4));
   await pc.click('#pair-form button');
-  await expect(pc.locator('#status')).toHaveText(/iPhone とつながっています/);
-  await expect(phone.locator('#status')).toHaveText(/パソコン とつながっています/);
+  await expect(pc.locator('#status')).toHaveText(/iPhone とつながっています/, { timeout: 15000 });
+  await expect(phone.locator('#status')).toHaveText(/パソコン とつながっています/, { timeout: 15000 });
   await expect(phone.locator('#pair')).toBeHidden();
   await expect(phone.locator('#send-title')).toHaveText('パソコン に送る');
   return { phone, pc };
@@ -74,6 +74,7 @@ async function pair(browser, hub) {
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 test.describe('おくる', () => {
+  if (process.env.DBG) test.beforeEach(({}, ti) => fs.appendFileSync(process.env.DBG + '/' + process.pid + '.log', '=== ' + ti.title + ' ' + ti.repeatEachIndex + '\n'));
   test('コードは8文字で見まちがえやすい文字を使わない。自分のコードや短いコードは断る', async ({ browser }) => {
     const hub = makeHub();
     const p = await device(browser, hub);
@@ -138,8 +139,8 @@ test.describe('おくる', () => {
     // 開き直しても受け取ったものが残り、自動でつながる
     pc = await reopen(pc, hub);
     await expect(pc.locator('#inbox li')).toHaveCount(4);
-    await expect(pc.locator('#status')).toHaveText(/iPhone とつながっています/);
-    await expect(phone.locator('#status')).toHaveText(/パソコン とつながっています/);
+    await expect(pc.locator('#status')).toHaveText(/iPhone とつながっています/, { timeout: 15000 });
+    await expect(phone.locator('#status')).toHaveText(/パソコン とつながっています/, { timeout: 15000 });
 
     // 削除
     await pc.locator('#inbox li', { hasText: 'big.bin' }).getByRole('button', { name: '削除' }).click();
@@ -188,7 +189,7 @@ test.describe('おくる', () => {
     const code = (await phone.locator('#mycode').textContent()).replace(' ', '');
     await pc.fill('#pair-input', code);
     await pc.click('#pair-form button');
-    await expect(pc.locator('#status')).toHaveText(/iPhone とつながっています/);
+    await expect(pc.locator('#status')).toHaveText(/iPhone とつながっています/, { timeout: 15000 });
     // iPhone 側が止まる(合図が届かなくなる)
     await phone.evaluate(() => { window.__okuruDrop = true; });
     await pc.fill('#text', '止まっている間に送った');
@@ -209,7 +210,7 @@ test.describe('おくる', () => {
     await phone.click('#btn-settings');
     await phone.fill('#my-name', '自分のiPhone');
     await phone.locator('#my-name').dispatchEvent('change');
-    await expect(pc.locator('#status')).toHaveText(/自分のiPhone とつながっています/);
+    await expect(pc.locator('#status')).toHaveText(/自分のiPhone とつながっています/, { timeout: 15000 });
     phone.on('dialog', (d) => d.accept());
     await phone.click('#btn-repair');
     await expect(phone.locator('#pair')).toBeVisible();

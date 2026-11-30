@@ -188,7 +188,15 @@
       super();
       this.pc = pc; this.dc = dc; this.peer = peer; this.open = false;
       dc.binaryType = 'arraybuffer';
-      const opened = () => { if (this.open || this.closed) return; this.open = true; this.emit('open'); };
+      // 'open' を知らせる前に届いたもの(受ける側では開いた直後に届くことがある)は取っておき、知らせたあとに渡す
+      this.early = [];
+      const opened = () => {
+        if (this.open || this.closed) return;
+        this.open = true;
+        this.emit('open');
+        const q = this.early; this.early = null;
+        q.forEach((d) => this.emit('data', d));
+      };
       dc.onopen = opened;
       if (dc.readyState === 'open') setTimeout(opened, 0);
       dc.onmessage = (e) => {
@@ -204,7 +212,8 @@
           d = JSON.parse(td.decode(new Uint8Array(e.data, 4, hl)));
           d.data = e.data.slice(4 + hl);
         }
-        this.emit('data', d);
+        if (window.__okuruDebug && d.t !== 'chunk' && d.t !== 'got') console.log('dc msg', d.t, this.early ? 'early' : 'live', (this._h.data || []).length);
+        if (this.early) this.early.push(d); else this.emit('data', d);
       };
       dc.onclose = () => this.close();
       pc.addEventListener('connectionstatechange', () => {
@@ -212,7 +221,7 @@
       });
     }
     send(obj) {
-      if (!this.open || this.dc.readyState !== 'open' || window.__okuruDrop) return;
+      if (!this.open || this.dc.readyState !== 'open' || window.__okuruDrop) { if (window.__okuruDebug) console.log('dc send SKIP', obj.t, this.open, this.dc.readyState); return; }
       if (obj.data instanceof ArrayBuffer) {
         const { data, ...head } = obj;
         const h = te.encode(JSON.stringify(head));
@@ -220,7 +229,7 @@
         new DataView(out.buffer).setUint32(0, h.length);
         out.set(h, 4); out.set(new Uint8Array(data), 4 + h.length);
         this.dc.send(out.buffer);
-      } else this.dc.send(JSON.stringify(obj));
+      } else { if (window.__okuruDebug && obj.t !== 'got') console.log('dc send', obj.t, this.dc.readyState); this.dc.send(JSON.stringify(obj)); }
     }
     close() {
       if (this.closed) return;
@@ -306,7 +315,7 @@
     function gathered(pc) {
       return new Promise((res) => {
         if (pc.iceGatheringState === 'complete') { res(); return; }
-        const t = setTimeout(res, 2500);
+        const t = setTimeout(res, 1500);
         pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
       });
     }
@@ -323,7 +332,7 @@
 
     async function offer(code) {
       const s = newPc(code, rid());
-      adopt(s, s.pc.createDataChannel('okuru', { ordered: true }));
+      adopt(s, s.pc.createDataChannel('okuru', { ordered: true, negotiated: true, id: 0 }));
       try {
         await s.pc.setLocalDescription(await s.pc.createOffer());
         await gathered(s.pc);
@@ -339,7 +348,8 @@
       const old = session;
       session = s;
       if (old && old.conn) old.conn.close();
-      s.pc.ondatachannel = (e) => { if (session === s || !session) adopt(s, e.channel); };
+      // 両側で同じ番号のチャネルを作る(negotiated)。相手からの知らせを待つ方式より、開いた直後の取りこぼしがない
+      adopt(s, s.pc.createDataChannel('okuru', { ordered: true, negotiated: true, id: 0 }));
       try {
         await s.pc.setRemoteDescription({ type: 'offer', sdp: m.sdp });
         await flushIce(s);
@@ -348,7 +358,7 @@
         if (session !== s) return;
         s.sent = true;
         post(m.from, { type: 'answer', sid: s.sid, sdp: s.pc.localDescription.sdp });
-      } catch (e) { try { s.pc.close(); } catch (err) { /* 閉じるだけ */ } if (session === s) session = null; }
+      } catch (e) { if (s.conn) s.conn.close(); else { try { s.pc.close(); } catch (err) { /* 閉じるだけ */ } } if (session === s) session = null; }
     }
 
     async function onAnswer(m) {

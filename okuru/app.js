@@ -154,6 +154,7 @@
   }
 
   function setupConn(c) {
+    if (window.__okuruDebug) console.log('setupConn');
     const old = conn;
     conn = c;
     if (old && old !== c) { resetSending(); old.close(); }
@@ -162,7 +163,9 @@
     c.on('close', () => {
       if (conn === c) { conn = null; resetSending(); updateStatus(); knockLoop(true); }
     });
-    c.send({ t: 'hello', code: S.myCode, name: S.myName });
+    // hello は相手から hello が来るまで1秒おきに送り直す(念のため)
+    const hello = () => { if (conn === c && c.open && !c._gotHello && (c._helloN = (c._helloN || 0) + 1) <= 10) { c.send({ t: 'hello', code: S.myCode, name: S.myName }); setTimeout(hello, 1000); } };
+    hello();
     updateStatus();
     if (S.partner) pump();
   }
@@ -281,9 +284,10 @@
   const incoming = {}; // id → { meta, parts }
   async function onData(c, d) {
     if (!d || typeof d !== 'object') return;
+    if (window.__okuruDebug && d.t !== 'chunk' && d.t !== 'got') console.log('data', d.t);
     if (d.t === 'ping') { c.send({ t: 'pong' }); return; }
     if (d.t === 'pong') return;
-    if (d.t === 'hello') return onHello(c, d);
+    if (d.t === 'hello') { c._gotHello = true; return onHello(c, d); }
     if (d.t === 'got' || d.t === 'ok') return onAck(d);
     if (d.t === 'text') {
       if (!items.some((x) => x.id === d.id)) await addItem({ id: d.id, kind: 'text', text: String(d.text), at: Date.now(), from: S.partner ? S.partner.name : '' });
