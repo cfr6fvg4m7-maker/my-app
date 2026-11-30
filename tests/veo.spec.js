@@ -499,3 +499,16 @@ test('Veo取込：試合のページ以外で押すと教える／ボタンが�
   expect(b.width).toBeLessThan(200);
 });
 
+
+test('まだ使えない④⑤⑥には、どうすれば使えるかが出る', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await expect(page.locator('#s3 .lock')).toHaveText('③でクリップを入れると使えます');
+  await expect(page.locator('#s5 .lock')).toHaveText('④で動画を作ると使えます');
+  await expect(page.locator('#s6 .lock')).toHaveText('④で動画を作ると使えます');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4')]);
+  await expect(page.locator('#s3 .lock')).toBeHidden();
+  await expect(page.locator('#s5 .lock')).toBeVisible();
+  await exportVideo(page);
+  await expect(page.locator('#s5 .lock')).toBeHidden();
+  await expect(page.locator('#s6 .lock')).toBeHidden();
+});
