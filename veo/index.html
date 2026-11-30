@@ -92,6 +92,13 @@ textarea{width:100%;font:14px/1.6 "Noto Sans JP",sans-serif;border:1px solid var
 .up img{width:48px;height:48px;object-fit:contain;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/12px 12px;border-radius:6px}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:40px}
 .chk input{width:22px;height:22px}
+/* コマ送り */
+.fbar{margin-top:8px;display:grid;gap:6px}.fbar[hidden]{display:none}
+.fnow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+.fnow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fnow b{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fstep,.fset{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.fset{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+.fstep button,.fset button{padding:0 4px;font-size:14px}
+.fstep button{white-space:nowrap;font-size:13px;letter-spacing:-.02em}
 input[type=range]{width:100%;accent-color:#7b3fe4;min-height:36px}
 #nrec.on{background:#e8322e}
 input[type=color]{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;padding:2px;background:var(--bg)}
@@ -146,6 +153,11 @@ details.more .ed{padding:0 0 12px}
     <p class="hint">Veoで保存したクリップや、自分で切った動画を選んでください。あとから追加もできます。スコアは得点・失点から自動で数えます。違うときだけ入れてください。</p>
     <div class="stage" id="stage" hidden style="margin-top:12px;position:relative"><video id="v" playsinline controls></video>
       <div id="pickov" hidden><p id="pickmsg"></p><button id="pickno">やめる</button></div></div>
+    <div id="fbar" class="fbar" hidden>
+      <div class="fnow"><span id="fname"></span><b id="ft">0.00秒</b></div>
+      <div class="fstep"><button data-f="-1s" aria-label="1秒もどす">−1秒</button><button data-f="-1" aria-label="1コマもどす">◀ 1コマ</button><button data-f="1" aria-label="1コマすすめる">1コマ ▶</button><button data-f="1s" aria-label="1秒すすめる">＋1秒</button></div>
+      <div class="fset"><button data-set="ts">ここからはじめる</button><button data-set="te">ここでおわる</button><button data-set="gs" hidden>ここをゴールの瞬間に</button></div>
+    </div>
     <div class="chap" id="list" style="margin-top:12px"></div>
     <button id="undo" hidden style="margin-top:10px;width:100%">削除を元に戻す</button>
   </section>
@@ -237,6 +249,7 @@ const textOf=c=>c.text==null?autoText(c):c.text;
 const chapName=c=>c.plain?c.title:PHASES.includes(c.type)?NAME[c.type]:(hasMin(c)?c.min+'分 ':'')+(c.type==='goal'?'ゴール':NAME[c.type]);
 // チャプターの行（つなぐ動画の中にチャプターがあれば、時刻をずらして全部入れる）
 const chapLines=(c,off)=>c.plain&&c.sub&&c.sub.length?c.sub.map(x=>fmt(off+x.t)+' '+x.name):[fmt(off)+' '+chapName(c)];
+const sec1=x=>(Math.round(x*10)/10).toString(); // 0.1秒単位で見せる
 const len=c=>Math.max(0.5,(c.dur||0)-c.ts-c.te);
 // スコア：得点・失点から自動で数える。手入力があればそれを使う
 const has=x=>x!==''&&x!=null&&!isNaN(+x);
@@ -300,7 +313,7 @@ function render(){
   $('cnt').textContent=n?`${n}本 ・ 合計${fmt(clips.reduce((a,c)=>a+len(c),0))}`:'';
   $('s3').classList.toggle('off',!n);
   if(n){const t=clips.reduce((a,c)=>a+len(c),0);const k=+S.q===1080?2:1;$('eta').textContent=FAST?`目安：約${Math.max(5,Math.round(t*k/3))}〜${Math.max(10,Math.round(t*k/1.5))}秒（端末によって変わります）。画面はつけたままにしてください。`:`目安：約${Math.round(t+n*2)}秒。画面はつけたままにしてください。`}
-  drawPreview();
+  drawPreview();showFbar();
   if(!n){list.innerHTML='';return}
   list.innerHTML=clips.map((c,i)=>{const ph=PHASES.includes(c.type);
     return `<div class="it ${c.type}${ph?' phase':''}" data-id="${c.id}">
@@ -320,10 +333,11 @@ function render(){
     <details class="more"${c.open?' open':''}><summary>字幕・長さ・順番を変える</summary>
     <div class="ed">
       <label class="f" style="font-size:13px">字幕（空なら字幕なし）<input type="text" data-a="text" value="${esc(textOf(c))}" placeholder="字幕なし"></label>
-      <div class="adj">はじめを切る<button data-a="ts" data-d="-1">−1秒</button><button data-a="ts" data-d="1">+1秒</button><span>${c.ts}秒</span></div>
-      <div class="adj">おわりを切る<button data-a="te" data-d="-1">−1秒</button><button data-a="te" data-d="1">+1秒</button><span>${c.te}秒</span></div>
+      <div class="adj">はじめを切る<button data-a="ts" data-d="-1">−1秒</button><button data-a="ts" data-d="1">+1秒</button><span>${sec1(c.ts)}秒</span></div>
+      <div class="adj">おわりを切る<button data-a="te" data-d="-1">−1秒</button><button data-a="te" data-d="1">+1秒</button><span>${sec1(c.te)}秒</span></div>
       <div class="adj">順番<button data-a="up" ${i===0?'disabled':''}>↑ 上へ</button><button data-a="down" ${i===n-1?'disabled':''}>↓ 下へ</button></div>
     </div></details></div>`}).join('');
+  showFbar();
 }
 let ordSeq=0;
 // 「Veo取込」で保存したZIP（無圧縮）から、中の動画を取り出す（中身はコピーせず、ZIPの一部をそのまま使う）
@@ -408,16 +422,46 @@ function showQ(){$('q').querySelectorAll('button').forEach(b=>b.setAttribute('ar
 $('q').onclick=e=>{const b=e.target.closest('button[data-q]');if(!b)return;S.q=+b.dataset.q;save();showQ()};
 const find=el=>clips.find(x=>x.id===el.closest('.it').dataset.id);
 async function playClip(c){
+  curClip=c.id;
   if(v.src!==c.url){v.src=c.url;await new Promise(r=>{v.onloadedmetadata=r;setTimeout(r,5000)})}
-  v.currentTime=c.ts;previewEnd=(c.dur||1e9)-c.te;v.play().catch(()=>{});$('stage').scrollIntoView({behavior:'smooth',block:'center'});
+  v.currentTime=c.ts;previewEnd=(c.dur||1e9)-c.te;v.play().catch(()=>{});$('stage').scrollIntoView({behavior:'smooth',block:'center'});showFbar();
 }
+// ---- コマ送り（③の動画）：1コマ＝1/30秒。止めた位置を、はじめ・おわり・ゴールの瞬間に使える
+let curClip=null;const FRAME=1/30;
+function showFbar(){
+  const c=curClip&&clips.find(x=>x.id===curClip);$('fbar').hidden=!c;if(!c)return;
+  $('fname').textContent=c.name;$('ft').textContent=v.currentTime.toFixed(2)+'秒';
+  $('fbar').querySelector('[data-set=gs]').hidden=!isGoal(c);
+}
+v.addEventListener('timeupdate',()=>{if(!$('fbar').hidden)$('ft').textContent=v.currentTime.toFixed(2)+'秒'});
+v.addEventListener('seeked',()=>{if(!$('fbar').hidden)$('ft').textContent=v.currentTime.toFixed(2)+'秒'});
+function stepFrame(f){
+  if(!v.src)return;v.pause();previewEnd=null;
+  const d=f==='1s'?1:f==='-1s'?-1:(+f)*FRAME;
+  v.currentTime=Math.max(0,Math.min((v.duration||0)-.001,v.currentTime+d));
+}
+$('fbar').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.f){stepFrame(b.dataset.f);return}
+  const c=clips.find(x=>x.id===curClip);if(!c)return;
+  const t=Math.round(v.currentTime*10)/10,dur=c.dur||v.duration||0;
+  if(b.dataset.set==='ts'){if(t>dur-c.te-.5){toast('おわりより前の位置で押してください');return}c.ts=t;toast(`はじめを ${sec1(t)}秒目 にしました`)}
+  if(b.dataset.set==='te'){if(t<c.ts+.5){toast('はじめより後の位置で押してください');return}c.te=Math.round((dur-t)*10)/10;toast(`おわりを ${sec1(t)}秒目 にしました`)}
+  if(b.dataset.set==='gs'){c.gs=t.toString();toast('ゴールの瞬間を '+c.gs+'秒目 にしました')}
+  render();showFbar();
+});
+// PC：← → で1コマ、Shift＋← → で1秒（入力中は効かない）
+document.addEventListener('keydown',e=>{
+  if($('fbar').hidden||e.target.closest('input,textarea,select'))return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const s=e.key==='ArrowRight'?1:-1;stepFrame(e.shiftKey?(s>0?'1s':'-1s'):String(s))}
+});
 list.addEventListener('click',e=>{
   const b=e.target.closest('button[data-a]');if(!b)return;
   const c=find(b);if(!c)return;const a=b.dataset.a,d=+b.dataset.d||0;
   if(a==='play'){playClip(c);return}
   if(a==='gsnow'){if(v.src!==c.url){toast('先に▶で再生して、ゴールの瞬間で止めてください');return}c.gs=(Math.round(v.currentTime*10)/10).toString();toast('ゴールの瞬間を '+c.gs+'秒目 にしました')}
     if(a==='del'){lastDel=c;clips=clips.filter(x=>x!==c);$('undo').hidden=false}
-  if(a==='ts'||a==='te'){const other=a==='ts'?c.te:c.ts;c[a]=Math.max(0,Math.min((c.dur||0)-other-1,c[a]+d))}
+  if(a==='ts'||a==='te'){const other=a==='ts'?c.te:c.ts;c[a]=Math.round(Math.max(0,Math.min((c.dur||0)-other-1,c[a]+d))*10)/10}
   if(a==='up'||a==='down'){const i=clips.indexOf(c),j=a==='up'?i-1:i+1;if(clips[j]){[clips[i],clips[j]]=[clips[j],clips[i]];clips.forEach((x,k)=>x.ord=k)}}
   render();
 });
