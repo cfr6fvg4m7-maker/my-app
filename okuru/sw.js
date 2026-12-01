@@ -1,6 +1,6 @@
 // おくるアプリを開きやすくする Service Worker(/okuru/ の中だけ)。
 // アプリのファイルを変更したら CACHE の番号を上げる。
-const CACHE = 'okuru-v4';
+const CACHE = 'okuru-v5';
 const ASSETS = [
   './',
   'index.html',
