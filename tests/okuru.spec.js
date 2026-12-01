@@ -14,12 +14,13 @@ test.use({ launchOptions: { args: ['--disable-features=WebRtcHideLocalIpsWithMdn
 function makeHub() {
   const pages = new Set();
   const queues = new Map();
-  return {
+  const hub = {
     pages,
     async add(page) {
       pages.add(page);
       page.on('close', () => pages.delete(page));
       await page.exposeBinding('__fakeSend', ({ page: from }, m) => {
+        if (hub.drop && hub.drop(m)) return;
         for (const p of pages) {
           if (p === from || p.isClosed()) continue;
           const prev = queues.get(p) || Promise.resolve();
@@ -30,6 +31,7 @@ function makeHub() {
       if (process.env.DBG) { await page.addInitScript(() => { window.__okuruDebug = 1; }); const n = pages.size; page.on('console', (m) => fs.appendFileSync(process.env.DBG + '/' + process.pid + '.log', [n, Date.now() % 100000, m.text().slice(0, 110)].join(' ') + '\n')); }
     },
   };
+  return hub;
 }
 
 async function device(browser, hub, opts = {}) {
@@ -91,7 +93,7 @@ test.describe('おくる', () => {
     await p.click('#pair-form button');
     await expect(p.locator('#pair-msg')).toContainText('つないでいます');
     await p.clock.runFor(21000);
-    await expect(p.locator('#pair-msg')).toContainText('相手が見つかりません');
+    await expect(p.locator('#pair-msg')).toContainText('相手からの合図が届きません');
   });
 
   test('iPhone→パソコン: 文章と写真が届き、コピー・保存できる。開き直しても残る', async ({ browser }) => {
@@ -202,6 +204,26 @@ test.describe('おくる', () => {
     await phone.evaluate(() => { window.__okuruDrop = false; });
     await expect(phone.locator('#inbox li .text')).toHaveText('止まっている間に送った', { timeout: 10000 });
     await expect(pc.locator('#outbox li').first()).toContainText('✓ 届きました');
+  });
+
+  test('合図は届くのに直接つながらないとき(モバイル回線など)は、同じWi-Fiにつなぐよう表示する', async ({ browser }) => {
+    const hub = makeHub();
+    hub.drop = (m) => m.includes('"answer"'); // answer が届かない = 直接つながらない
+    const phone = await device(browser, hub, { userAgent: IPHONE_UA });
+    const pcCtx = await browser.newContext({ baseURL: 'http://localhost:8765' });
+    const pc = await pcCtx.newPage();
+    await pc.clock.install();
+    await hub.add(pc);
+    await pc.goto('/okuru/');
+    await expect(pc.locator('#mycode')).toHaveText(/^[0-9A-Z]{4} [0-9A-Z]{4}$/);
+    const code = (await phone.locator('#mycode').textContent()).replace(' ', '');
+    await phone.clock.install();
+    await pc.fill('#pair-input', code);
+    await pc.click('#pair-form button');
+    await expect(pc.locator('#pair-msg')).toContainText('相手が見つかりました', { timeout: 10000 });
+    await pc.clock.runFor(16000);
+    await phone.clock.runFor(16000);
+    await expect(pc.locator('#pair-msg')).toContainText('同じWi-Fi');
   });
 
   test('つなぎ直し・名前の変更', async ({ browser }) => {

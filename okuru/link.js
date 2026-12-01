@@ -11,6 +11,7 @@
     { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
     { urls: 'turn:eu-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
     { urls: 'turn:us-0.turn.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' },
+    { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
   ];
   const BROKERS = window.__okuruBrokers || [
     ['EMQX', 'wss://broker.emqx.io:8084/mqtt'],
@@ -168,6 +169,8 @@
     }
     send(toCode, text) {
       if (!this.ok || text.length > 3900) return; // 4KB を超えると添付ファイル扱いになるので送らない
+      // ntfy.sh は1日に送れる数に上限があるので、くり返し送る knock は1分に1回まで
+      if (text.includes('"type":"knock"')) { if (Date.now() - (this.lastKnock || 0) < 60000) return; this.lastKnock = Date.now(); }
       fetch('https://ntfy.sh/okuru-v1-' + toCode, { method: 'POST', body: text, headers: { Cache: 'no', Firebase: 'no' } }).catch(() => {});
     }
     down() { if (this.ok) { this.ok = false; this.emit('state'); } }
@@ -271,6 +274,7 @@
       if (!m || m.to !== myCode || !m.from || m.from === myCode || seen.has(m.id)) return;
       seen.add(m.id); seenOrder.push(m.id);
       if (seenOrder.length > 300) seen.delete(seenOrder.shift());
+      link.emit('heard', m.from); // 相手からの合図が届いた(どこまで進んだかの表示用)
       if (m.type === 'knock') onKnock(m);
       else if (m.type === 'offer') onOffer(m);
       else if (m.type === 'answer') onAnswer(m);
@@ -325,7 +329,9 @@
       s.conn = new Conn(s.pc, dc, s.code);
       if (window.__okuruDebug) ['open', 'close', 'fail'].forEach((ev) => s.conn.on(ev, () => console.log('conn', ev, s.sid, session === s)));
       s.conn.on('open', () => { if (session === s) { s.at = Date.now(); link.emit('conn', s.conn); } });
-      s.conn.on('fail', () => { if (session === s) session = null; });
+      s.conn.on('fail', () => { if (session === s) session = null; link.emit('failed', s.code); });
+      // 15秒たっても直接つながらなければ、失敗としてやり直す
+      setTimeout(() => { if (s.conn && !s.conn.open && !s.conn.closed) s.conn.close(); }, 15000);
       s.conn.on('close', () => { if (session === s) session = null; });
       if (old && old !== s && old.conn) old.conn.close();
     }

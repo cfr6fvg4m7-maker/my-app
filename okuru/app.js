@@ -93,6 +93,8 @@
     if (S.partner && isOpen(conn)) return setStatus('on', `${S.partner.name} とつながっています`);
     if (!link.ready()) return setStatus('wait', sinceStart() > 15000 ? 'つなぐためのサーバーに届きません。再試行中…' : '準備中…');
     if (!S.partner) return setStatus('wait', 'つなぐ相手を待っています');
+    const f = failed[S.partner.code];
+    if (f && Date.now() - f < 60000) return setStatus('off', `${S.partner.name} と直接つながりません。同じWi-Fiにつないでください`);
     setStatus('off', `${S.partner.name} でこのページが開いていません`);
   }
   const started = Date.now();
@@ -100,8 +102,9 @@
   function drawPaths() {
     const el = $('paths');
     if (!el || !link) return;
-    el.textContent = '合図の通り道: ' + link.paths().map((p) => `${p.name} ${p.ok ? '○' : '×'}`).join(' / ');
+    el.textContent = '合図の通り道: ' + pathsText();
   }
+  const pathsText = () => (link ? link.paths().map((p) => `${p.name} ${p.ok ? '○' : '×'}`).join(' / ') : '');
 
   // ---------- つなぐ(okuru/link.js) ----------
   let link = null, conn = null, knockTimer = null;
@@ -113,6 +116,15 @@
     link = window.OkuruLink.createLink(S.myCode);
     link.on('state', () => { updateStatus(); if (link.ready()) knockPartner(); });
     link.on('conn', (c) => setupConn(c));
+    link.on('heard', (code) => {
+      heard[code] = Date.now();
+      if (pairing === code && !/直接/.test($('pair-msg').textContent)) pairMsg('相手が見つかりました。つないでいます…');
+    });
+    link.on('failed', (code) => {
+      failed[code] = Date.now();
+      if (pairing === code) pairMsg(NO_DIRECT, true);
+      updateStatus();
+    });
     knockLoop();
     updateStatus();
   }
@@ -141,6 +153,9 @@
     knockTimer = setTimeout(knockLoop, document.hidden ? 60000 : knocks < 4 ? 5000 : 15000);
   }
 
+  // どこまで進んだか(相手からの合図が届いた時刻・直接つながらなかった時刻)
+  const heard = {}, failed = {};
+  const NO_DIRECT = '相手は見つかりましたが、直接つながりませんでした(ネットワークの制限)。iPhoneをパソコンと同じWi-Fiにつないで、もう一度押してください';
   let pairing = null, pairTimer = null; // つなぎ始めた相手のコード
   function startPairing(code) {
     pairing = code;
@@ -149,7 +164,8 @@
     pairTimer = setTimeout(() => {
       if (pairing !== code) return;
       pairing = null;
-      pairMsg('相手が見つかりません。相手の端末でこのページを開いたまま、コードを確かめてもう一度押してください', true);
+      if (heard[code]) pairMsg(NO_DIRECT, true);
+      else pairMsg('相手からの合図が届きません。相手の端末でこのページを開いたまま、コードを確かめてもう一度押してください(' + pathsText() + ')', true);
     }, 20000);
   }
 
