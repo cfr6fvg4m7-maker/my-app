@@ -35,8 +35,11 @@ function makeHub() {
 }
 
 async function device(browser, hub, opts = {}) {
-  const context = await browser.newContext({ baseURL: 'http://localhost:8765', viewport: { width: 390, height: 844 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true, ...opts });
+  const { dialog, ...ctxOpts } = opts;
+  const context = await browser.newContext({ baseURL: 'http://localhost:8765', viewport: { width: 390, height: 844 }, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', permissions: ['clipboard-read', 'clipboard-write'], acceptDownloads: true, ...ctxOpts });
   const page = await context.newPage();
+  // 「〇〇とつなぎますか?」などの確認は、ふつうは OK。opts.dialog = false なら「キャンセル」
+  page.on('dialog', (d) => (opts.dialog === false ? d.dismiss() : d.accept()));
   await hub.add(page);
   await page.goto('/okuru/');
   await expect(page.locator('#mycode')).toHaveText(/^[0-9A-Z]{4} [0-9A-Z]{4}$/);
@@ -226,14 +229,40 @@ test.describe('おくる', () => {
     await expect(pc.locator('#pair-msg')).toContainText('同じWi-Fi');
   });
 
-  test('つなぎ直し・名前の変更', async ({ browser }) => {
+  test('安全: つないだあとは、コードを知っている別の端末からはつながらない。知らない相手からの接続はキャンセルできる', async ({ browser }) => {
+    const hub = makeHub();
+    const { phone, pc } = await pair(browser, hub);
+    const phoneCode = (await phone.locator('#mycode').textContent()).replace(' ', '');
+    // 第三者が iPhone のコードを入れてつなごうとしても、iPhone はつながらず相手も変わらない
+    const other = await device(browser, hub, { viewport: { width: 1200, height: 800 } });
+    await other.fill('#pair-input', phoneCode);
+    await other.click('#pair-form button');
+    await other.waitForTimeout(3000);
+    await expect(other.locator('#pair')).toBeVisible();
+    await expect(other.locator('#status')).not.toHaveText(/とつながっています/);
+    await expect(phone.locator('#status')).toHaveText(/パソコン とつながっています/);
+    await phone.click('#btn-settings');
+    await expect(phone.locator('#partner-name')).toContainText((await pc.locator('#mycode').textContent()));
+
+    // まだ相手のいない端末に、知らない端末がつなごうとしたら確認が出て、キャンセルすればつながらない
+    const lonely = await device(browser, hub, { userAgent: IPHONE_UA, dialog: false });
+    const lonelyCode = (await lonely.locator('#mycode').textContent()).replace(' ', '');
+    const stranger = await device(browser, hub, { viewport: { width: 1200, height: 800 } });
+    await stranger.fill('#pair-input', lonelyCode);
+    await stranger.click('#pair-form button');
+    await stranger.waitForTimeout(3000);
+    await expect(lonely.locator('#pair')).toBeVisible();
+    await expect(stranger.locator('#pair')).toBeVisible();
+    await expect(stranger.locator('#pair-msg')).toHaveText('相手の端末で断られました');
+  });
+
+    test('つなぎ直し・名前の変更', async ({ browser }) => {
     const hub = makeHub();
     const { phone, pc } = await pair(browser, hub);
     await phone.click('#btn-settings');
     await phone.fill('#my-name', '自分のiPhone');
     await phone.locator('#my-name').dispatchEvent('change');
     await expect(pc.locator('#status')).toHaveText(/自分のiPhone とつながっています/, { timeout: 15000 });
-    phone.on('dialog', (d) => d.accept());
     await phone.click('#btn-repair');
     await expect(phone.locator('#pair')).toBeVisible();
     await expect(phone.locator('#send')).toBeHidden();

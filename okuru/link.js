@@ -272,6 +272,7 @@
     function receive(m) {
       if (window.__okuruDebug) console.log('recv', JSON.stringify(m).slice(0, 120));
       if (!m || m.to !== myCode || !m.from || m.from === myCode || seen.has(m.id)) return;
+      if (link.allow && !link.allow(m.from)) return; // つないでよい相手以外の合図は無視する
       seen.add(m.id); seenOrder.push(m.id);
       if (seenOrder.length > 300) seen.delete(seenOrder.shift());
       link.emit('heard', m.from); // 相手からの合図が届いた(どこまで進んだかの表示用)

@@ -108,14 +108,17 @@
 
   // ---------- つなぐ(okuru/link.js) ----------
   let link = null, conn = null, knockTimer = null;
-  const isOpen = (c) => !!(c && c.open);
+  // 相手の確認(hello)が済んだ接続だけを「つながっている」とみなす
+  const isOpen = (c) => !!(c && c.open && c._ok);
 
   function startLink() {
     if (link) return;
     if (!window.OkuruLink) { setStatus('off', 'つなぐ部品を読み込めませんでした'); return; }
     link = window.OkuruLink.createLink(S.myCode);
     link.on('state', () => { updateStatus(); if (link.ready()) knockPartner(); });
-    link.on('conn', (c) => setupConn(c));
+    // 安全のため: 相手が決まったら、その相手(とコードを入れてつなぎ始めた相手)以外の合図は受けない
+    link.allow = (code) => !S.partner || code === S.partner.code || code === pairing;
+        link.on('conn', (c) => setupConn(c));
     link.on('heard', (code) => {
       heard[code] = Date.now();
       if (pairing === code && !/直接/.test($('pair-msg').textContent)) pairMsg('相手が見つかりました。つないでいます…');
@@ -188,7 +191,22 @@
 
   function onHello(c, d) {
     const code = normCode(d.code);
-    if (!code) return;
+    if (!code || c._rejected) return;
+    const name = String(d.name || '相手').slice(0, 20);
+    // 安全のため: 一度つないだ相手以外からの接続は受けない。
+    // まだ相手がいないときは、自分でコードを入れた相手か、画面で「つなぐ」を選んだ相手だけを受ける
+    if (!c._ok && code !== (S.partner && S.partner.code) && code !== pairing) {
+      if (S.partner || !confirm(`「${name}」(コード ${fmtCode(code)})とつなぎますか?\n心当たりがなければ「キャンセル」を押してください。`)) {
+        c._rejected = true;
+        if (conn === c) conn = null;
+        try { c.send({ t: 'reject' }); } catch (e) { /* 送れなくてもよい */ }
+        setTimeout(() => c.close(), 300);
+        updateStatus();
+        return;
+      }
+    }
+    c._ok = true;
+    c._prev = S.partner || null;
     const was = S.partner && S.partner.code;
     S.partner = { code, name: String(d.name || '相手').slice(0, 20) };
     save();
@@ -304,6 +322,17 @@
     if (d.t === 'ping') { c.send({ t: 'pong' }); return; }
     if (d.t === 'pong') return;
     if (d.t === 'hello') { c._gotHello = true; return onHello(c, d); }
+    if (d.t === 'reject') {
+      // 相手に断られた: つなぐ前の状態に戻す
+      if (c._ok) { S.partner = c._prev; save(); }
+      c._ok = false;
+      if (conn === c) conn = null;
+      c.close();
+      showMain();
+      pairMsg('相手の端末で断られました', true);
+      return;
+    }
+    if (!c._ok) return; // 相手の確認が済むまでは何も受け取らない
     if (d.t === 'got' || d.t === 'ok') return onAck(d);
     if (d.t === 'text') {
       if (!items.some((x) => x.id === d.id)) await addItem({ id: d.id, kind: 'text', text: String(d.text), at: Date.now(), from: S.partner ? S.partner.name : '' });
