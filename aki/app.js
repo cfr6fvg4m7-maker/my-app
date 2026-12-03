@@ -239,7 +239,7 @@ const NIGHT_PX = 14; // 時間帯の外(深夜・早朝)は1時間をこの高�
 function renderWeek() {
   const el = $('#panel-week');
   const today = startOfDay(now());
-  const ws = addDays(today, (state.ui.weekOffset || 0) * 7);
+  const ws = addDays(weekStart(today), (state.ui.weekOffset || 0) * 7); // 月曜はじまり
   const days = computeDays(ws, 7);
   const { from, to } = hourRange();
   // 時間帯の外に予定があるときだけ、そこを縮めて足す(夜勤など)
@@ -319,9 +319,9 @@ function renderWeek() {
 
   el.innerHTML = `
     <div class="nav">
-      <button type="button" class="nav-btn" data-week="-1" aria-label="前の7日"${state.ui.weekOffset > 0 ? '' : ' disabled'}>‹</button>
-      <button type="button" class="nav-title" data-week="0">${state.ui.weekOffset ? esc(`${md(ws)} 〜 ${md(addDays(ws, 6))}`) : '今日から1週間'}</button>
-      <button type="button" class="nav-btn" data-week="1" aria-label="次の7日">›</button>
+      <button type="button" class="nav-btn" data-week="-1" aria-label="前の週"${state.ui.weekOffset > 0 ? '' : ' disabled'}>‹</button>
+      <button type="button" class="nav-title" data-week="0">${state.ui.weekOffset ? '' : '今週 '}${esc(`${md(ws)} 〜 ${md(addDays(ws, 6))}`)}</button>
+      <button type="button" class="nav-btn" data-week="1" aria-label="次の週">›</button>
     </div>
     <div class="week">
       <div class="hours"><div class="whead-sp"></div>${anyAllDay ? '<div class="allday"></div>' : ''}<div class="hcol" style="height:${h}px">${hours}</div></div>

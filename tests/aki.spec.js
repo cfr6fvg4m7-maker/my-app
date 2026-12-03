@@ -253,6 +253,7 @@ test('空き時間アプリ: manabaアプリと保存場所が同じなら、時
   await page.evaluate((s) => { localStorage.clear(); localStorage.setItem('manabaPwa', JSON.stringify(s)); }, helpers.makeState({ classes: CLASSES }));
   await page.reload();
   await expect(page.locator('#panel-week .busy', { hasText: '情報社会論' })).toHaveCount(1);
+  await page.click('#panel-week [data-week="1"]'); // 月曜はじまりなので、月曜の授業は次の週
   await expect(page.locator('#panel-week .busy', { hasText: '教育課程論' })).toHaveCount(1);
 });
 
@@ -733,7 +734,7 @@ test('週の画面: 夜勤(1:00〜4:00)など、時間帯の外の予定は縮�
   await openApp(page);
   await importJson(page, json);
   await expect(page.locator('#panel-week .hr').first()).toHaveText('8時');
-  await withEvents(page, [['n1', '夜勤', at(2026, 11, 30, 1), at(2026, 11, 30, 4)]]);
+  await withEvents(page, [['n1', '夜勤', at(2026, 11, 28, 1), at(2026, 11, 28, 4)]]);
   const busy = page.locator('#panel-week .busy', { hasText: '夜勤' });
   await expect(busy).toHaveCount(1);
   await expect(busy).toBeVisible();
@@ -748,11 +749,22 @@ test('週の画面: 重なる予定は横に並べ、カレンダーごとに色
   const { json } = await runBookmarklet(page);
   await openApp(page);
   await importJson(page, json);
-  await withEvents(page, [['o1', '会議', at(2026, 11, 30, 13), at(2026, 11, 30, 15)], ['o2', '電話', at(2026, 11, 30, 14), at(2026, 11, 30, 15)]]);
+  await withEvents(page, [['o1', '会議', at(2026, 11, 29, 13), at(2026, 11, 29, 15)], ['o2', '電話', at(2026, 11, 29, 14), at(2026, 11, 29, 15)]]);
   const a = await page.locator('#panel-week .busy', { hasText: '会議' }).boundingBox();
   const b = await page.locator('#panel-week .busy', { hasText: '電話' }).boundingBox();
   expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1); // 重ならない
   const c1 = await page.locator('#panel-week .busy', { hasText: 'バイト' }).evaluate((e) => e.style.getPropertyValue('--c'));
   const c2 = await page.locator('#panel-week .busy', { hasText: '家族で外食' }).evaluate((e) => e.style.getPropertyValue('--c'));
   expect(c1).not.toBe(c2);
+});
+
+test('週の画面: 月曜はじまり(今週の月〜日)', async ({ page }) => {
+  await page.clock.install({ time: NOW }); // 金曜 11/27
+  const { json } = await runBookmarklet(page);
+  await openApp(page);
+  await importJson(page, json);
+  await expect(page.locator('#panel-week .nav-title')).toHaveText('今週 11/23(月) 〜 11/29(日)');
+  await expect(page.locator('#panel-week .whead .wd').first()).toHaveText('月');
+  await page.click('#panel-week [data-week="1"]');
+  await expect(page.locator('#panel-week .nav-title')).toHaveText('11/30(月) 〜 12/6(日)');
 });
