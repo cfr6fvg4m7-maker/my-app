@@ -727,7 +727,7 @@ test('追加待ち: ブックマークで「コピー」してから「追加で
   expect(k[0].pending).toBeFalsy();
 });
 
-test('週の画面: 夜勤(1:00〜4:00)など、時間帯の外の予定がある週は表示を広げて見せる', async ({ page }) => {
+test('週の画面: 夜勤(1:00〜4:00)など、時間帯の外の予定は縮めた深夜の帯に見せる', async ({ page }) => {
   await page.clock.install({ time: NOW });
   const { json } = await runBookmarklet(page);
   await openApp(page);
@@ -738,6 +738,21 @@ test('週の画面: 夜勤(1:00〜4:00)など、時間帯の外の予定があ�
   await expect(busy).toHaveCount(1);
   await expect(busy).toBeVisible();
   await expect(page.locator('#panel-week .hr').first()).toHaveText('1時');
+  await expect(busy).toContainText('1:00'); // 深夜は縮めて表示するが、時刻と名前は読める
   const box = await busy.boundingBox();
-  expect(box.height).toBeGreaterThan(100); // 3時間ぶんの高さ
+  expect(box.height).toBeGreaterThan(34);
+});
+
+test('週の画面: 重なる予定は横に並べ、カレンダーごとに色が付く', async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  const { json } = await runBookmarklet(page);
+  await openApp(page);
+  await importJson(page, json);
+  await withEvents(page, [['o1', '会議', at(2026, 11, 30, 13), at(2026, 11, 30, 15)], ['o2', '電話', at(2026, 11, 30, 14), at(2026, 11, 30, 15)]]);
+  const a = await page.locator('#panel-week .busy', { hasText: '会議' }).boundingBox();
+  const b = await page.locator('#panel-week .busy', { hasText: '電話' }).boundingBox();
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x + 1); // 重ならない
+  const c1 = await page.locator('#panel-week .busy', { hasText: 'バイト' }).evaluate((e) => e.style.getPropertyValue('--c'));
+  const c2 = await page.locator('#panel-week .busy', { hasText: '家族で外食' }).evaluate((e) => e.style.getPropertyValue('--c'));
+  expect(c1).not.toBe(c2);
 });

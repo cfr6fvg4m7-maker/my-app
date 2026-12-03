@@ -36,13 +36,13 @@
 
       <div id="cal-chips" class="cal-chips"></div>
 
-      <div class="seg" role="tablist">
-        <button type="button" data-view="week" class="on">週</button>
-        <button type="button" data-view="month">月</button>
-        <button type="button" data-view="list">リスト</button>
-        <button type="button" data-view="add">＋ 予定</button>
-        <button type="button" data-view="shift">シフト</button>
-      </div>
+      <nav class="seg" role="tablist" aria-label="表示">
+        <button type="button" data-view="week" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 9h16M9 9v11M14 9v11M8 3v4M16 3v4"/></svg><span>週</span></button>
+        <button type="button" data-view="month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v15H4zM4 9h16M8 3v4M16 3v4M8 13h2M12 13h2M16 13h0M8 16.5h2M12 16.5h2"/></svg><span>月</span></button>
+        <button type="button" data-view="list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span>リスト</span></button>
+        <button type="button" data-view="add"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>予定</span></button>
+        <button type="button" data-view="shift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg><span>シフト</span></button>
+      </nav>
 
       <section id="panel-week" class="panel"></section>
       <section id="panel-month" class="panel" hidden></section>

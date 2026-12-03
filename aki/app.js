@@ -195,7 +195,7 @@ function renderCalChips() {
   const el = $('#cal-chips');
   el.innerHTML = state.calendars.map((c) => {
     const on = c.use !== false;
-    return `<button type="button" class="cal-chip${on ? ' on' : ''}" data-calchip="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ ' : ''}${esc(c.name)}</button>`;
+    return `<button type="button" class="cal-chip${on ? ' on' : ''}" data-calchip="${esc(c.id)}" aria-pressed="${on}" style="--c:${calColor(c.id)}"><i></i>${esc(c.name)}</button>`;
   }).join('');
 }
 
@@ -207,46 +207,79 @@ function hourRange() {
   const b = Math.max(endOf(s.weekday), endOf(s.weekend));
   return { from: Math.floor(a / 60), to: Math.ceil(b / 60) };
 }
+// カレンダーごとの色(授業・シフトボードは決まった色、TimeTreeは並び順で)
+const CAL_COLORS = ['#e0607e', '#3b82c4', '#14a38b', '#8b5cf6', '#d08a00', '#64748b', '#0ea5b7', '#b45309'];
+function calColor(id) {
+  if (id === CLASS_CAL) return '#5b6ee1';
+  if (id === SB_CAL) return '#ea7a2e';
+  const i = state.calendars.filter((c) => c.id !== CLASS_CAL && c.id !== SB_CAL).findIndex((c) => c.id === id);
+  return CAL_COLORS[(i < 0 ? 0 : i) % CAL_COLORS.length];
+}
+
+// 重なる予定を横に並べる: [{o, col, cols}]
+function layoutColumns(list) {
+  const items = list.slice().sort((x, y) => x.s - y.s || y.e - x.e);
+  const out = [];
+  let group = []; let groupEnd = -Infinity; let colsEnd = [];
+  const flush = () => { const n = colsEnd.length; for (const g of group) g.cols = n; group = []; colsEnd = []; };
+  for (const o of items) {
+    if (o.s >= groupEnd) { flush(); groupEnd = -Infinity; }
+    let col = colsEnd.findIndex((e) => e <= o.s);
+    if (col < 0) { col = colsEnd.length; colsEnd.push(o.e); } else colsEnd[col] = o.e;
+    const it = { o, col, cols: 1 };
+    group.push(it); out.push(it);
+    groupEnd = Math.max(groupEnd, o.e);
+  }
+  flush();
+  return out;
+}
+
+// ---- 週(今日から7日) ----
+const NIGHT_PX = 14; // 時間帯の外(深夜・早朝)は1時間をこの高さに縮めて見せる
 function renderWeek() {
   const el = $('#panel-week');
   const today = startOfDay(now());
   const ws = addDays(today, (state.ui.weekOffset || 0) * 7);
   const days = computeDays(ws, 7);
-  // ふだんは設定の時間帯だけ。夜勤など時間帯の外に予定がある週は、その時間まで広げて見せる
-  let { from, to } = hourRange();
+  const { from, to } = hourRange();
+  // 時間帯の外に予定があるときだけ、そこを縮めて足す(夜勤など)
+  let lo = from; let hi = to;
   for (const d of days) {
     for (const o of d.occ) {
       if (o.ev.allDay) continue;
       const a = (Math.max(o.s, d.day) - d.day) / 3600000;
       const b = (Math.min(o.e, addDays(d.day, 1)) - d.day) / 3600000;
       if (b <= a) continue;
-      from = Math.min(from, Math.floor(a));
-      to = Math.max(to, Math.ceil(b));
+      lo = Math.min(lo, Math.floor(a));
+      hi = Math.max(hi, Math.ceil(b));
     }
   }
-  const h = (to - from) * HOUR_PX;
-  const y = (day, t) => ((t - day) / MIN / 60 - from) * HOUR_PX;
+  const yh = (x) => {
+    const c = Math.max(lo, Math.min(hi, x));
+    if (c <= from) return (c - lo) * NIGHT_PX;
+    const top = (from - lo) * NIGHT_PX;
+    if (c <= to) return top + (c - from) * HOUR_PX;
+    return top + (to - from) * HOUR_PX + (c - to) * NIGHT_PX;
+  };
+  const h = yh(hi);
+  const y = (day, t) => yh((t - day) / 3600000);
 
   let hours = '';
-  for (let i = from; i < to; i += 2) hours += `<div class="hr" style="top:${(i - from) * HOUR_PX}px">${i}時</div>`;
+  if (lo < from) hours += `<div class="hr night" style="top:0">${lo}時</div>`;
+  for (let i = from; i < to; i += 2) hours += `<div class="hr" style="top:${yh(i)}px">${i}時</div>`;
+  if (hi > to) hours += `<div class="hr night" style="top:${yh(to)}px">${to}時</div>`;
   let lines = '';
-  for (let i = from + 2; i < to; i += 2) lines += `<div class="hline" style="top:${(i - from) * HOUR_PX}px"></div>`;
+  for (let i = from + 2; i < to; i += 2) lines += `<div class="hline" style="top:${yh(i)}px"></div>`;
+  if (lo < from) lines += `<div class="nightband" style="top:0;height:${yh(from)}px"></div>`;
+  if (hi > to) lines += `<div class="nightband" style="top:${yh(to)}px;height:${h - yh(to)}px"></div>`;
   const anyAllDay = days.some((d) => d.occ.some((o) => o.ev.allDay));
 
   const cols = days.map((d) => {
     let inner = lines;
     const ws0 = y(d.day, d.win.s);
     const we0 = y(d.day, d.win.e);
-    if (ws0 > 0) inner += `<div class="off" style="top:0;height:${ws0}px"></div>`;
-    if (we0 < h) inner += `<div class="off" style="top:${we0}px;height:${h - we0}px"></div>`;
-    for (const o of d.occ) {
-      if (o.ev.allDay) continue;
-      const top = Math.max(0, y(d.day, Math.max(o.s, d.day)));
-      const bot = Math.min(h, y(d.day, Math.min(o.e, addDays(d.day, 1))));
-      if (bot <= 0 || top >= h) continue;
-      const ht = Math.max(12, bot - top);
-      inner += `<button type="button" class="busy${o.ev.pending ? ' pending' : ''}" data-ev="${esc(o.ev.id)}" data-s="${o.s}" style="top:${top}px;height:${ht}px" aria-label="${esc(o.ev.title)}">${ht >= 24 ? `<span>${esc(o.ev.title)}</span>` : ''}</button>`;
-    }
+    if (ws0 > yh(Math.max(lo, from)) - 0.5 && ws0 > 0) inner += `<div class="off" style="top:${yh(from)}px;height:${Math.max(0, ws0 - yh(from))}px"></div>`;
+    if (we0 < yh(to)) inner += `<div class="off" style="top:${we0}px;height:${yh(to) - we0}px"></div>`;
     for (const k of d.koma) {
       const top = y(d.day, k.s);
       const ht = y(d.day, k.e) - top;
@@ -255,7 +288,17 @@ function renderWeek() {
     for (const f of d.free) {
       const top = y(d.day, f.s);
       const ht = y(d.day, f.e) - top;
-      inner += `<button type="button" class="free" data-add="${f.s}" data-add-end="${f.e}" style="top:${top}px;height:${ht}px" aria-label="空き ${esc(hhmm(f.s))}〜${esc(hhmm(f.e, d.day))}">${ht >= 22 ? `<span>${esc(hoursShort(f.e - f.s))}</span>` : ''}</button>`;
+      inner += `<button type="button" class="free" data-add="${f.s}" data-add-end="${f.e}" style="top:${top}px;height:${ht}px" aria-label="空き ${esc(hhmm(f.s))}〜${esc(hhmm(f.e, d.day))}">${ht >= 20 ? `<span>${esc(hoursShort(f.e - f.s))}</span>` : ''}</button>`;
+    }
+    const timed = d.occ.filter((o) => !o.ev.allDay);
+    for (const { o, col, cols: n } of layoutColumns(timed)) {
+      const top = Math.max(0, y(d.day, Math.max(o.s, d.day)));
+      const bot = Math.min(h, y(d.day, Math.min(o.e, addDays(d.day, 1))));
+      if (bot <= 0 || top >= h) continue;
+      const ht = Math.max(14, bot - top);
+      const w = 100 / n;
+      const showTime = ht >= 34 && n === 1;
+      inner += `<button type="button" class="busy${o.ev.pending ? ' pending' : ''}" data-ev="${esc(o.ev.id)}" data-s="${o.s}" style="top:${top}px;height:${ht}px;left:calc(${col * w}% + 1px);width:calc(${w}% - 2px);--c:${calColor(o.ev.cal)}${n > 1 ? ';font-size:8.5px;padding-left:4px' : ''}" aria-label="${esc(o.ev.title)}"><span>${showTime ? `<i>${esc(hhmm(o.s))}</i>` : ''}${esc(o.ev.title)}</span></button>`;
     }
     if (d.day === today) {
       const ny = y(d.day, now());
@@ -264,11 +307,12 @@ function renderWeek() {
     const allDay = d.occ.filter((o) => o.ev.allDay);
     const wd = new Date(d.day).getDay();
     return `
-      <div class="wcol">
+      <div class="wcol${d.day === today ? ' is-today' : ''}">
         <button type="button" class="whead${d.day === today ? ' today' : ''}${wd === 0 ? ' sun' : wd === 6 ? ' sat' : ''}" data-day="${d.day}">
           <span class="wd">${WEEK[wd]}</span><span class="dn">${new Date(d.day).getDate()}</span>
+          <span class="wt">${d.past ? '' : esc(hoursShort(d.total))}</span>
         </button>
-        ${anyAllDay ? `<div class="allday">${allDay.length ? `<button type="button" class="chip" data-day="${d.day}">${esc(allDay[0].ev.title)}${allDay.length > 1 ? ` +${allDay.length - 1}` : ''}</button>` : ''}</div>` : ''}
+        ${anyAllDay ? `<div class="allday">${allDay.length ? `<button type="button" class="chip" data-day="${d.day}" style="--c:${calColor(allDay[0].ev.cal)}">${esc(allDay[0].ev.title)}${allDay.length > 1 ? ` +${allDay.length - 1}` : ''}</button>` : ''}</div>` : ''}
         <div class="wbody" style="height:${h}px">${inner}</div>
       </div>`;
   }).join('');
@@ -276,14 +320,14 @@ function renderWeek() {
   el.innerHTML = `
     <div class="nav">
       <button type="button" class="nav-btn" data-week="-1" aria-label="前の7日"${state.ui.weekOffset > 0 ? '' : ' disabled'}>‹</button>
-      <button type="button" class="nav-title" data-week="0">${state.ui.weekOffset ? esc(`${md(ws)} 〜`) : '今日から1週間'}</button>
+      <button type="button" class="nav-title" data-week="0">${state.ui.weekOffset ? esc(`${md(ws)} 〜 ${md(addDays(ws, 6))}`) : '今日から1週間'}</button>
       <button type="button" class="nav-btn" data-week="1" aria-label="次の7日">›</button>
     </div>
     <div class="week">
       <div class="hours"><div class="whead-sp"></div>${anyAllDay ? '<div class="allday"></div>' : ''}<div class="hcol" style="height:${h}px">${hours}</div></div>
       ${cols}
     </div>
-    <p class="hint">緑の空き時間を押すと、TimeTreeに予定を入れられます。日付を押すとその日の詳細</p>`;
+    <p class="hint">緑の空き時間を押すと予定を入れられます・日付を押すとその日の詳細</p>`;
 }
 
 // ---- 月 ----
