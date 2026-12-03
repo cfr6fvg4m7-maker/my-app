@@ -225,7 +225,7 @@
     item.state = 'wait';
     const li = document.createElement('li');
     li.innerHTML = '<span class="name"></span><span class="st"></span>';
-    li.querySelector('.name').textContent = item.kind === 'text' ? '✎ ' + item.text.replace(/\s+/g, ' ').slice(0, 60) : (item.file.type.startsWith('image/') ? '🖼 ' : item.file.type.startsWith('video/') ? '🎬 ' : '📄 ') + item.name;
+    li.querySelector('.name').textContent = item.kind === 'text' ? '✎ ' + item.text.replace(/\s+/g, ' ').slice(0, 60) : (item.file.type.startsWith('image/') ? '📷 ' : item.file.type.startsWith('video/') ? '🎬 ' : '📄 ') + item.name;
     item.el = li;
     $('outbox').prepend(li);
     outbox.push(item);
