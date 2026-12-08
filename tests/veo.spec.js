@@ -630,9 +630,9 @@ test('1本目・2本目…：本数を選べて、「2本目 12分」と表示�
   await expect(page.locator('#hon')).toHaveValue('3');
   await expect(page.locator('#fmthint')).toContainText('何本目');
   // 必ず入れるシーンの名前も変わる
-  await expect(page.locator('#must .mslot[data-k=kick1] b')).toHaveText('1本目開始');
-  await expect(page.locator('#must .mslot[data-k=half] b')).toHaveText('1本目終了');
-  await expect(page.locator('#must .mslot[data-k=kick2] b')).toHaveText('2本目開始');
+  // 本数（3本）に合わせて、各本の開始・終了の枠が出る（最後は試合終了）
+  await expect(page.locator('#must .mslot b')).toHaveText(['1本目開始', '1本目終了', '2本目開始', '2本目終了', '3本目開始', '試合終了']);
+  await expect(page.locator('#must .mslot .mstate.ng')).toHaveCount(2); // 必ずは1本目開始と試合終了
   await page.setInputFiles('#file', [clip('clip-a.mp4', 'x_3本目_5分.mp4'), clip('clip-b.mp4', 'y_12分.mp4'), clip('a44k.mp4', 'z_2本目_20分.mp4'), clip('noaudio60.mp4', 'start.mp4')]);
   await expect(page.locator('#list .it')).toHaveCount(4);
   await expect(page.locator('#list .it').first().locator('select[data-a=p] option')).toHaveText(['1本目', '2本目', '3本目']);
@@ -647,12 +647,23 @@ test('1本目・2本目…：本数を選べて、「2本目 12分」と表示�
   // 本数を4にすると選べる本が増える。形式は開き直しても残る
   await page.selectOption('#hon', '4');
   await expect(page.locator('#list .it').first().locator('select[data-a=p] option')).toHaveCount(4);
+  await expect(page.locator('#must .mslot')).toHaveCount(8); // 4本 × 開始・終了
+  // 3本目開始の枠には、さっきの start.mp4 が入っている
+  await expect(page.locator('#must .mslot[data-k=kick2][data-p="3"] .mstate')).toHaveText('✓ start.mp4');
+  // 2本目終了の枠に「入れたクリップから選ぶ」→ そのクリップが2本目の終わりに並ぶ
+  await page.selectOption('#must .mslot[data-k=half][data-p="2"] select', { label: '2本目 20分 z_2本目_20分.mp4' });
+  await expect(page.locator('#toast')).toHaveText('「z_2本目_20分.mp4」を2本目終了にしました');
+  await expect(page.locator('#list .it', { hasText: 'z_2本目_20分.mp4' }).locator('.min')).toHaveText('2本目終了');
+  // 4本目開始の枠に動画を選ぶ → 4本目の開始として入る
+  await page.setInputFiles('#must .mslot[data-k=kick2][data-p="4"] input', clip('clip-a.mp4', 'h4.mp4'));
+  await expect(page.locator('#toast')).toHaveText('4本目開始のクリップを入れました');
+  await expect(page.locator('#list .it', { hasText: 'h4.mp4' }).locator('.min')).toHaveText('4本目開始');
   await page.reload();
   await expect(page.locator('#fmt button[data-fmt=hon]')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#hon')).toHaveValue('4');
   // 前半・後半に戻すと、名前も戻る
   await page.click('#fmt button[data-fmt=half]');
-  await expect(page.locator('#must .mslot[data-k=kick1] b')).toHaveText('前半開始');
+  await expect(page.locator('#must .mslot b')).toHaveText(['前半開始', '前半終了', '後半開始', '試合終了']);
 });
 
 test('1本目・2本目…のとき、字幕にも「2本目 12分」が出る（動画の左下）', async ({ page }) => {

@@ -171,10 +171,7 @@ details.more .ed{padding:0 0 12px}
     <a class="btn vi" href="guide.html#veo">Veoからまとめて取り込むには</a>
     <div class="must" id="must">
       <div class="mtitle">必ず入れるシーン</div>
-      <div class="mslot" data-k="kick1"><div class="mhead"><b>前半開始</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="kick1"></label><select data-pickfor="kick1" aria-label="前半開始に使うクリップ"></select></div></div>
-      <div class="mslot" data-k="half"><div class="mhead"><b>前半終了</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="half"></label><select data-pickfor="half" aria-label="前半終了に使うクリップ"></select></div></div>
-      <div class="mslot" data-k="kick2"><div class="mhead"><b>後半開始</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="kick2"></label><select data-pickfor="kick2" aria-label="後半開始に使うクリップ"></select></div></div>
-      <div class="mslot" data-k="end"><div class="mhead"><b>試合終了</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="end"></label><select data-pickfor="end" aria-label="試合終了に使うクリップ"></select></div></div>
+      <div id="mslots"></div>
       <p class="hint" style="margin:0">Veo取込では開始・終了の場面が入らないことが多いので、ここで入れてください。入れたクリップの中にあれば、右の欄から選べます。</p>
     </div>
     <p class="hint">Veoで保存したクリップや、自分で切った動画を選んでください。あとから追加もできます。スコアは得点・失点から自動で数えます。違うときだけ入れてください。</p>
@@ -401,7 +398,7 @@ async function unzipVideos(z){
   return out;
 }
 $('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';addFiles(fs)};
-async function addFiles(fs,forceType){
+async function addFiles(fs,forceType,forceP,forceName){
   if(!fs.length)return;
   const zips=fs.filter(f=>/\.zip$/i.test(f.name)||f.type==='application/zip');
   if(zips.length){fs=fs.filter(f=>!zips.includes(f));for(const z of zips){try{const got=await unzipVideos(z);if(!got.length)toast(z.name+'：中に動画がありませんでした');fs.push(...got)}catch(err){toast(z.name+'：'+err.message)}}}
@@ -410,37 +407,46 @@ async function addFiles(fs,forceType){
     const url=URL.createObjectURL(f);
     const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
     const m=f.name.match(/(\d{1,3})\s*分/),pm=f.name.match(/(\d)\s*本目/),per=pm?+pm[1]:/後半/.test(f.name)?2:1;
-    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',p:per,type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
+    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',p:forceP||per,type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
   }
   clips.forEach(fixPer);sortClips();render();$('stage').hidden=false;
-  if(forceType){toast(mustName(forceType)+'のクリップを入れました');return}
+  if(forceType){toast((forceName||NAME[forceType])+'のクリップを入れました');return}
   toast(fs.length+'本 追加しました。何分のシーンかを入れてください');
   const em=list.querySelector('.minin:placeholder-shown');if(em){em.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>em.focus(),400)}
 }
 // ---- 必ず入れるシーン（前半開始・後半開始・試合終了）
 // 開始・終了のシーンは、置ける前半・後半を合わせる（前半開始は前半、後半開始は後半以降）
 function fixPer(c){if(c.type==='kick1')c.p=1;if(c.type==='kick2'&&perOf(c)<2)c.p=2;if(c.type==='half'&&perOf(c)>=nPer())c.p=nPer()-1}
-const mustName=k=>!isHon()?NAME[k]:{kick1:'1本目開始',half:'1本目終了',kick2:'2本目開始',end:'試合終了'}[k];
-const MUST={kick1:true,half:false,kick2:false,end:true}; // true＝必ず入れる（前半だけ・後半だけのハイライトもあるので、前半終了・後半開始はなくてもOK）
+// 枠：前半・後半は 前半開始・前半終了・後半開始・試合終了。◯本なら 各本の開始・終了（最後は試合終了）。必ずは最初の開始と試合終了
+function mustSlots(){
+  if(!isHon())return [{t:'kick1',p:1,name:'前半開始',req:true},{t:'half',p:1,name:'前半終了'},{t:'kick2',p:2,name:'後半開始'},{t:'end',p:2,name:'試合終了',req:true}];
+  const n=nPer(),a=[];
+  for(let p=1;p<=n;p++){a.push(p===1?{t:'kick1',p:1,name:'1本目開始',req:true}:{t:'kick2',p,name:p+'本目開始'});a.push(p<n?{t:'half',p,name:p+'本目終了'}:{t:'end',p:n,name:'試合終了',req:true})}
+  return a;
+}
+const slotMatch=(sl,c)=>c.type===sl.t&&(sl.t==='end'||sl.t==='kick1'||perOf(c)===sl.p);
+const slotOf=el=>{const d=el.closest('.mslot');return mustSlots().find(x=>x.t===d.dataset.k&&x.p===+d.dataset.p)};
+// 枠は形式・本数が変わったときだけ作り直す（ファイルを選んでいる最中に作り直すと、選んだ動画が入らないため）。ふだんは表示だけ更新
+let mustKey='';
 function renderMust(){
-  for(const k of Object.keys(MUST)){
-    const slot=$('must').querySelector(`.mslot[data-k="${k}"]`),st=slot.querySelector('.mstate'),c=clips.find(x=>x.type===k);
-    slot.querySelector('.mhead b').textContent=mustName(k);
-    st.className='mstate '+(c?'ok':MUST[k]?'ng':'opt');
-    st.textContent=c?'✓ '+c.name:MUST[k]?'まだ入っていません':'まだ入っていません（なくてもOK）';
-    const sel=slot.querySelector('select'),others=clips.filter(x=>!PHASES.includes(x.type));
-    sel.innerHTML='<option value="">入れたクリップから選ぶ</option>'+others.map(x=>`<option value="${x.id}">${esc((hasMin(x)?minLabel(x)+' ':'')+x.name)}</option>`).join('');
-    sel.disabled=!others.length;
-  }
+  const slots=mustSlots(),key=S.fmt+nPer();
+  if(key!==mustKey){mustKey=key;
+    $('mslots').innerHTML=slots.map(sl=>`<div class="mslot" data-k="${sl.t}" data-p="${sl.p}"><div class="mhead"><b>${sl.name}</b><span class="mstate"></span></div>
+      <div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="${sl.t}"></label><select data-pickfor="${sl.t}" aria-label="${sl.name}に使うクリップ"></select></div></div>`).join('')}
+  const others=clips.filter(x=>!PHASES.includes(x.type)),opts='<option value="">入れたクリップから選ぶ</option>'+others.map(x=>`<option value="${x.id}">${esc((hasMin(x)?minLabel(x)+' ':'')+x.name)}</option>`).join('');
+  $('mslots').querySelectorAll('.mslot').forEach((d,i)=>{const sl=slots[i],c=clips.find(x=>slotMatch(sl,x)),st=d.querySelector('.mstate'),sel=d.querySelector('select');
+    st.className='mstate '+(c?'ok':sl.req?'ng':'opt');st.textContent=c?'✓ '+c.name:sl.req?'まだ入っていません':'まだ入っていません（なくてもOK）';
+    if(sel.dataset.o!==opts){sel.innerHTML=opts;sel.dataset.o=opts}sel.value='';sel.disabled=!others.length});
 }
 $('must').addEventListener('change',async e=>{
-  const t=e.target;
+  const t=e.target,sl=t.closest('.mslot')&&slotOf(t);if(!sl)return;
+  const take=c=>{c.type=sl.t;c.p=sl.p;fixPer(c)};
   if(t.dataset.must){const fs=[...t.files];t.value='';if(!fs.length)return;
     // 同じシーンがもうあれば入れ替える（2本にならないように）
-    const old=clips.filter(x=>x.type===t.dataset.must);if(old.length&&!confirm(`${mustName(t.dataset.must)}はもう入っています。入れ替えますか？`))return;
-    old.forEach(x=>{x.type='chance'});await addFiles(fs.slice(0,1),t.dataset.must);return}
-  if(t.dataset.pickfor&&t.value){const k=t.dataset.pickfor,c=clips.find(x=>x.id===t.value);if(!c)return;
-    clips.filter(x=>x.type===k&&x!==c).forEach(x=>{x.type='chance'});c.type=k;fixPer(c);sortClips();render();toast(`「${c.name}」を${mustName(k)}にしました`)}
+    const old=clips.filter(x=>slotMatch(sl,x));if(old.length&&!confirm(`${sl.name}はもう入っています。入れ替えますか？`))return;
+    old.forEach(x=>{x.type='chance'});await addFiles(fs.slice(0,1),sl.t,sl.p,sl.name);return}
+  if(t.dataset.pickfor&&t.value){const c=clips.find(x=>x.id===t.value);if(!c)return;
+    clips.filter(x=>slotMatch(sl,x)&&x!==c).forEach(x=>{x.type='chance'});take(c);sortClips();render();toast(`「${c.name}」を${sl.name}にしました`)}
 });
 function logoPick(k){
   $(k+'Lf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -849,7 +855,7 @@ const modeTxt=(r,took)=>`完成！（${secTxt(took)}かかりました・${r.fas
 async function makeVideo(forceNormal){
   if(!clips.length)return;
   render(); // ↑↓で決めた順番はそのまま使う（ここでは並べ直さない）
-  const lack=Object.keys(MUST).filter(k=>MUST[k]&&!clips.some(c=>c.type===k)).map(mustName);
+  const lack=mustSlots().filter(sl=>sl.req&&!clips.some(c=>slotMatch(sl,c))).map(sl=>sl.name);
   if(lack.length&&!confirm(`${lack.join('と')}のクリップが入っていません（③の「必ず入れるシーン」で入れられます）。このまま作りますか？`))return;
   const longs=clips.filter(c=>len(c)>600);
   if(longs.length&&!confirm(`${longs.map(c=>c.name+'（'+Math.round(len(c)/60)+'分）').join('、')} は長い動画です。全部使うと時間がかかります。このまま作りますか？`))return;
