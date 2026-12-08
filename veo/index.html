@@ -252,6 +252,11 @@ details.more .ed{padding:0 0 12px}
       </div>
     </div>
   </section>
+  <section class="card" id="next" hidden>
+    <h2>次の動画へ</h2>
+    <p class="hint" style="margin:0 0 10px">この動画が終わったら、入れたクリップと作った動画を消して、次の動画（2本目・後半など）を最初から作れます。チーム・エンブレム・色・試合の形式・画質はそのまま残ります。</p>
+    <button class="big" id="reset">次の動画を作る（クリップをリセット）</button>
+  </section>
 </main>
 <div class="toast" id="toast"></div>
 <canvas id="cv" hidden></canvas>
@@ -868,14 +873,14 @@ async function makeVideo(forceNormal){
     // ⑤でつなぐときに使う：今作ったハイライトを1本の動画として持っておく
     hl={id:'hl',plain:true,title:'ハイライト',file:new File([outBlob],'highlight.'+outExt,{type:outBlob.type}),url:$('ov').src,name:'④のハイライト',dur:total,ts:0,te:0,
       sub:r.chap.map(l=>{const m=l.match(/^(\d+):(\d+) (.*)$/);return m?{t:+m[1]*60+ +m[2],name:m[3]}:null}).filter(Boolean)};
-    $('s5').classList.remove('off');renderJoin();renderNarr('hl');
+    $('s5').classList.remove('off');renderJoin();renderNarr('hl');saved.hl=false;$('next').hidden=false;
   }catch(err){toast('動画を作れませんでした');$('ps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
   finally{$('exp').disabled=false}
 }
 $('exp').onclick=()=>makeVideo(false);
 $('redo').onclick=()=>makeVideo(true);
 $('stop').onclick=()=>{cancel=true};
-$('save').onclick=()=>saveBlob(outBlob,Lname()+'vs'+Rname()+'_ハイライト.'+outExt);
+$('save').onclick=()=>{saved.hl=true;saveBlob(outBlob,Lname()+'vs'+Rname()+'_ハイライト.'+outExt)};
 async function saveBlob(outBlob,name){
   if(!outBlob)return;
   if(!dl){
@@ -892,7 +897,7 @@ const copyTa=id=>async()=>{try{await navigator.clipboard.writeText($(id).value);
 $('copy').onclick=copyTa('chap');$('jcopy').onclick=copyTa('jchap');
 
 /* ---------- ⑤ ほかの動画とつなぐ ---------- */
-let hl=null,joins=[{id:'hl'}],joinBlob=null,joinExt='mp4';
+let hl=null,joins=[{id:'hl'}],joinBlob=null,joinExt='mp4';const saved={hl:false,join:false,narr:false};
 const jget=j=>j.id==='hl'?hl:j;
 function renderJoin(){
   const n=joins.length;
@@ -930,7 +935,7 @@ $('jexp').onclick=async()=>{
     joinBlob=r.blob;joinExt=r.ext;document.body.dataset.jmode=r.fast?'fast':'normal';
     $('jov').src=URL.createObjectURL(joinBlob);$('jout').hidden=false;$('jpb').style.width='100%';
     $('jps').textContent=modeTxt(r,(performance.now()-t0)/1000)+(r.aNote&&r.aNote.length?`　${r.aNote.join('・')}本目は、音の形式が違い、この端末では変換できないため無音です`:'');
-    $('jchap').value=r.chap.join('\n');renderNarr('join');
+    $('jchap').value=r.chap.join('\n');renderNarr('join');saved.join=false;
   }catch(err){toast('動画を作れませんでした');$('jps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
   finally{$('jexp').disabled=$('exp').disabled=false;UI={pb:'pb',ps:'ps'}}
 };
@@ -1087,15 +1092,39 @@ $('nexp').onclick=async()=>{
     }
     if(!r&&!cancel){$('nps').textContent='動画を流しながら作っています（動画の長さぶん時間がかかります）';r=await narrRealtime(src,nRec,G,onp)}
     if(!r){toast('中止しました');$('nprog').hidden=true;return}
-    nOut=r.blob;nOutExt=r.ext;document.body.dataset.nmode=r.fast?'fast':'normal';
+    nOut=r.blob;nOutExt=r.ext;saved.narr=false;document.body.dataset.nmode=r.fast?'fast':'normal';
     $('nov').src=URL.createObjectURL(nOut);$('nout').hidden=false;$('npb').style.width='100%';
     $('nps').textContent=`完成！（${secTxt((performance.now()-t0)/1000)}かかりました・${r.fast?'速いモード':'ふつうモード'}）`+(why?`　速いモードが使えなかった理由：${why}`:'');
   }catch(err){toast('動画を作れませんでした');$('nps').textContent='失敗：'+(err&&err.message||err)}
   finally{$('nexp').disabled=false}
 };
 $('nstop').onclick=()=>{cancel=true};
-$('nsave').onclick=()=>saveBlob(nOut,Lname()+'vs'+Rname()+'_ハイライト_実況.'+nOutExt);
-$('jsave').onclick=()=>saveBlob(joinBlob,Lname()+'vs'+Rname()+'_ハイライト_つなぎ.'+joinExt);
+$('nsave').onclick=()=>{saved.narr=true;saveBlob(nOut,Lname()+'vs'+Rname()+'_ハイライト_実況.'+nOutExt)};
+$('jsave').onclick=()=>{saved.join=true;saveBlob(joinBlob,Lname()+'vs'+Rname()+'_ハイライト_つなぎ.'+joinExt)};
+
+/* ---------- 次の動画へ（作った部分をリセット） ---------- */
+// 消すもの：クリップ・④⑤⑥で作った動画・実況の録音。残すもの：チーム・エンブレム・色・試合の形式・画質（S）
+function resetAll(){
+  const urls=[...clips.map(c=>c.url),...joins.filter(j=>j.url).map(j=>j.url)];
+  for(const id of ['ov','jov','nov','nv','v']){const e=$(id);if(!e)continue;e.pause&&e.pause();if(e.src&&e.src.startsWith('blob:'))urls.push(e.src);e.removeAttribute('src');e.load&&e.load();delete e.dataset.k}
+  urls.forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}});
+  clips=[];lastDel=null;curClip=null;outBlob=null;hl=null;joins=[{id:'hl'}];joinBlob=null;nOut=null;nRec=null;nSrcs=[];
+  for(const k in saved)saved[k]=false;
+  $('undo').hidden=true;$('stage').hidden=true;$('prog').hidden=true;$('out').hidden=true;$('redo').hidden=true;
+  $('jprog').hidden=true;$('jout').hidden=true;$('nprog').hidden=true;$('nout').hidden=true;$('ndone').hidden=true;$('nst').textContent='';
+  $('pb').style.width='0';$('ps').textContent='';$('chap').value='';$('jchap').value='';
+  const na=$('na');if(na)na.remove();
+  $('s5').classList.add('off');$('s6').classList.add('off');
+  renderJoin();render();$('next').hidden=true;
+  window.scrollTo({top:$('file').closest('section').offsetTop-10,behavior:'smooth'});
+  toast('リセットしました。次の動画のクリップを入れてください');
+}
+$('reset').onclick=()=>{
+  const un=[!saved.hl&&outBlob&&'④のハイライト',!saved.join&&joinBlob&&'⑤でつないだ動画',!saved.narr&&nOut&&'⑥の実況入りの動画'].filter(Boolean);
+  const msg=(un.length?`まだ保存していない動画があります（${un.join('・')}）。\n`:'')+'入れたクリップと作った動画を消して、次の動画を最初から作りますか？（チーム・エンブレム・色・試合の形式はそのまま残ります）';
+  if(!confirm(msg))return;
+  resetAll();
+};
 showQ();showFmt();
 if(document.fonts)document.fonts.ready.then(drawPreview);
 (async()=>{try{dl=window.claude&&await window.claude.use('downloads')}catch(e){dl=null}})();

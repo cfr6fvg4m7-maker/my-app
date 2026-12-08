@@ -666,3 +666,60 @@ test('1本目・2本目…のとき、字幕にも「2本目 12分」が出る�
   await first.locator('select[data-a=type]').selectOption('goal');
   await expect(page.locator('#list .it').first().locator('[data-a=text]')).toHaveValue('2本目 12分 ゴール！');
 });
+
+// ---- 次の動画へ（リセット）
+test('次の動画へ：クリップと作った動画を消し、チーム・形式などは残す。保存していないときは教える', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await expect(page.locator('#next')).toBeHidden(); // 動画を作るまでは出ない
+  await page.fill('#L', '文教大学');
+  await page.fill('#R', '駿河台大学');
+  await page.click('#fmt button[data-fmt=hon]');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_1本目_12分.mp4'), clip('clip-b.mp4', 'b_1本目_30分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await page.click('#q button[data-q="1080"]');
+  await exportVideo(page);
+  await expect(page.locator('#next')).toBeVisible();
+  await page.setInputFiles('#jfileA', clip('a44k.mp4', 'interview.mp4'));
+  await page.click('#jexp');
+  await expect(page.locator('#jps')).toContainText('完成', { timeout: 60_000 });
+  // 保存していない → 確認に出る。「いいえ」なら消さない
+  let msg = '';
+  page.removeAllListeners('dialog');
+  page.once('dialog', (d) => { msg = d.message(); d.dismiss(); });
+  await page.click('#reset');
+  await expect.poll(() => msg).toContain('まだ保存していない動画があります（④のハイライト・⑤でつないだ動画）');
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  // ④を保存すると、その分は言われなくなる
+  const dl = page.waitForEvent('download');
+  await page.click('#save');
+  await dl;
+  page.once('dialog', (d) => { msg = d.message(); d.accept(); });
+  await page.click('#reset');
+  await expect.poll(() => msg).toContain('（⑤でつないだ動画）');
+  expect(msg).not.toContain('④のハイライト');
+  // 消えたもの
+  await expect(page.locator('#list .it')).toHaveCount(0);
+  await expect(page.locator('#s3')).toHaveClass(/off/);
+  await expect(page.locator('#s5')).toHaveClass(/off/);
+  await expect(page.locator('#s6')).toHaveClass(/off/);
+  await expect(page.locator('#out')).toBeHidden();
+  await expect(page.locator('#jout')).toBeHidden();
+  await expect(page.locator('#jlist .jit')).toHaveCount(0); // つないだ動画も消える（ハイライトもまだない）
+  await expect(page.locator('#stage')).toBeHidden();
+  await expect(page.locator('#next')).toBeHidden();
+  await expect(page.locator('#must .mslot[data-k=kick1] .mstate')).toHaveText('まだ入っていません');
+  await expect(page.locator('#toast')).toHaveText('リセットしました。次の動画のクリップを入れてください');
+  // 残ったもの
+  await expect(page.locator('#L')).toHaveValue('文教大学');
+  await expect(page.locator('#R')).toHaveValue('駿河台大学');
+  await expect(page.locator('#fmt button[data-fmt=hon]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#q button[data-q="1080"]')).toHaveAttribute('aria-pressed', 'true');
+  // 続けて次の動画（2本目）を作れる
+  acceptMust(page);
+  await page.setInputFiles('#file', [clip('clip-b.mp4', 'c_2本目_5分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  await page.click('#q button[data-q="720"]');
+  await exportVideo(page);
+  await expect(page.locator('#chap')).toHaveValue('0:00 2本目 5分 チャンス');
+  await expect(page.locator('#jlist .jit')).toHaveCount(1);
+});
