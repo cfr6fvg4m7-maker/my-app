@@ -4,6 +4,10 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
+// 「必ず入れるシーン（前半開始・試合終了）が入っていません」の確認には「はい」と答える（このファイルのテストは、その確認が目的ではないため）
+const acceptMust = (page) => page.on('dialog', (d) => { if (d.message().includes('必ず入れるシーン')) d.accept(); });
+
+
 const F = (n) => fs.readFileSync(path.join(__dirname, 'fixtures/veo', n));
 const file = (f, name) => ({ name, mimeType: 'video/mp4', buffer: F(f) });
 
@@ -50,10 +54,13 @@ async function problems(page) {
   });
 }
 
+test.beforeEach(({ page }) => acceptMust(page));
+
 for (const [width, scheme] of [[320, 'light'], [390, 'dark'], [768, 'light']]) {
   test(`画面崩れがない（${width}px・${scheme === 'dark' ? 'ダーク' : 'ライト'}）`, async ({ browser }) => {
     test.setTimeout(90_000);
     const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme: scheme, locale: 'ja-JP' });
+    acceptMust(page);
     await page.goto('/veo/index.html');
     expect(await problems(page), '最初の画面').toEqual([]);
 

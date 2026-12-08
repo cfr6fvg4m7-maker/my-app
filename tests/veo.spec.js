@@ -3,6 +3,10 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
+// 「必ず入れるシーン（前半開始・試合終了）が入っていません」の確認には「はい」と答える（このファイルのテストは、その確認が目的ではないため）
+const acceptMust = (page) => page.on('dialog', (d) => { if (d.message().includes('必ず入れるシーン')) d.accept(); });
+
+
 const clip = (file, name) => ({ name, mimeType: 'video/mp4', buffer: fs.readFileSync(path.join(__dirname, 'fixtures/veo', file)) });
 // clip-a: 4秒、clip-b: 3秒(どちらも 640x360・30fps・H.264＋AAC)
 
@@ -23,6 +27,8 @@ async function exportVideo(page) {
     return { mode: document.body.dataset.mode, w: v.videoWidth, h: v.videoHeight, size: (await (await fetch(v.src)).blob()).size };
   });
 }
+
+test.beforeEach(({ page }) => acceptMust(page));
 
 test('ファイル名の「◯分」を読み取り、何分順に並べる。得点からスコアを数える', async ({ page }) => {
   await page.goto('/veo/index.html');
@@ -153,7 +159,7 @@ test('10分を超える動画は「長い動画です」と出し、書き出す
   await expect(page.locator('#list .it')).toHaveCount(2);
   await expect(page.locator('#list .warn')).toHaveText('長い動画です（10分）。試合まるごとの動画なら ✕ で外してください');
   let msg = '';
-  page.once('dialog', (d) => { msg = d.message(); d.dismiss(); });
+  page.on('dialog', (d) => { if (d.message().includes('長い動画')) { msg = d.message(); d.dismiss(); } });
   await page.click('#exp');
   await expect.poll(() => msg).toContain('match.mp4（10分） は長い動画です');
   await expect(page.locator('#prog')).toBeHidden(); // やめたので作らない
@@ -511,4 +517,77 @@ test('まだ使えない④⑤⑥には、どうすれば使えるかが出る',
   await exportVideo(page);
   await expect(page.locator('#s5 .lock')).toBeHidden();
   await expect(page.locator('#s6 .lock')).toBeHidden();
+});
+
+// ---- 必ず入れるシーン
+test('必ず入れるシーン：入っていないものは赤字、動画を選ぶ・入れたクリップから選ぶで入る', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  const st = (k) => page.locator(`#must .mslot[data-k="${k}"] .mstate`);
+  await expect(st('kick1')).toHaveText('まだ入っていません');
+  await expect(st('kick1')).toHaveClass(/ng/);
+  await expect(st('half')).toHaveText('まだ入っていません（なくてもOK）');
+  await expect(st('kick2')).toHaveText('まだ入っていません（なくてもOK）');
+  await expect(st('end')).toHaveText('まだ入っていません');
+  await expect(page.locator('#must select[data-pickfor="end"]')).toBeDisabled(); // クリップがまだない
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4'), clip('clip-b.mp4', 'b_30分.mp4'), clip('a44k.mp4', 'c_88分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(3);
+  // 動画を選ぶ → 前半開始として入り、一番上に来る
+  await page.setInputFiles('#must input[data-must="kick1"]', clip('noaudio60.mp4', 'kickoff.mp4'));
+  await expect(page.locator('#toast')).toHaveText('前半開始のクリップを入れました');
+  await expect(st('kick1')).toHaveText('✓ kickoff.mp4');
+  await expect(st('kick1')).toHaveClass(/ok/);
+  await expect(page.locator('#list .it').first()).toContainText('前半開始');
+  // 入れたクリップから選ぶ → 試合終了になり、一番下へ
+  await page.selectOption('#must select[data-pickfor="end"]', { label: '88分 c_88分.mp4' });
+  await expect(page.locator('#toast')).toHaveText('「c_88分.mp4」を試合終了にしました');
+  await expect(st('end')).toHaveText('✓ c_88分.mp4');
+  await expect(page.locator('#list .it').last()).toContainText('試合終了');
+  // 前半終了：30分のクリップを選ぶ → 後半開始より前（45分の位置）に並ぶ
+  await page.selectOption('#must select[data-pickfor="half"]', { label: '30分 b_30分.mp4' });
+  const order = await page.locator('#list .it select[data-a=type]').evaluateAll((els) => els.map((e) => e.value));
+  expect(order).toEqual(['kick1', 'chance', 'half', 'end']);
+  // もう入っているシーンに別の動画を選ぶと、入れ替えるか聞く（はい → 前のは「チャンス」に戻る）
+  page.once('dialog', (d) => { expect(d.message()).toContain('前半開始はもう入っています'); d.accept(); });
+  await page.setInputFiles('#must input[data-must="kick1"]', clip('clip-a.mp4', 'kickoff2.mp4'));
+  await expect(st('kick1')).toHaveText('✓ kickoff2.mp4');
+  expect(await page.locator('#list .it select[data-a=type]').evaluateAll((els) => els.filter((e) => e.value === 'kick1').length)).toBe(1);
+});
+
+test('前半開始・試合終了がないまま作ろうとすると確かめる（前半終了・後半開始はなくてもOK）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  let msg = '';
+  page.removeAllListeners('dialog');
+  page.once('dialog', (d) => { msg = d.message(); d.dismiss(); });
+  await page.click('#exp');
+  await expect.poll(() => msg).toBe('前半開始と試合終了のクリップが入っていません（③の「必ず入れるシーン」で入れられます）。このまま作りますか？');
+  await expect(page.locator('#prog')).toBeHidden(); // やめたので作らない
+  // 両方入れると、聞かずに作る
+  await page.setInputFiles('#must input[data-must="kick1"]', clip('clip-b.mp4', 'kickoff.mp4'));
+  await page.setInputFiles('#must input[data-must="end"]', clip('a44k.mp4', 'end.mp4'));
+  let asked = false;
+  page.on('dialog', (d) => { asked = true; d.dismiss(); });
+  await page.click('#exp');
+  await expect(page.locator('#ps')).toContainText('完成', { timeout: 60_000 });
+  expect(asked).toBe(false);
+  await expect(page.locator('#chap')).toHaveValue('0:00 前半開始\n0:03 12分 チャンス\n0:07 試合終了');
+});
+
+test('前半終了のクリップは、スコアボードが画面中央に大きく出る（試合終了と同じ）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.fill('#L', '文教大学');
+  await page.fill('#R', '駿河台大学');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4')]);
+  await page.locator('#list .it select[data-a=type]').selectOption('half');
+  await expect(page.locator('#list .it')).toContainText('前半終了');
+  // 1フレーム目の画面中央あたり（帯の高さ）に、帯の色（紫〜青）があるか
+  const r = await exportVideo(page);
+  const px = await page.evaluate(async () => {
+    const v = document.getElementById('ov'); v.currentTime = 1; await new Promise((r) => { v.onseeked = r; });
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const x = c.getContext('2d'); x.drawImage(v, 0, 0);
+    const y = Math.round(c.height * 0.6 + 84 * c.height / 720 / 2), d = x.getImageData(Math.round(c.width / 2) - 40, y, 1, 1).data; return [d[0], d[1], d[2]];
+  });
+  expect(px[2]).toBeGreaterThan(150); // 青みがある（スコアボードの帯）
+  expect(r.mode).toBe('fast');
 });

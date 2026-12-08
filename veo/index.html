@@ -65,6 +65,14 @@ summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--mute);min-heig
 .adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--mute)}
 .adj button{min-width:46px;padding:0 8px;font-size:14px}
 .warn{font-size:13px;font-weight:700;color:var(--pi);margin-top:2px}
+.must{margin-top:12px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.mtitle{font-weight:900;font-size:15px}
+.mslot{display:grid;gap:6px;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.mhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mhead b{font-size:15px}
+.mstate{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.mstate.ok{color:var(--go)}.mstate.ng{color:var(--pi)}.mstate.opt{color:var(--mute)}
+.mbtns{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}.mbtns .btn{display:flex;align-items:center;justify-content:center;position:relative;font-size:14px;min-height:44px}
+.mbtns input{position:absolute;opacity:0;width:1px;height:1px}.mbtns select{min-height:44px;font-size:14px}
 .vi{display:flex;align-items:center;justify-content:center;margin-top:8px;text-decoration:none;font-size:15px;min-height:46px}
 .jit{display:grid;grid-template-columns:8px minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 0;background:var(--card)}
 .jit .bar{align-self:stretch;background:var(--ph)}.jit.hl .bar{background:var(--go)}
@@ -152,6 +160,14 @@ details.more .ed{padding:0 0 12px}
     <h2><b>3</b>クリップを入れる<small id="cnt"></small></h2>
     <label class="btn big">クリップをえらぶ（何本でも）<input type="file" id="file" accept="video/*,.zip,application/zip" multiple></label>
     <a class="btn vi" href="guide.html#veo">Veoからまとめて取り込むには</a>
+    <div class="must" id="must">
+      <div class="mtitle">必ず入れるシーン</div>
+      <div class="mslot" data-k="kick1"><div class="mhead"><b>前半開始</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="kick1"></label><select data-pickfor="kick1" aria-label="前半開始に使うクリップ"></select></div></div>
+      <div class="mslot" data-k="half"><div class="mhead"><b>前半終了</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="half"></label><select data-pickfor="half" aria-label="前半終了に使うクリップ"></select></div></div>
+      <div class="mslot" data-k="kick2"><div class="mhead"><b>後半開始</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="kick2"></label><select data-pickfor="kick2" aria-label="後半開始に使うクリップ"></select></div></div>
+      <div class="mslot" data-k="end"><div class="mhead"><b>試合終了</b><span class="mstate"></span></div><div class="mbtns"><label class="btn">動画を選ぶ<input type="file" accept="video/*" data-must="end"></label><select data-pickfor="end" aria-label="試合終了に使うクリップ"></select></div></div>
+      <p class="hint" style="margin:0">Veo取込では開始・終了の場面が入らないことが多いので、ここで入れてください。入れたクリップの中にあれば、右の欄から選べます。</p>
+    </div>
     <p class="hint">Veoで保存したクリップや、自分で切った動画を選んでください。あとから追加もできます。スコアは得点・失点から自動で数えます。違うときだけ入れてください。</p>
     <div class="stage" id="stage" hidden style="margin-top:12px;position:relative"><video id="v" playsinline controls></video>
       <div id="pickov" hidden><p id="pickmsg"></p><button id="pickno">やめる</button></div></div>
@@ -238,11 +254,11 @@ const $=id=>document.getElementById(id);
 const v=$('v'),list=$('list');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>{t=Math.max(0,t);const m=Math.floor(t/60),s=Math.floor(t%60);return m+':'+String(s).padStart(2,'0')};
-const NAME={chance:'チャンス',pinch:'ピンチ',goal:'得点',concede:'失点',kick1:'前半開始',kick2:'後半開始',end:'試合終了'};
-const TYPES=['chance','pinch','goal','concede','kick1','kick2','end'],PHASES=['kick1','kick2','end'];
+const NAME={chance:'チャンス',pinch:'ピンチ',goal:'得点',concede:'失点',kick1:'前半開始',half:'前半終了',kick2:'後半開始',end:'試合終了'};
+const TYPES=['chance','pinch','goal','concede','kick1','half','kick2','end'],PHASES=['kick1','half','kick2','end'];
 const MODE=new URLSearchParams(location.search).get('mode');
 const FAST=MODE!=='normal'&&typeof VideoEncoder!=='undefined'&&typeof VideoDecoder!=='undefined'&&typeof VideoFrame!=='undefined'&&!!window.MP4Box&&!!window.Mp4Muxer;
-const PORDER={kick1:-1,kick2:45.5,end:999};
+const PORDER={kick1:-1,half:45.4,kick2:45.5,end:999};
 let S={L:'',R:'',LL:'',RL:'',LLo:'',RLo:'',LW:true,RW:true,LC:'#b13fe6',RC:'#3d63e6',LCm:false,RCm:false,q:720};
 let UI={pb:'pb',ps:'ps'},fastErr='',clips=[],lastDel=null,dl=null,outBlob=null,outExt='mp4',cancel=false,previewEnd=null;
 const img={L:null,R:null};
@@ -318,7 +334,7 @@ function render(){
   $('cnt').textContent=n?`${n}本 ・ 合計${fmt(clips.reduce((a,c)=>a+len(c),0))}`:'';
   $('s3').classList.toggle('off',!n);
   if(n){const t=clips.reduce((a,c)=>a+len(c),0);const k=+S.q===1080?2:1;$('eta').textContent=FAST?`目安：約${Math.max(5,Math.round(t*k/3))}〜${Math.max(10,Math.round(t*k/1.5))}秒（端末によって変わります）。画面はつけたままにしてください。`:`目安：約${Math.round(t+n*2)}秒。画面はつけたままにしてください。`}
-  drawPreview();showFbar();
+  drawPreview();showFbar();renderMust();
   if(!n){list.innerHTML='';return}
   list.innerHTML=clips.map((c,i)=>{const ph=PHASES.includes(c.type);
     return `<div class="it ${c.type}${ph?' phase':''}" data-id="${c.id}">
@@ -362,8 +378,9 @@ async function unzipVideos(z){
   }
   return out;
 }
-$('file').onchange=async e=>{
-  let fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';addFiles(fs)};
+async function addFiles(fs,forceType){
+  if(!fs.length)return;
   const zips=fs.filter(f=>/\.zip$/i.test(f.name)||f.type==='application/zip');
   if(zips.length){fs=fs.filter(f=>!zips.includes(f));for(const z of zips){try{const got=await unzipVideos(z);if(!got.length)toast(z.name+'：中に動画がありませんでした');fs.push(...got)}catch(err){toast(z.name+'：'+err.message)}}}
   if(!fs.length)return;
@@ -371,12 +388,34 @@ $('file').onchange=async e=>{
     const url=URL.createObjectURL(f);
     const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
     const m=f.name.match(/(\d{1,3})\s*分/);
-    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',type:/ゴール/.test(f.name)?'goal':'chance',text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
+    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
   }
   sortClips();render();$('stage').hidden=false;
+  if(forceType){toast(NAME[forceType]+'のクリップを入れました');return}
   toast(fs.length+'本 追加しました。何分のシーンかを入れてください');
   const em=list.querySelector('.minin:placeholder-shown');if(em){em.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>em.focus(),400)}
-};
+}
+// ---- 必ず入れるシーン（前半開始・後半開始・試合終了）
+const MUST={kick1:true,half:false,kick2:false,end:true}; // true＝必ず入れる（前半だけ・後半だけのハイライトもあるので、前半終了・後半開始はなくてもOK）
+function renderMust(){
+  for(const k of Object.keys(MUST)){
+    const slot=$('must').querySelector(`.mslot[data-k="${k}"]`),st=slot.querySelector('.mstate'),c=clips.find(x=>x.type===k);
+    st.className='mstate '+(c?'ok':MUST[k]?'ng':'opt');
+    st.textContent=c?'✓ '+c.name:MUST[k]?'まだ入っていません':'まだ入っていません（なくてもOK）';
+    const sel=slot.querySelector('select'),others=clips.filter(x=>!PHASES.includes(x.type));
+    sel.innerHTML='<option value="">入れたクリップから選ぶ</option>'+others.map(x=>`<option value="${x.id}">${esc((hasMin(x)?x.min+'分 ':'')+x.name)}</option>`).join('');
+    sel.disabled=!others.length;
+  }
+}
+$('must').addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.dataset.must){const fs=[...t.files];t.value='';if(!fs.length)return;
+    // 同じシーンがもうあれば入れ替える（2本にならないように）
+    const old=clips.filter(x=>x.type===t.dataset.must);if(old.length&&!confirm(`${NAME[t.dataset.must]}はもう入っています。入れ替えますか？`))return;
+    old.forEach(x=>{x.type='chance'});await addFiles(fs.slice(0,1),t.dataset.must);return}
+  if(t.dataset.pickfor&&t.value){const k=t.dataset.pickfor,c=clips.find(x=>x.id===t.value);if(!c)return;
+    clips.filter(x=>x.type===k&&x!==c).forEach(x=>{x.type='chance'});c.type=k;sortClips();render();toast(`「${c.name}」を${NAME[k]}にしました`)}
+});
 function logoPick(k){
   $(k+'Lf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
     try{const u=URL.createObjectURL(f),i=await loadEl(u),z=512,r=Math.min(1,z/Math.max(i.width,i.height)),c=document.createElement('canvas');
@@ -545,16 +584,16 @@ const goalFrac=c=>has(c.gs)?Math.max(0,Math.min(1,(+c.gs-c.ts)/len(c))):0.6;
 function overlay(ctx,c,W,H,prog){
   if(c.plain)return;
   const s=H/720,[a,b]=scoreAt(c,prog),after=isGoal(c)&&prog>=goalFrac(c);
-  if(c.type==='end')scoreboard(ctx,W/2,H*.6,84*s,a,b,true);
+  if(c.type==='end'||c.type==='half')scoreboard(ctx,W/2,H*.6,84*s,a,b,true); // 前半終了・試合終了はスコアを中央に大きく
   else if(after){scoreboard(ctx,W/2,H*.56,84*s,a,b,true);if(c.scorer&&c.scorer.trim())scorerLine(ctx,c.scorer.trim(),W/2,H*.56+84*s+52*s,s)}
   else scoreboard(ctx,24*s,22*s,56*s,a,b,false);
-  caption(ctx,textOf(c),H,s,c.type==='kick1'||c.type==='kick2');
+  caption(ctx,textOf(c),H,s,PHASES.includes(c.type));
 }
 // テロップは「ゴール前／後」でしか変わらないので、1回だけ描いて使い回す（影つき文字の描画が重いため）
 const ovCache=new Map();
 function overlayFast(ctx,c,W,H,prog){
   if(c.plain)return;
-  const st=c.type==='end'?'e':isGoal(c)&&prog>=goalFrac(c)?'a':'b',key=c.id+st+W+'x'+H;
+  const st=(c.type==='end'||c.type==='half')?'e':isGoal(c)&&prog>=goalFrac(c)?'a':'b',key=c.id+st+W+'x'+H;
   let o=ovCache.get(key);
   if(!o){o=document.createElement('canvas');o.width=W;o.height=H;overlay(o.getContext('2d'),c,W,H,prog);ovCache.set(key,o)}
   ctx.drawImage(o,0,0);
@@ -775,6 +814,8 @@ const modeTxt=(r,took)=>`完成！（${secTxt(took)}かかりました・${r.fas
 async function makeVideo(forceNormal){
   if(!clips.length)return;
   render(); // ↑↓で決めた順番はそのまま使う（ここでは並べ直さない）
+  const lack=Object.keys(MUST).filter(k=>MUST[k]&&!clips.some(c=>c.type===k)).map(k=>NAME[k]);
+  if(lack.length&&!confirm(`${lack.join('と')}のクリップが入っていません（③の「必ず入れるシーン」で入れられます）。このまま作りますか？`))return;
   const longs=clips.filter(c=>len(c)>600);
   if(longs.length&&!confirm(`${longs.map(c=>c.name+'（'+Math.round(len(c)/60)+'分）').join('、')} は長い動画です。全部使うと時間がかかります。このまま作りますか？`))return;
   const miss=clips.filter(c=>!PHASES.includes(c.type)&&!hasMin(c)).length;if(miss)toast(`${miss}本 何分かが空です（字幕なしで作ります）`);

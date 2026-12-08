@@ -2,6 +2,10 @@
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
+
+// 「必ず入れるシーン（前半開始・試合終了）が入っていません」の確認には「はい」と答える（このファイルのテストは、その確認が目的ではないため）
+const acceptMust = (page) => page.on('dialog', (d) => { if (d.message().includes('必ず入れるシーン')) d.accept(); });
+
 const zlib = require('zlib');
 
 const FX = (n) => fs.readFileSync(path.join(__dirname, 'fixtures/veo', n));
@@ -71,6 +75,8 @@ async function saveZip(page, ov) {
   await d.saveAs(p);
   return { name: d.suggestedFilename(), buf: fs.readFileSync(p) };
 }
+
+test.beforeEach(({ page }) => acceptMust(page));
 
 test('本物のVeoと同じ形のデータ：一覧の順番・何分・種類・サムネイル', async ({ page }) => {
   const { long } = await codes(page);
