@@ -400,16 +400,22 @@ async function unzipVideos(z){
 $('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';addFiles(fs)};
 async function addFiles(fs,forceType,forceP,forceName){
   if(!fs.length)return;
+  let hon=0;
   const zips=fs.filter(f=>/\.zip$/i.test(f.name)||f.type==='application/zip');
   if(zips.length){fs=fs.filter(f=>!zips.includes(f));for(const z of zips){try{const got=await unzipVideos(z);if(!got.length)toast(z.name+'：中に動画がありませんでした');fs.push(...got)}catch(err){toast(z.name+'：'+err.message)}}}
   if(!fs.length)return;
   for(const f of fs){
     const url=URL.createObjectURL(f);
     const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
-    const m=f.name.match(/(\d{1,3})\s*分/),pm=f.name.match(/(\d)\s*本目/),per=pm?+pm[1]:/後半/.test(f.name)?2:1;
+    const nm=f.name.replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-0xFEE0)),m=nm.match(/(\d{1,3})\s*分/),pm=nm.match(/(\d)\s*本目/),per=pm?+pm[1]:/後半/.test(nm)?2:1;
+    if(pm){hon=Math.max(hon,+pm[1])} // ◯本目のクリップがあれば、あとで形式を合わせる
     clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',p:forceP||per,type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
   }
+  // 「◯本目」のクリップが入ったら、試合の形式を「1本目・2本目…」にして、本数も足りるようにする
+  let fmtMsg='';
+  if(hon&&(!isHon()||nPer()<hon)){fmtMsg=isHon()?`本数を${hon}本にしました`:'試合の形式を「1本目・2本目…」にしました';S.hon=Math.max(hon,isHon()?nPer():(+S.hon||2));S.fmt='hon';save();showFmt()}
   clips.forEach(fixPer);sortClips();render();$('stage').hidden=false;
+  if(fmtMsg)setTimeout(()=>toast(fmtMsg),1900);
   if(forceType){toast((forceName||NAME[forceType])+'のクリップを入れました');return}
   toast(fs.length+'本 追加しました。何分のシーンかを入れてください');
   const em=list.querySelector('.minin:placeholder-shown');if(em){em.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>em.focus(),400)}

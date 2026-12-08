@@ -304,3 +304,46 @@ test('ほかの人が使うための案内：アプリ③→使い方→登録�
   await page.goto('/veo/guide.html');
   for (const t of ['試合のページで押してください', 'クリップの一覧を読めませんでした', 'まとめて取ってこられませんでした']) await expect(page.locator('main')).toContainText(t);
 });
+
+test('試合名の「◯本目」を読み取る：一覧は「3本目 2分」、アプリでは自動で「1本目・2本目…」の3本目に入る', async ({ page }) => {
+  const { long } = await codes(page);
+  await fakeVeo(page, { title: 'TRM vs 駿河台大学 3本目', highlights: [realHighlight({ id: 'a', start: 70, type: 'goal' }), realHighlight({ id: 'b', start: 300, file: 'clip-b.mp4' })] });
+  await page.evaluate(long);
+  const ov = page.locator('#veo-import-overlay');
+  await expect(ov.locator('label.it .t')).toHaveText(['3本目 2分 ゴール', '3本目 6分 シュート']); // 45分は足さない
+  await expect(ov).toContainText('3本目として、その本の中の時間で計算');
+  const z = await saveZip(page, ov);
+  expect(readZip(z.buf).map((f) => f.name)).toEqual(['veo_3本目_02分_ゴール.mp4', 'veo_3本目_06分_シュート.mp4']);
+  // アプリは「前半・後半」のまま → 取り込むと「1本目・2本目…」の3本に切り替わる
+  await page.goto('/veo/index.html');
+  await expect(page.locator('#fmt button[data-fmt=half]')).toHaveAttribute('aria-pressed', 'true');
+  await page.setInputFiles('#file', { name: `Veo_${SLUG}.zip`, mimeType: 'application/zip', buffer: z.buf });
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await expect(page.locator('#fmt button[data-fmt=hon]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#hon')).toHaveValue('3');
+  await expect(page.locator('#toast')).toHaveText('試合の形式を「1本目・2本目…」にしました', { timeout: 5000 });
+  const per = await page.locator('#list .it select[data-a=p]').evaluateAll((els) => els.map((e) => e.value));
+  expect(per).toEqual(['3', '3']);
+  const first = page.locator('#list .it').first();
+  await first.locator('summary').click();
+  await expect(first.locator('[data-a=text]')).toHaveValue('3本目 2分 ゴール！');
+});
+
+test('全角の「２本目」も読める。本数が足りなければ増やす', async ({ page }) => {
+  const { long } = await codes(page);
+  await fakeVeo(page, { title: '練習試合 ２本目', highlights: [realHighlight({ id: 'a', start: 10 })] });
+  await page.evaluate(long);
+  const ov = page.locator('#veo-import-overlay');
+  await expect(ov.locator('label.it .t')).toHaveText(['2本目 1分 シュート']);
+  await ov.locator('button[data-x=close]').click();
+  // アプリ：もう「1本目・2本目…」の2本のときに「4本目」のクリップ → 4本に増やす
+  await page.goto('/veo/index.html');
+  await page.click('#fmt button[data-fmt=hon]');
+  await page.selectOption('#hon', '2');
+  await page.setInputFiles('#file', { name: 'veo_４本目_03分_シュート.mp4', mimeType: 'video/mp4', buffer: FX('clip-a.mp4') });
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  await expect(page.locator('#hon')).toHaveValue('4');
+  await expect(page.locator('#list .it select[data-a=p]')).toHaveValue('4');
+  await expect(page.locator('#list .minin')).toHaveValue('3');
+  await expect(page.locator('#toast')).toHaveText('本数を4本にしました', { timeout: 5000 });
+});
