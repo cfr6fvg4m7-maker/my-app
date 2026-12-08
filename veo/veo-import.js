@@ -54,21 +54,23 @@
     var match = res[0] || {}, raw = res[1];
     var arr = Array.isArray(raw) ? raw : (raw && (raw.results || raw.highlights)) || [];
     var title = String(match.title || document.title.replace(/^Veo \| /, '') || 'Veo');
-    var second = /後半|2nd|second/i.test(title);
+    // 試合名から「◯本目」（全角の数字も）か「後半」を読む
+    var hm = title.replace(/[０-９]/g, function (d) { return String.fromCharCode(d.charCodeAt(0) - 0xFEE0); }).match(/(\d+)\s*本目/);
+    var hon = hm ? +hm[1] : 0, second = !hon && /後半|2nd|second/i.test(title);
     var items = arr.map(function (h) {
       var vids = (h.videos || []).filter(function (v) { return v && v.url && (!v.mime_type || /mp4/.test(v.mime_type)); });
       var v = vids.filter(function (x) { return x.render_type === 'standard'; })[0] || vids[0];
       var start = +h.start || 0, rmin = Math.floor(start / 60) + 1, min = rmin + (second ? 45 : 0);
-      return { id: h.id, start: start, dur: +h.duration || 0, type: h.type, url: v && v.url, thumb: v && v.thumbnail || h.thumbnail, min: min, rmin: rmin, half: second ? '後半' : '前半' };
+      return { id: h.id, start: start, dur: +h.duration || 0, type: h.type, url: v && v.url, thumb: v && v.thumbnail || h.thumbnail, min: min, rmin: rmin, half: hon ? hon + '本目' : second ? '後半' : '前半', label: hon ? hon + '本目 ' + rmin + '分' : min + '分' };
     }).filter(function (x) { return x.url; }).sort(function (a, b) { return a.start - b.start; });
     if (!items.length) { fail('この試合にはクリップ（ハイライト）がありません。'); return; }
-    showList(items, title, second);
+    showList(items, title, second, hon);
   }).catch(function (e) { fail(e.message || String(e)); });
 
-  function showList(items, title, second) {
+  function showList(items, title, second, hon) {
     body.innerHTML = '<p class="sub"></p><div class="row"><button data-x="all">全部えらぶ</button><button data-x="none">全部はずす</button></div>' +
       '<div class="list"></div>' +
-      '<p class="sub">「何分」は録画の時間から計算した目安です（' + (second ? '後半なので45分を足しています' : '前半として計算') + '）。アプリで直せます。</p>' +
+      '<p class="sub">「何分」は録画の時間から計算した目安です（' + (hon ? hon + '本目として、その本の中の時間で計算' : second ? '後半なので45分を足しています' : '前半として計算') + '）。アプリで直せます。</p>' +
       '<p class="err" id="many" hidden>本数が多いと、iPhoneでは途中で止まることがあります。15本くらいずつ、何回かに分けると安心です。</p>' +
       '<div class="row"><button class="go" data-x="go"></button><button data-x="close">閉じる</button></div>';
     $('.sub').textContent = title + '：クリップ' + items.length + '本。アプリに入れるクリップを選んでください。';
@@ -79,7 +81,7 @@
       l.innerHTML = '<input type="checkbox" checked><img alt=""><span><span class="t"></span><br><span class="m"></span></span>';
       l.querySelector('input').dataset.i = i;
       if (it.thumb) l.querySelector('img').src = it.thumb;
-      l.querySelector('.t').textContent = it.min + '分 ' + typeJa(it.type);
+      l.querySelector('.t').textContent = it.label + ' ' + typeJa(it.type);
       l.querySelector('.m').textContent = '録画の' + mmss(it.start) + '・' + Math.round(it.dur) + '秒';
       list.appendChild(l);
     });
@@ -124,7 +126,7 @@
       if (stop) return;
       if (i >= sel.length) return finish();
       var it = sel[i];
-      $('#st').textContent = (i + 1) + '/' + sel.length + '本目を取得中…（' + it.min + '分 ' + typeJa(it.type) + '）';
+      $('#st').textContent = (i + 1) + '/' + sel.length + '本目を取得中…（' + it.label + ' ' + typeJa(it.type) + '）';
       fetch(it.url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(function (b) {
         var base = 'veo_' + it.half + '_' + two(it.rmin) + '分_' + typeJa(it.type).replace(/[\\/:*?"<>|\s]/g, ''); // アプリが「前半・後半」と「その中の何分」を読む
         var nm = base, k = 2; while (used[nm]) nm = base + '_' + k++; used[nm] = 1;
@@ -161,7 +163,7 @@
     sel.forEach(function (it) {
       var a = document.createElement('a');
       a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
-      a.textContent = it.min + '分 ' + typeJa(it.type) + '（' + Math.round(it.dur) + '秒）';
+      a.textContent = it.label + ' ' + typeJa(it.type) + '（' + Math.round(it.dur) + '秒）';
       list.appendChild(a);
     });
     $('[data-x=close]').onclick = close;
