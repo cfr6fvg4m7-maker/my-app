@@ -86,14 +86,14 @@ test('止めた位置を「ここからはじめる」「ここでおわる」�
 test('得点・失点のクリップだけ「ここをゴールの瞬間に」が出て、ゴールの瞬間が決まる', async ({ page }) => {
   await open(page);
   await expect(page.locator('#fbar button[data-set=gs]')).toBeHidden();
-  await page.locator('#list .it').nth(0).locator('select').selectOption('goal');
+  await page.locator('#list .it').nth(0).locator('select[data-a=type]').selectOption('goal');
   await expect(page.locator('#fbar button[data-set=gs]')).toBeVisible();
   await page.evaluate(() => { document.getElementById('v').currentTime = 1.8; });
   await expect.poll(() => t(page)).toBeCloseTo(1.8, 2);
   await page.click('#fbar button[data-set=gs]');
   await expect(page.locator('#toast')).toHaveText('ゴールの瞬間を 1.8秒目 にしました');
   await expect(page.locator('#list .it').nth(0).locator('[data-a=gs]')).toHaveValue('1.8');
-  await page.locator('#list .it').nth(0).locator('select').selectOption('chance');
+  await page.locator('#list .it').nth(0).locator('select[data-a=type]').selectOption('chance');
   await expect(page.locator('#fbar button[data-set=gs]')).toBeHidden();
   // 再生しているクリップを消すとコマ送りも消える
   await page.locator('#list .it').nth(0).locator('button[data-a=del]').click();

@@ -75,7 +75,7 @@ for (const [width, scheme] of [[320, 'light'], [390, 'dark'], [768, 'light']]) {
     ]);
     await expect(page.locator('#list .it')).toHaveCount(7);
     // 種類を全部そろえる（チャンス・ピンチ・得点・失点・前半開始・後半開始・試合終了）
-    const set = (name, t) => page.locator('#list .it', { hasText: name }).locator('select').selectOption(t);
+    const set = (name, t) => page.locator('#list .it', { hasText: name }).locator('select[data-a=type]').selectOption(t);
     await set('Screen Recording', 'kick1');
     await set('b_30分', 'goal');
     await set('c_44分', 'concede');

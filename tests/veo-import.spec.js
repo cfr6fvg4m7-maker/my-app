@@ -127,7 +127,7 @@ test('ZIPが正しい：無圧縮・UTF-8の名前・CRCと中身が元の動画
   const z = await saveZip(page, ov);
   expect(z.name).toBe(`Veo_${SLUG}.zip`);
   const files = readZip(z.buf);
-  expect(files.map((f) => f.name)).toEqual(['veo_06分_シュート.mp4', 'veo_06分_シュート_2.mp4', 'veo_06分_シュート_3.mp4', 'veo_17分_ゴール.mp4']);
+  expect(files.map((f) => f.name)).toEqual(['veo_前半_06分_シュート.mp4', 'veo_前半_06分_シュート_2.mp4', 'veo_前半_06分_シュート_3.mp4', 'veo_前半_17分_ゴール.mp4']);
   for (const f of files) {
     expect(f.method).toBe(0); // 無圧縮
     expect(f.flags & 0x0800).toBe(0x0800); // 名前はUTF-8
@@ -161,7 +161,7 @@ test('アプリ：Veo取込のZIPとふつうの動画を一緒に選んでも�
   await expect(page.locator('#list .it')).toHaveCount(4);
   const mins = await page.locator('#list .minin').evaluateAll((els) => els.map((e) => e.value));
   expect(mins).toEqual(['6', '6', '17', '30']); // 「06分」は「6」として入る・何分の順に並ぶ
-  const types = await page.locator('#list .it select').evaluateAll((els) => els.map((e) => e.value));
+  const types = await page.locator('#list .it select[data-a=type]').evaluateAll((els) => els.map((e) => e.value));
   expect(types).toEqual(['chance', 'chance', 'goal', 'chance']);
   // 長さも読めている（ZIPの中の動画をそのまま使えている）
   await expect(page.locator('#cnt')).toHaveText('4本 ・ 合計0:12');

@@ -58,8 +58,8 @@
     var items = arr.map(function (h) {
       var vids = (h.videos || []).filter(function (v) { return v && v.url && (!v.mime_type || /mp4/.test(v.mime_type)); });
       var v = vids.filter(function (x) { return x.render_type === 'standard'; })[0] || vids[0];
-      var start = +h.start || 0, min = Math.floor(start / 60) + 1 + (second ? 45 : 0);
-      return { id: h.id, start: start, dur: +h.duration || 0, type: h.type, url: v && v.url, thumb: v && v.thumbnail || h.thumbnail, min: min };
+      var start = +h.start || 0, rmin = Math.floor(start / 60) + 1, min = rmin + (second ? 45 : 0);
+      return { id: h.id, start: start, dur: +h.duration || 0, type: h.type, url: v && v.url, thumb: v && v.thumbnail || h.thumbnail, min: min, rmin: rmin, half: second ? '後半' : '前半' };
     }).filter(function (x) { return x.url; }).sort(function (a, b) { return a.start - b.start; });
     if (!items.length) { fail('この試合にはクリップ（ハイライト）がありません。'); return; }
     showList(items, title, second);
@@ -126,7 +126,7 @@
       var it = sel[i];
       $('#st').textContent = (i + 1) + '/' + sel.length + '本目を取得中…（' + it.min + '分 ' + typeJa(it.type) + '）';
       fetch(it.url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(function (b) {
-        var base = 'veo_' + two(it.min) + '分_' + typeJa(it.type).replace(/[\\/:*?"<>|\s]/g, '');
+        var base = 'veo_' + it.half + '_' + two(it.rmin) + '分_' + typeJa(it.type).replace(/[\\/:*?"<>|\s]/g, ''); // アプリが「前半・後半」と「その中の何分」を読む
         var nm = base, k = 2; while (used[nm]) nm = base + '_' + k++; used[nm] = 1;
         var u = new Uint8Array(b); // CRCを計算したら、すぐBlobにしてメモリから手放す
         files.push({ name: nm + '.mp4', crc: crc32(u), size: u.length, blob: new Blob([u], { type: 'video/mp4' }) });
