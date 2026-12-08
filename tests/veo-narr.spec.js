@@ -3,6 +3,10 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
+// 「必ず入れるシーン（前半開始・試合終了）が入っていません」の確認には「はい」と答える（このファイルのテストは、その確認が目的ではないため）
+const acceptMust = (page) => page.on('dialog', (d) => { if (d.message().includes('必ず入れるシーン')) d.accept(); });
+
+
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] } });
 
 const clip = (file, name) => ({ name, mimeType: 'video/mp4', buffer: fs.readFileSync(path.join(__dirname, 'fixtures/veo', file)) });
@@ -40,6 +44,8 @@ async function outInfo(page, sel) {
     return r;
   }, sel);
 }
+
+test.beforeEach(({ page }) => acceptMust(page));
 
 test('④のハイライトに実況を録音して、映像はそのまま・音だけ混ぜた動画を作る（速いモード）', async ({ page }) => {
   test.setTimeout(120_000);
@@ -184,6 +190,7 @@ for (const [w, scheme] of [[320, 'light'], [390, 'dark']]) {
     test.setTimeout(90_000);
     const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, colorScheme: scheme, permissions: ['microphone'] });
     const page = await ctx.newPage();
+    acceptMust(page);
     await makeHighlight(page);
     await page.click('#nrec');
     await expect(page.locator('#nst')).toContainText('● 録音中', { timeout: 10_000 });

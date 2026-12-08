@@ -3,6 +3,10 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
+// 「必ず入れるシーン（前半開始・試合終了）が入っていません」の確認には「はい」と答える（このファイルのテストは、その確認が目的ではないため）
+const acceptMust = (page) => page.on('dialog', (d) => { if (d.message().includes('必ず入れるシーン')) d.accept(); });
+
+
 const clip = (file, name) => ({ name, mimeType: 'video/mp4', buffer: fs.readFileSync(path.join(__dirname, 'fixtures/veo', file)) });
 const t = (page) => page.evaluate(() => document.getElementById('v').currentTime);
 
@@ -17,6 +21,8 @@ async function open(page) {
   await page.locator('#fbar button[data-f="-1s"]').click(); // 止まる
   await expect.poll(() => page.evaluate(() => document.getElementById('v').paused)).toBe(true);
 }
+
+test.beforeEach(({ page }) => acceptMust(page));
 
 test('1コマずつ・1秒ずつ動かせて、今の位置が出る', async ({ page }) => {
   await open(page);
