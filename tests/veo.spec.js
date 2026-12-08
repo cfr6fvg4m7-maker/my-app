@@ -35,7 +35,7 @@ test('ファイル名の「◯分」を読み取り、何分順に並べる。�
   await addClips(page);
   await expect(page.locator('#list .minin').nth(0)).toHaveValue('12');
   await expect(page.locator('#list .minin').nth(1)).toHaveValue('30');
-  await page.locator('#list .it').nth(1).locator('select').selectOption('goal');
+  await page.locator('#list .it').nth(1).locator('select[data-a=type]').selectOption('goal');
   await expect(page.locator('#list .it').nth(1).locator('[data-a=sa]')).toHaveAttribute('placeholder', '1');
   await expect(page.locator('#list .it').nth(1).locator('[data-a=scorer]')).toBeVisible();
   await expect(page.locator('#cnt')).toHaveText('2本 ・ 合計0:07');
@@ -44,7 +44,7 @@ test('ファイル名の「◯分」を読み取り、何分順に並べる。�
 test('速いモードで1本のMP4にして、チャプターを作る', async ({ page }) => {
   await page.goto('/veo/index.html');
   await addClips(page);
-  await page.locator('#list .it').nth(1).locator('select').selectOption('goal');
+  await page.locator('#list .it').nth(1).locator('select[data-a=type]').selectOption('goal');
   const r = await exportVideo(page);
   expect(r.mode).toBe('fast');
   expect([r.w, r.h]).toEqual([640, 360]);
@@ -255,7 +255,7 @@ test('前半開始・後半開始・試合終了のクリップも、ほかと�
   await expect(page.locator('#list .it')).toHaveCount(2);
   for (const t of ['kick1', 'kick2', 'end']) {
     const it = page.locator('#list .it', { hasText: 'Screen Recording' });
-    await it.locator('select').selectOption(t);
+    await it.locator('select[data-a=type]').selectOption(t);
     const box = await it.boundingBox(), main = await it.locator('.main').boundingBox(), more = await it.locator('details.more').boundingBox();
     expect(Math.abs(main.width - box.width)).toBeLessThan(4); // 横いっぱい
     expect(Math.abs(more.width - box.width)).toBeLessThan(4);
@@ -472,11 +472,14 @@ test('Veo取込：クリップを選んでまとめてZIPに保存し、アプ�
   await page.goto('/veo/index.html');
   await page.setInputFiles('#file', { name: 'Veo_20261122-recording-2a09-test.zip', mimeType: 'application/zip', buffer: zipBuf });
   await expect(page.locator('#list .it')).toHaveCount(2);
-  await expect(page.locator('#list .minin').nth(0)).toHaveValue('48');
-  await expect(page.locator('#list .minin').nth(1)).toHaveValue('56');
-  await expect(page.locator('#list .it').nth(0).locator('select')).toHaveValue('goal');
-  await expect(page.locator('#list .it').nth(1).locator('select')).toHaveValue('chance');
-  await expect(page.locator('#list .it .sub').nth(0)).toContainText('veo_48分_ゴール.mp4');
+  // 後半の録画なので「後半」として入り、何分は後半の中の時間（表示は45分を足して48分・56分）
+  await expect(page.locator('#list .minin').nth(0)).toHaveValue('3');
+  await expect(page.locator('#list .minin').nth(1)).toHaveValue('11');
+  await expect(page.locator('#list .it').nth(0).locator('select[data-a=p]')).toHaveValue('2');
+  await expect(page.locator('#list .it').nth(0).locator('.dmin')).toHaveText('→ 48分');
+  await expect(page.locator('#list .it').nth(0).locator('select[data-a=type]')).toHaveValue('goal');
+  await expect(page.locator('#list .it').nth(1).locator('select[data-a=type]')).toHaveValue('chance');
+  await expect(page.locator('#list .it .sub').nth(0)).toContainText('veo_後半_03分_ゴール.mp4');
   // 取り込んだクリップでそのまま動画が作れる（長さは4秒＋2秒）
   const r = await exportVideo(page);
   expect(r.mode).toBe('fast');
@@ -590,4 +593,76 @@ test('前半終了のクリップは、スコアボードが画面中央に大�
   });
   expect(px[2]).toBeGreaterThan(150); // 青みがある（スコアボードの帯）
   expect(r.mode).toBe('fast');
+});
+
+// ---- 試合の形式（前半・後半／1本目・2本目…）
+test('前半・後半：後半は何分に45分を足して表示し、前半→後半の順に並ぶ', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await expect(page.locator('#fmt button[data-fmt=half]')).toHaveAttribute('aria-pressed', 'true'); // 最初は前半・後半
+  await expect(page.locator('#honrow')).toBeHidden();
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_後半_12分.mp4'), clip('clip-b.mp4', 'b_30分.mp4'), clip('a44k.mp4', 'c_後半_3分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(3);
+  // ファイル名の「後半」を読んで後半に。並びは 前半30分 → 後半3分 → 後半12分
+  const per = await page.locator('#list .it select[data-a=p]').evaluateAll((els) => els.map((e) => e.value));
+  expect(per).toEqual(['1', '2', '2']);
+  const mins = await page.locator('#list .minin').evaluateAll((els) => els.map((e) => e.value));
+  expect(mins).toEqual(['30', '3', '12']);
+  await expect(page.locator('#list .it').nth(2).locator('.dmin')).toHaveText('→ 57分');
+  await expect(page.locator('#list .it').nth(0).locator('.dmin')).toHaveCount(0); // 前半はそのまま
+  // 前半30分のクリップを後半にすると、後半30分（75分）になって一番下へ
+  await page.locator('#list .it').nth(0).locator('select[data-a=p]').selectOption('2');
+  await expect(page.locator('#list .it').nth(2).locator('.dmin')).toHaveText('→ 75分');
+  // 後半開始を入れると自動で後半に置かれ、後半の最初に並ぶ
+  await page.locator('#list .it').nth(0).locator('select[data-a=type]').selectOption('kick2');
+  const types = await page.locator('#list .it select[data-a=type]').evaluateAll((els) => els.map((e) => e.value));
+  expect(types[0]).toBe('kick2');
+  await page.locator('#list .it').nth(0).locator('select[data-a=type]').selectOption('chance');
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  // 字幕・チャプターは表示の分（後半は+45）
+  await expect(page.locator('#chap')).toHaveValue('0:00 48分 チャンス\n0:02 57分 チャンス\n0:06 75分 チャンス');
+});
+
+test('1本目・2本目…：本数を選べて、「2本目 12分」と表示し、開始・終了も「◯本目開始」「◯本目終了」になる', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.click('#fmt button[data-fmt=hon]');
+  await expect(page.locator('#honrow')).toBeVisible();
+  await expect(page.locator('#hon')).toHaveValue('3');
+  await expect(page.locator('#fmthint')).toContainText('何本目');
+  // 必ず入れるシーンの名前も変わる
+  await expect(page.locator('#must .mslot[data-k=kick1] b')).toHaveText('1本目開始');
+  await expect(page.locator('#must .mslot[data-k=half] b')).toHaveText('1本目終了');
+  await expect(page.locator('#must .mslot[data-k=kick2] b')).toHaveText('2本目開始');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'x_3本目_5分.mp4'), clip('clip-b.mp4', 'y_12分.mp4'), clip('a44k.mp4', 'z_2本目_20分.mp4'), clip('noaudio60.mp4', 'start.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(4);
+  await expect(page.locator('#list .it').first().locator('select[data-a=p] option')).toHaveText(['1本目', '2本目', '3本目']);
+  // start.mp4（何分なし）を 3本目開始 にする
+  const st = page.locator('#list .it', { hasText: 'start.mp4' });
+  await st.locator('select[data-a=type]').selectOption('kick2');
+  await page.locator('#list .it', { hasText: 'start.mp4' }).locator('select[data-a=p]').selectOption('3');
+  await expect(page.locator('#list .it', { hasText: 'start.mp4' }).locator('.min')).toHaveText('3本目開始');
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  await expect(page.locator('#chap')).toHaveValue('0:00 1本目 12分 チャンス\n0:03 2本目 20分 チャンス\n0:05 3本目開始\n0:07 3本目 5分 チャンス');
+  // 本数を4にすると選べる本が増える。形式は開き直しても残る
+  await page.selectOption('#hon', '4');
+  await expect(page.locator('#list .it').first().locator('select[data-a=p] option')).toHaveCount(4);
+  await page.reload();
+  await expect(page.locator('#fmt button[data-fmt=hon]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#hon')).toHaveValue('4');
+  // 前半・後半に戻すと、名前も戻る
+  await page.click('#fmt button[data-fmt=half]');
+  await expect(page.locator('#must .mslot[data-k=kick1] b')).toHaveText('前半開始');
+});
+
+test('1本目・2本目…のとき、字幕にも「2本目 12分」が出る（動画の左下）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.click('#fmt button[data-fmt=hon]');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_2本目_12分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  const first = page.locator('#list .it').first();
+  await first.locator('summary').click();
+  await expect(first.locator('[data-a=text]')).toHaveValue('2本目 12分');
+  await first.locator('select[data-a=type]').selectOption('goal');
+  await expect(page.locator('#list .it').first().locator('[data-a=text]')).toHaveValue('2本目 12分 ゴール！');
 });

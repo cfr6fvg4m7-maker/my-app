@@ -15,6 +15,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f4f2fa,#0d0b18);--card:light-dark(#fff,#18152a);--ink:light-dark(#1a1630,#ece9f8);--mute:light-dark(#625c7a,#a29cbc);--line:light-dark(#e0dcef,#2c2745);--soft:light-dark(#f1eefb,#221e38);--grad:linear-gradient(90deg,#9b2fd6,#3d63e6);--ch:#ffd21f;--pi:#e8322e;--go:#1fa85a;--co:#5a5a6e;--ph:#9b2fd6}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
 header{background:var(--grad);color:#fff;padding:14px max(4vw,16px)}
 header h1{margin:0;font-size:22px;font-weight:900;line-height:1.2}
@@ -89,6 +90,9 @@ textarea{width:100%;font:14px/1.6 "Noto Sans JP",sans-serif;border:1px solid var
 .mrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .minin{flex:none;width:84px!important;min-height:50px!important;font-size:26px!important;font-weight:900;text-align:center;padding:0 6px!important;border:2px solid var(--c)!important}
 .minin:placeholder-shown{background:light-dark(#fff8d6,#3a3210)!important}
+.psel{width:auto!important;min-height:44px!important;font-weight:900;padding:0 8px!important;flex:none}
+.mgrp{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dmin{font-size:14px;font-weight:700;color:var(--mute);margin-inline-end:4px}
 .fun{font-size:20px;font-weight:900;margin-inline-end:4px}
 .scw{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}
 .scin{flex:none;width:46px!important;min-height:44px!important;text-align:center;padding:0 4px!important;font-size:18px!important;font-weight:900}
@@ -128,6 +132,11 @@ details.more .ed{padding:0 0 12px}
     <div class="two">
       <div class="team"><label class="f">自分のチーム<select id="LT" aria-label="自分のチームをリーグから選ぶ"></select></label><input type="text" id="L" placeholder="チーム名" aria-label="自分のチーム名"></div>
       <div class="team"><label class="f">相手チーム<select id="RT" aria-label="相手チームをリーグから選ぶ"></select></label><input type="text" id="R" placeholder="チーム名" aria-label="相手チーム名"></div>
+    </div>
+    <div class="f" style="font-size:14px;font-weight:700;margin-top:12px">試合の形式
+      <div class="seg" id="fmt" role="group" aria-label="試合の形式"><button data-fmt="half" aria-pressed="true">前半・後半</button><button data-fmt="hon" aria-pressed="false">1本目・2本目…</button></div>
+      <label class="chk" id="honrow" hidden style="font-weight:500">本数 <select id="hon" style="width:auto;min-height:40px"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>本</label>
+      <span class="hint" style="margin:0;font-weight:500" id="fmthint"></span>
     </div>
     <p class="hint">リーグのチームを選ぶと、チーム名とエンブレムが入ります。ほかのチームは下の欄に名前を入れ、②でエンブレムを入れてください。</p>
   </section>
@@ -258,16 +267,23 @@ const NAME={chance:'チャンス',pinch:'ピンチ',goal:'得点',concede:'失�
 const TYPES=['chance','pinch','goal','concede','kick1','half','kick2','end'],PHASES=['kick1','half','kick2','end'];
 const MODE=new URLSearchParams(location.search).get('mode');
 const FAST=MODE!=='normal'&&typeof VideoEncoder!=='undefined'&&typeof VideoDecoder!=='undefined'&&typeof VideoFrame!=='undefined'&&!!window.MP4Box&&!!window.Mp4Muxer;
-const PORDER={kick1:-1,half:45.4,kick2:45.5,end:999};
-let S={L:'',R:'',LL:'',RL:'',LLo:'',RLo:'',LW:true,RW:true,LC:'#b13fe6',RC:'#3d63e6',LCm:false,RCm:false,q:720};
+
+let S={L:'',R:'',LL:'',RL:'',LLo:'',RLo:'',LW:true,RW:true,LC:'#b13fe6',RC:'#3d63e6',LCm:false,RCm:false,q:720,fmt:'half',hon:3};
 let UI={pb:'pb',ps:'ps'},fastErr='',clips=[],lastDel=null,dl=null,outBlob=null,outExt='mp4',cancel=false,previewEnd=null;
 const img={L:null,R:null};
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),1800)};
 const Lname=()=>S.L.trim()||'ホーム',Rname=()=>S.R.trim()||'アウェイ';
 const hasMin=c=>c.min!==''&&c.min!=null&&!isNaN(+c.min);
-const autoText=c=>PHASES.includes(c.type)?NAME[c.type]:hasMin(c)?c.min+'分'+(c.type==='goal'?' ゴール！':''):'';
+// ---- 試合の形式：前半・後半（後半は「何分」に45分を足して見せる）／1本目・2本目…（「2本目 12分」と見せる）
+const isHon=()=>S.fmt==='hon',nPer=()=>isHon()?Math.max(2,Math.min(6,+S.hon||3)):2;
+const perOf=c=>c.type==='end'?nPer():Math.max(1,Math.min(nPer(),+c.p||1));
+const perName=p=>isHon()?p+'本目':(p===1?'前半':'後半');
+const minLabel=c=>isHon()?`${perOf(c)}本目 ${+c.min}分`:`${+c.min+(perOf(c)===2?45:0)}分`;
+const typeName=t=>!isHon()?NAME[t]:({kick1:'1本目開始',half:'◯本目終了',kick2:'◯本目開始',end:'試合終了'}[t]||NAME[t]);
+const phaseName=c=>!isHon()?NAME[c.type]:c.type==='kick1'?'1本目開始':c.type==='half'?perOf(c)+'本目終了':c.type==='kick2'?perOf(c)+'本目開始':NAME[c.type];
+const autoText=c=>PHASES.includes(c.type)?phaseName(c):hasMin(c)?minLabel(c)+(c.type==='goal'?' ゴール！':''):'';
 const textOf=c=>c.text==null?autoText(c):c.text;
-const chapName=c=>c.plain?c.title:PHASES.includes(c.type)?NAME[c.type]:(hasMin(c)?c.min+'分 ':'')+(c.type==='goal'?'ゴール':NAME[c.type]);
+const chapName=c=>c.plain?c.title:PHASES.includes(c.type)?phaseName(c):(hasMin(c)?minLabel(c)+' ':'')+(c.type==='goal'?'ゴール':NAME[c.type]);
 // チャプターの行（つなぐ動画の中にチャプターがあれば、時刻をずらして全部入れる）
 const chapLines=(c,off)=>c.plain&&c.sub&&c.sub.length?c.sub.map(x=>fmt(off+x.t)+' '+x.name):[fmt(off)+' '+chapName(c)];
 const sec1=x=>(Math.round(x*10)/10).toString(); // 0.1秒単位で見せる
@@ -281,7 +297,8 @@ function runScores(){let a=0,b=0;const m={};
   m._f=[a,b];return m}
 function scoreAt(c,prog){const r=runScores()[c.id];if(!r)return[0,0];return prog>=goalFrac(c)?r.aft:r.bef}
 function finalScore(){return runScores()._f}
-function sortClips(){clips.sort((x,y)=>{const kx=PHASES.includes(x.type)?PORDER[x.type]:hasMin(x)?+x.min:x.ord+1000,ky=PHASES.includes(y.type)?PORDER[y.type]:hasMin(y)?+y.min:y.ord+1000;return kx-ky||x.ord-y.ord})}
+function sortKey(c){if(c.type==='end')return 1e9;const p=perOf(c)*1e5;return p+(c.type==='kick1'||c.type==='kick2'?-1:c.type==='half'?9e4:hasMin(c)?+c.min:5e4+c.ord)}
+function sortClips(){clips.sort((x,y)=>sortKey(x)-sortKey(y)||x.ord-y.ord)}
 
 function save(){try{localStorage.setItem('veo-clip-settings',JSON.stringify(S))}catch(e){}}
 function loadImg(k){img[k]=null;const src=S[k+'L'],el=$(k+'Li');$(k+'Rm').hidden=!src;$(k+'Lt').textContent=src?'変更':'エンブレムを入れる';if(!src){el.hidden=true;drawPreview();return}const i=new Image();i.onload=()=>{img[k]=i;drawPreview()};i.src=src;el.src=src;el.hidden=false}
@@ -340,8 +357,8 @@ function render(){
     return `<div class="it ${c.type}${ph?' phase':''}" data-id="${c.id}">
     <div class="main"><span class="bar"></span>
       <div>
-        <div class="mrow">${ph?`<span class="min" style="font-size:20px">${NAME[c.type]}</span>`:`<input class="minin" type="number" inputmode="numeric" data-a="min" value="${esc(c.min??'')}" placeholder="?" aria-label="何分のシーン"><span class="fun">分</span>`}
-        <select class="tsel" data-a="type" aria-label="種類">${TYPES.map(t=>`<option value="${t}"${t===c.type?' selected':''}>${NAME[t]}</option>`).join('')}</select>
+        <div class="mrow">${c.type==='end'||c.type==='kick1'?'':`<select class="psel" data-a="p" aria-label="${isHon()?'何本目':'前半・後半'}">${Array.from({length:nPer()},(_,i)=>`<option value="${i+1}"${perOf(c)===i+1?' selected':''}>${perName(i+1)}</option>`).join('')}</select>`}${ph?`<span class="min" style="font-size:20px">${phaseName(c)}</span>`:`<span class="mgrp"><input class="minin" type="number" inputmode="numeric" data-a="min" value="${esc(c.min??'')}" placeholder="?" aria-label="何分のシーン"><span class="fun">分</span>${hasMin(c)&&!isHon()&&perOf(c)===2?`<span class="dmin">→ ${minLabel(c)}</span>`:''}</span>`}
+        <select class="tsel" data-a="type" aria-label="種類">${TYPES.map(t=>`<option value="${t}"${t===c.type?' selected':''}>${typeName(t)}</option>`).join('')}</select>
         <span class="scw">スコア<input class="scin" type="number" inputmode="numeric" data-a="sa" value="${esc(c.sa??'')}" placeholder="${SC[c.id].aft[0]}" aria-label="自分のチームの点">-<input class="scin" type="number" inputmode="numeric" data-a="sb" value="${esc(c.sb??'')}" placeholder="${SC[c.id].aft[1]}" aria-label="相手の点"></span></div>
         <div class="sub">${esc(c.name)} ・ ${Math.round(len(c))}秒</div>${len(c)>600?`<div class="warn">長い動画です（${Math.round(len(c)/60)}分）。試合まるごとの動画なら ✕ で外してください</div>`:''}</div>
       <div class="act"><button class="play" data-a="play" aria-label="再生">▶</button><button data-a="del" aria-label="削除">✕</button></div>
@@ -387,23 +404,27 @@ async function addFiles(fs,forceType){
   for(const f of fs){
     const url=URL.createObjectURL(f);
     const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
-    const m=f.name.match(/(\d{1,3})\s*分/);
-    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
+    const m=f.name.match(/(\d{1,3})\s*分/),pm=f.name.match(/(\d)\s*本目/),per=pm?+pm[1]:/後半/.test(f.name)?2:1;
+    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',p:per,type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
   }
-  sortClips();render();$('stage').hidden=false;
-  if(forceType){toast(NAME[forceType]+'のクリップを入れました');return}
+  clips.forEach(fixPer);sortClips();render();$('stage').hidden=false;
+  if(forceType){toast(mustName(forceType)+'のクリップを入れました');return}
   toast(fs.length+'本 追加しました。何分のシーンかを入れてください');
   const em=list.querySelector('.minin:placeholder-shown');if(em){em.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>em.focus(),400)}
 }
 // ---- 必ず入れるシーン（前半開始・後半開始・試合終了）
+// 開始・終了のシーンは、置ける前半・後半を合わせる（前半開始は前半、後半開始は後半以降）
+function fixPer(c){if(c.type==='kick1')c.p=1;if(c.type==='kick2'&&perOf(c)<2)c.p=2;if(c.type==='half'&&perOf(c)>=nPer())c.p=nPer()-1}
+const mustName=k=>!isHon()?NAME[k]:{kick1:'1本目開始',half:'1本目終了',kick2:'2本目開始',end:'試合終了'}[k];
 const MUST={kick1:true,half:false,kick2:false,end:true}; // true＝必ず入れる（前半だけ・後半だけのハイライトもあるので、前半終了・後半開始はなくてもOK）
 function renderMust(){
   for(const k of Object.keys(MUST)){
     const slot=$('must').querySelector(`.mslot[data-k="${k}"]`),st=slot.querySelector('.mstate'),c=clips.find(x=>x.type===k);
+    slot.querySelector('.mhead b').textContent=mustName(k);
     st.className='mstate '+(c?'ok':MUST[k]?'ng':'opt');
     st.textContent=c?'✓ '+c.name:MUST[k]?'まだ入っていません':'まだ入っていません（なくてもOK）';
     const sel=slot.querySelector('select'),others=clips.filter(x=>!PHASES.includes(x.type));
-    sel.innerHTML='<option value="">入れたクリップから選ぶ</option>'+others.map(x=>`<option value="${x.id}">${esc((hasMin(x)?x.min+'分 ':'')+x.name)}</option>`).join('');
+    sel.innerHTML='<option value="">入れたクリップから選ぶ</option>'+others.map(x=>`<option value="${x.id}">${esc((hasMin(x)?minLabel(x)+' ':'')+x.name)}</option>`).join('');
     sel.disabled=!others.length;
   }
 }
@@ -411,10 +432,10 @@ $('must').addEventListener('change',async e=>{
   const t=e.target;
   if(t.dataset.must){const fs=[...t.files];t.value='';if(!fs.length)return;
     // 同じシーンがもうあれば入れ替える（2本にならないように）
-    const old=clips.filter(x=>x.type===t.dataset.must);if(old.length&&!confirm(`${NAME[t.dataset.must]}はもう入っています。入れ替えますか？`))return;
+    const old=clips.filter(x=>x.type===t.dataset.must);if(old.length&&!confirm(`${mustName(t.dataset.must)}はもう入っています。入れ替えますか？`))return;
     old.forEach(x=>{x.type='chance'});await addFiles(fs.slice(0,1),t.dataset.must);return}
   if(t.dataset.pickfor&&t.value){const k=t.dataset.pickfor,c=clips.find(x=>x.id===t.value);if(!c)return;
-    clips.filter(x=>x.type===k&&x!==c).forEach(x=>{x.type='chance'});c.type=k;sortClips();render();toast(`「${c.name}」を${NAME[k]}にしました`)}
+    clips.filter(x=>x.type===k&&x!==c).forEach(x=>{x.type='chance'});c.type=k;fixPer(c);sortClips();render();toast(`「${c.name}」を${mustName(k)}にしました`)}
 });
 function logoPick(k){
   $(k+'Lf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -427,6 +448,14 @@ function logoPick(k){
   $(k+'W').checked=!!S[k+'W'];$(k+'C').value=S[k+'C'];
 }
 logoPick('L');logoPick('R');
+function showFmt(){
+  $('fmt').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fmt===S.fmt)));
+  $('honrow').hidden=!isHon();$('hon').value=String(nPer());
+  $('fmthint').textContent=isHon()?'③で各クリップの「何本目」と、その本の中での「何分」を入れます（例：2本目 12分）':'③で各クリップの「前半・後半」と、その中での「何分」を入れます（後半は45分を足して表示します。後半12分→57分）';
+  sortClips();render();
+}
+$('fmt').onclick=e=>{const b=e.target.closest('button[data-fmt]');if(!b)return;S.fmt=b.dataset.fmt;save();showFmt()};
+$('hon').onchange=()=>{S.hon=+$('hon').value;save();showFmt()};
 // 動画のユニから色をとる：動画を止めて、選手のユニをタップした所の色をグラデーションの色にする
 let pickK=null;
 document.querySelectorAll('button[data-pick]').forEach(b=>b.onclick=()=>{
@@ -510,7 +539,8 @@ list.addEventListener('click',e=>{
   render();
 });
 list.addEventListener('change',e=>{const a=e.target.dataset.a;const c=find(e.target);if(!c)return;
-  if(a==='type'){c.type=e.target.value;sortClips();render()}
+  if(a==='type'){c.type=e.target.value;fixPer(c);sortClips();render()}
+  if(a==='p'){c.p=+e.target.value;sortClips();render()}
   if(a==='min'){c.min=e.target.value.trim();dirty=true}
   if(a==='sa'||a==='sb'){c[a]=e.target.value.trim();dirty=true}
   if(a==='gs'){c.gs=e.target.value.trim()}});
@@ -814,7 +844,7 @@ const modeTxt=(r,took)=>`完成！（${secTxt(took)}かかりました・${r.fas
 async function makeVideo(forceNormal){
   if(!clips.length)return;
   render(); // ↑↓で決めた順番はそのまま使う（ここでは並べ直さない）
-  const lack=Object.keys(MUST).filter(k=>MUST[k]&&!clips.some(c=>c.type===k)).map(k=>NAME[k]);
+  const lack=Object.keys(MUST).filter(k=>MUST[k]&&!clips.some(c=>c.type===k)).map(mustName);
   if(lack.length&&!confirm(`${lack.join('と')}のクリップが入っていません（③の「必ず入れるシーン」で入れられます）。このまま作りますか？`))return;
   const longs=clips.filter(c=>len(c)>600);
   if(longs.length&&!confirm(`${longs.map(c=>c.name+'（'+Math.round(len(c)/60)+'分）').join('、')} は長い動画です。全部使うと時間がかかります。このまま作りますか？`))return;
@@ -1066,7 +1096,7 @@ $('nexp').onclick=async()=>{
 $('nstop').onclick=()=>{cancel=true};
 $('nsave').onclick=()=>saveBlob(nOut,Lname()+'vs'+Rname()+'_ハイライト_実況.'+nOutExt);
 $('jsave').onclick=()=>saveBlob(joinBlob,Lname()+'vs'+Rname()+'_ハイライト_つなぎ.'+joinExt);
-showQ();
+showQ();showFmt();
 if(document.fonts)document.fonts.ready.then(drawPreview);
 (async()=>{try{dl=window.claude&&await window.claude.use('downloads')}catch(e){dl=null}})();
 }
