@@ -383,3 +383,22 @@ test('つなぐリンク: パソコンなどほかの端末で開くと、同じ
   expect(saved.people.map((p) => p.name)).toEqual(['山本 大地']);
   await ctx.close();
 });
+
+test('設定: 練習日はカレンダーで選んで追加・✕で消せる', async ({ page }) => {
+  await open(page, { set: { ...SET, dates: '2026-12-01 9:00' } });
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await expect(page.locator('#d-list .chip')).toHaveText(['12/1(火) 9:00(終了) ✕']);
+  await expect(page.locator('#d-time')).toHaveValue('09:00');
+  await page.fill('#d-date', '2026-12-26');
+  await page.click('[data-act="date-add"]');
+  await page.fill('#d-date', '2026-12-19');
+  await page.fill('#d-time', '13:30');
+  await page.click('[data-act="date-add"]');
+  await expect(page.locator('#d-list .chip')).toHaveText(['12/1(火) 9:00(終了) ✕', '12/19(土) 13:30 ✕', '12/26(土) 9:00 ✕']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set.dates)).toBe('2026-12-01 9:00\n2026-12-19 13:30\n2026-12-26 9:00');
+  await page.locator('#d-list .chip', { hasText: '12/1(' }).click();
+  await expect(page.locator('#d-list .chip')).toHaveCount(2);
+  const url = await page.evaluate(() => window.__kanyu.applyUrl());
+  await page.goto(url);
+  await expect(page.locator('#dates label')).toHaveCount(2);
+});

@@ -511,7 +511,20 @@ $('#tpl-list').addEventListener('focusout', () => setTimeout(() => { renderMsgSe
 
 // ---------- 設定 ----------
 const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates', gas: 's-gas' };
-function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); }
+function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); renderDates(); }
+// 練習日: 日にちと時間を選んで「追加」。中身は今までどおり1行1日の文字で持つ
+function setDates(list) {
+  const seen = new Set();
+  list = list.filter((d) => { const k = d.date + ' ' + d.time; return seen.has(k) ? false : seen.add(k); }).sort((a, b) => (a.date + pad5(a.time)).localeCompare(b.date + pad5(b.time)));
+  S.set.dates = list.map((d) => `${d.date} ${d.time}`.trim()).join('\n');
+  $('#s-dates').value = S.set.dates; save(); $('#share-open').href = applyUrl(); renderDates(); render();
+}
+function pad5(t) { return /^\d:/.test(t) ? '0' + t : t; }
+function renderDates() {
+  const t = today(), list = parseDates(S.set.dates);
+  $('#d-list').innerHTML = list.length ? list.map((d, i) => `<button class="chip${d.date < t ? ' past' : ''}" type="button" data-act="date-del" data-i="${i}" title="消す">${md(d.date)} ${esc(d.time)}${d.date < t ? '(終了)' : ''} ✕</button>`).join('') : '<span class="muted small">まだありません。日にちと時間を選んで「追加」を押してください。</span>';
+  if (!$('#d-time').value) { const m = String(S.set.time || '').match(/(\d{1,2}):(\d{2})/); $('#d-time').value = m ? `${pad(m[1])}:${m[2]}` : '09:00'; }
+}
 for (const [k, id] of Object.entries(SET_FIELDS)) {
   $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); });
   $('#' + id).addEventListener('change', () => render());
@@ -607,6 +620,13 @@ document.addEventListener('click', async (e) => {
       break;
     }
     case 'goto-share': showTab('set'); $('#share').scrollIntoView(); break;
+    case 'date-add': {
+      const d = $('#d-date').value, tm = $('#d-time').value;
+      if (!d) { toast('日にちを選んでください'); break; }
+      setDates([...parseDates(S.set.dates), { date: d, time: tm ? `${+tm.slice(0, 2)}:${tm.slice(3, 5)}` : '' }]);
+      $('#d-date').value = ''; toast(`${md(d)}を追加しました`); break;
+    }
+    case 'date-del': { const list = parseDates(S.set.dates); list.splice(+el.dataset.i, 1); setDates(list); break; }
     case 'share-copy': copy(applyUrl()); break;
     case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
     case 'day-share': copy(daySummary(el.dataset.date)); break;
