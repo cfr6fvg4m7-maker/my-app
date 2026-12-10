@@ -33,17 +33,10 @@
         <p class="muted small" id="home-sum"></p>
       </div>
       <div class="card">
-        <h2>練習体験・入部の申込</h2>
+        <h2>申込</h2>
         <p class="muted small" id="recv-state"></p>
-        <p class="msg small" id="sync-state" hidden></p>
-        <div class="row">
-          <button class="btn primary" type="button" id="btn-recv" data-act="recv">申込を受け取る</button>
-          <button class="btn" type="button" data-act="goto-share">申込ページを送る</button>
-        </div>
-        <details class="small"><summary class="muted">LINEで届いた申込を取り込む</summary>
-          <p class="muted small">「【練習体験・入部申込】」のLINEをコピーしてから押してください。</p>
-          <button class="btn small" type="button" data-act="paste-apply">コピーした申込を取り込む</button>
-        </details>
+        <p class="msg small err" id="sync-state" hidden></p>
+        <button class="btn primary" type="button" id="btn-recv" data-act="recv">今すぐ受け取る</button>
       </div>
     </section>
 
@@ -113,8 +106,8 @@
         <label class="field">スタッフ(担当)の名前 ※「、」で区切る<input type="text" id="s-staff" placeholder="例: 山田、佐藤、鈴木"></label>
       </div>
       <div class="card" id="share">
-        <h2>練習参加の申込ページ</h2>
-        <p class="muted small">高校生に送る申込フォームのリンクです。送られた申込はスプレッドシートに自動で入ります(スプレッドシートとつながっていないときは、LINEで送られます)。</p>
+        <h2>申込フォーム</h2>
+        <p class="muted small">高校生に送る申込フォームです。申込は自動でこのアプリとスプレッドシートに入ります。</p>
         <div class="field">参加できる日(高校生はこの中から選びます)
           <div class="row"><input type="date" id="d-date" aria-label="日にち"></div>
           <div class="row">
@@ -136,53 +129,57 @@
         </div>
       </div>
       <div class="card" id="auto">
-        <h2>申込を自動で受け取る(最初に1回だけ)</h2>
-        <p class="muted small">申込ページで「申し込む」を押すと、自分のGoogleスプレッドシートに届き、このアプリに自動で入ります。スプレッドシートは部のスタッフで見ることもできます。</p>
-        <ol class="steps small">
-          <li><button class="btn small" type="button" data-act="gas-copy">受け取り用のコードをコピー</button></li>
-          <li>パソコンかスマホのブラウザで <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> を開き、新しいスプレッドシートを作る(名前は「勧誘 申込」など)</li>
-          <li>メニューの「拡張機能」→「Apps Script」を開き、最初から書いてある文字を全部消して、コピーしたコードを貼り付けて保存(💾)</li>
-          <li>右上の「デプロイ」→「新しいデプロイ」→ 歯車から「ウェブアプリ」を選ぶ。<b>次のユーザーとして実行: 自分</b>、<b>アクセスできるユーザー: 全員</b> にして「デプロイ」(初回は「アクセスを承認」→ 自分のアカウント →「詳細」→「(安全ではないページ)に移動」→「許可」)</li>
-          <li>出てきた「ウェブアプリ」のURL(…/exec で終わる)をコピーして、下に貼り付ける</li>
-        </ol>
-        <label class="field">ウェブアプリのURL<input type="text" id="s-gas" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
-        <div class="row"><button class="btn primary" type="button" data-act="gas-test">つながるか確かめる</button></div>
-        <p id="gas-msg" class="msg" role="status"></p>
-        <p class="muted small">つながったら、申込ページのリンクを送り直してください(新しいリンクだと、申込がここに届きます)。申込を見られるのは、合言葉が入ったこのアプリと、スプレッドシートの持ち主だけです。</p>
-        <h3 id="code-up">コードを新しくする(パソコンとスマホで同じ中身にする)</h3>
-        <p class="muted small">名簿・練習の予定・練習日などを、パソコンとスマホで同じにするには、スプレッドシートのコードを1回だけ新しくします(1台で行えばOK)。</p>
-        <ol class="steps small">
-          <li><button class="btn small" type="button" data-act="gas-copy">新しいコードをコピー</button></li>
-          <li>スプレッドシートの「拡張機能」→「Apps Script」を開き、書いてある文字を全部消して貼り付けて保存(💾)</li>
-          <li>右上の「デプロイ」→「デプロイを管理」→ ✏(編集)→「バージョン」を<b>新バージョン</b>にして「デプロイ」(URLは変わりません)</li>
-          <li>このアプリを開き直すと、上の「練習体験・入部の申込」に「パソコン・スマホで同じ中身になります」と出ます</li>
-        </ol>
-        <h3>パソコン・ほかのスタッフのスマホでも受け取る</h3>
-        <p class="muted small">つながったあと、下のリンクをその端末で開くだけで、同じ申込が入るようになります(コードの貼り直しはいりません)。合言葉が入っているので、部のスタッフ以外には送らないでください。</p>
+        <h2>スプレッドシート</h2>
+        <p class="msg small" id="gas-state"></p>
+        <details id="gas-setup">
+          <summary>つなぎ方(最初に1回だけ)</summary>
+          <ol class="steps small">
+            <li><button class="btn small" type="button" data-act="gas-copy">受け取り用のコードをコピー</button></li>
+            <li>ブラウザで <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> を開き、新しいスプレッドシートを作る</li>
+            <li>「拡張機能」→「Apps Script」を開き、書いてある文字を全部消して貼り付けて保存(💾)</li>
+            <li>「デプロイ」→「新しいデプロイ」→ 歯車から「ウェブアプリ」。<b>実行: 自分</b>、<b>アクセス: 全員</b> で「デプロイ」(初回は「アクセスを承認」→「詳細」→「移動」→「許可」)</li>
+            <li>出てきたURL(…/exec)を下に貼り付ける</li>
+          </ol>
+          <label class="field">ウェブアプリのURL<input type="text" id="s-gas" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+          <div class="row"><button class="btn primary" type="button" data-act="gas-test">つながるか確かめる</button></div>
+          <p id="gas-msg" class="msg" role="status"></p>
+        </details>
+        <details id="code-up">
+          <summary>コードを新しくする(ホームで言われたときだけ)</summary>
+          <ol class="steps small">
+            <li><button class="btn small" type="button" data-act="gas-copy">新しいコードをコピー</button></li>
+            <li>スプレッドシートの「拡張機能」→「Apps Script」で、全部消して貼り付けて保存(💾)</li>
+            <li>「デプロイ」→「デプロイを管理」→ ✏ →「バージョン」を<b>新バージョン</b>にして「デプロイ」</li>
+          </ol>
+        </details>
+        <h3>パソコン・ほかのスタッフのスマホ</h3>
+        <p class="muted small">このリンクをその端末で開くと、同じ中身が見られます。部のスタッフ以外には送らないでください。</p>
         <div class="row">
           <button class="btn" type="button" data-act="join-copy">つなぐリンクをコピー</button>
           <button class="btn" type="button" data-act="join-line">LINEで送る</button>
         </div>
-        <h3>Excelに自動で出す</h3>
-        <p class="muted small">Excel(パソコン版)を開くたびに、スプレッドシートの「名簿」シートの最新の内容が入ります。</p>
-        <ol class="steps small">
-          <li><button class="btn small" type="button" data-act="excel-copy">Excel用のURLをコピー</button></li>
-          <li>Excelで新しいブックを開き、「データ」→「Webから」に貼り付けて「OK」(「匿名」で「接続」)</li>
-          <li>出てきた表を確かめて「読み込み」。文字化けしていたら「ファイルの元の形式」を「65001: Unicode (UTF-8)」にする</li>
-          <li>表を右クリック →「テーブル」→「外部データのプロパティ」→ ⚙(クエリのプロパティ)で「ファイルを開くときにデータを更新する」にチェック(「定期的に更新する」にもチェックすると、開いている間も○分ごとに新しくなる)</li>
-        </ol>
-        <p class="muted small">合否などはスプレッドシートの「名簿」シートに書いてください(Excel側で書くと、更新したときに消えます)。このURLは部のスタッフ以外に教えないでください。</p>
+        <h3>Excel</h3>
+        <p class="muted small">Excelの「データ → すべて更新」で、スプレッドシートの「名簿」が最新になります。合否は名簿シートに書いてください。</p>
+        <details>
+          <summary>Excelのつなぎ方</summary>
+          <ol class="steps small">
+            <li><button class="btn small" type="button" data-act="excel-copy">Excel用のURLをコピー</button></li>
+            <li>Excelの「データ」→「Webから」に貼り付けて「OK」(「匿名」で「接続」)→「読み込み」</li>
+            <li>表を右クリック →「テーブル」→「外部データのプロパティ」→ ⚙ で「ファイルを開くときにデータを更新する」にチェック</li>
+          </ol>
+        </details>
       </div>
-      <div class="card">
-        <h2>部員と共有・バックアップ</h2>
-        <p class="muted small">データはこのスマホの中だけに保存されます。高校生の個人情報なので、共有は部のスタッフだけにしてください。</p>
+      <details class="card">
+        <summary>その他(まとめ・バックアップ・LINEの申込)</summary>
         <div class="row">
           <button class="btn" type="button" data-act="share-summary">部内向けまとめをコピー</button>
           <button class="btn" type="button" data-act="export-csv">名簿をCSVで保存</button>
           <button class="btn" type="button" data-act="backup">バックアップを保存</button>
           <label class="btn">バックアップから戻す<input type="file" id="restore" accept=".json,application/json" hidden></label>
         </div>
-      </div>
+        <p class="muted small">LINEで届いた「【練習体験・入部申込】」の文章をコピーしてから押すと、名簿に入ります。</p>
+        <button class="btn" type="button" data-act="paste-apply">コピーした申込を取り込む</button>
+      </details>
     </section>
   </main>
 
