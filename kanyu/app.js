@@ -36,7 +36,8 @@ function load() {
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
   return {
     people: d.people || [], visits: d.visits || [],
-    tpls: d.tpls || DEFAULT_TPLS.map((t) => ({ ...t })),
+    // いったん入れて外した「入試のリマインド」(t7)が残っていたら消す
+    tpls: (d.tpls || DEFAULT_TPLS.map((t) => ({ ...t }))).filter((t) => !(t.id === 't7' && t.name === '入試のリマインド')),
     set: { club: '', me: '', place: '', time: '', meet: '', bring: 'スパイク・トレーニングシューズ・すね当て・飲み物・着替え', staff: '', dates: '', gas: '', key: '', lastRecv: 0, ...(d.set || {}) },
   };
 }
