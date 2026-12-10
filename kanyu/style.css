@@ -50,6 +50,7 @@ textarea { resize: vertical; }
 .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
 .badge { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 12px; color: #fff; white-space: nowrap; }
 .s-lead { background: #6b7280; } .s-contact { background: #2563eb; } .s-visit { background: #d97706; }
+.badge.res { background: #6b7280; } .badge.res.pass { background: #e00000; }
 .s-visited { background: #7c3aed; } .s-apply { background: #0891b2; } .s-join { background: #15803d; } .s-no { background: #9ca3af; }
 .pipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .pipe button { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 10px; padding: 8px 4px; font-family: inherit; cursor: pointer; }

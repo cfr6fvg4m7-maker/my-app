@@ -4,6 +4,7 @@
 // - 「部員」シートに部員の出身校を書いておくと、「出身校が同じ部員」を自動で入れる
 // - 「申込」シートには届いた文章をそのまま残し、勧誘ノート(合言葉 KEY を知っているアプリ)にだけ渡す
 // - 勧誘ノートの中身(名簿・練習日など)を隠しシート「アプリ」に置き、パソコンとスマホで同じにする
+// - 「名簿」シートの合否(合格・入部確定など)と、名簿にだけいる人をアプリに渡す
 // アプリの「受け取り用のコードをコピー」で、KEY が入った状態でコピーされる。
 const KEY = '__KEY__';
 const SHEET = '申込';
@@ -136,7 +137,16 @@ function doGet(e) {
   const after = Number(p.after || 0);
   const rows = sheet_().getDataRange().getValues().slice(1);
   const items = rows.filter((r) => Number(r[0]) > after).map((r) => ({ id: Number(r[0]), at: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), text: String(r[r.length - 1]).replace(/^'/, '') }));
-  return out_({ ok: true, items: items });
+  return out_({ ok: true, items: items, roster: rosterRows_() });
+}
+// 名簿シートの人と合否(アプリに合否・入部確定を出し、名簿にだけいる人もアプリに入れる)
+function rosterRows_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROSTER);
+  if (!sh) return [];
+  return sh.getDataRange().getDisplayValues().slice(1).map((r) => ({
+    name: String(r[1] || '').trim(), kana: String(r[2] || '').trim(), team: String(r[3] || '').trim(), pos: String(r[4] || '').trim(),
+    faculty: String(r[5] || '').trim(), result: String(r[6] || '').trim(), note: String(r[8] || '').trim(),
+  })).filter((x) => x.name);
 }
 
 // ---------- 勧誘ノートの中身をパソコン・スマホで同じにする(合言葉が合うときだけ) ----------
