@@ -201,6 +201,7 @@ function fakeGas(key) {
     return new Proxy({ rows }, { get: (t, k) => {
       if (k === 'rows') return rows;
       if (k === 'appendRow') return (r) => rows.push(r);
+      if (k === 'clear') return () => { rows.length = 0; };
       if (k === 'getLastRow') return () => rows.length;
       if (k === 'getMaxRows') return () => 1000;
       if (k === 'getRange') return range;
@@ -388,17 +389,92 @@ test('設定: 練習日はカレンダーで選んで追加・✕で消せる', 
   await open(page, { set: { ...SET, dates: '2026-12-01 9:00' } });
   await page.locator('.tabbar [data-tab="set"]').click();
   await expect(page.locator('#d-list .chip')).toHaveText(['12/1(火) 9:00(終了) ✕']);
-  await expect(page.locator('#d-time')).toHaveValue('09:00');
+  await expect(page.locator('#d-time')).toHaveValue('09:00'); // 設定の「練習の時間」9:00〜11:30 から
+  await expect(page.locator('#d-end')).toHaveValue('11:30');
   await page.fill('#d-date', '2026-12-26');
   await page.click('[data-act="date-add"]');
   await page.fill('#d-date', '2026-12-19');
   await page.fill('#d-time', '13:30');
+  await page.fill('#d-end', '');
   await page.click('[data-act="date-add"]');
-  await expect(page.locator('#d-list .chip')).toHaveText(['12/1(火) 9:00(終了) ✕', '12/19(土) 13:30 ✕', '12/26(土) 9:00 ✕']);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set.dates)).toBe('2026-12-01 9:00\n2026-12-19 13:30\n2026-12-26 9:00');
+  await page.fill('#d-date', '2027-01-09');
+  await page.check('#d-tbd');
+  await expect(page.locator('#d-time')).toBeDisabled();
+  await page.click('[data-act="date-add"]');
+  await expect(page.locator('#d-list .chip')).toHaveText(['12/1(火) 9:00(終了) ✕', '12/19(土) 13:30 ✕', '12/26(土) 9:00〜11:30 ✕', '1/9(土) 時間未定 ✕']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set.dates)).toBe('2026-12-01 9:00\n2026-12-19 13:30\n2026-12-26 9:00〜11:30\n2027-01-09 時間未定');
   await page.locator('#d-list .chip', { hasText: '12/1(' }).click();
-  await expect(page.locator('#d-list .chip')).toHaveCount(2);
+  await expect(page.locator('#d-list .chip')).toHaveCount(3);
   const url = await page.evaluate(() => window.__kanyu.applyUrl());
   await page.goto(url);
-  await expect(page.locator('#dates label')).toHaveCount(2);
+  await expect(page.locator('#dates label')).toHaveText(['2026/12/19(土) 13:30', '2026/12/26(土) 9:00〜11:30', '2027/1/9(土) 時間未定']);
+});
+
+test('申込の文章: 時間の幅・時間未定も読む', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(() => window.__kanyu.parseApply('【練習体験・入部申込】\n名前: A\n希望日: 2026/12/26(土) 9:00〜11:30、2027/1/9(土) 時間未定'));
+  expect(r.dates).toEqual([{ date: '2026-12-26', time: '9:00〜11:30' }, { date: '2027-01-09', time: '時間未定' }]);
+});
+
+test('同期: パソコンで変えた練習日・名簿がスマホにも入る(消したものも)', async ({ page, browser }) => {
+  const g = fakeGas('ks');
+  g.post(APPLY);
+  const route = async (r) => {
+    const req = r.request();
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(new URL(req.url()).searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  };
+  // スマホ(前から使っていて、申込も受け取っている)
+  await open(page, { set: { ...SET, gas: GAS, key: 'ks' } });
+  await page.route(GAS + '*', route);
+  await page.reload();
+  await expect(page.locator('#sync-state')).toContainText('パソコン・スマホで同じ中身になります');
+  await expect.poll(() => (g.get({ key: 'ks', sync: '1' }).data || { people: [] }).people.length).toBe(1);
+  const phone = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(phone.people.map((p) => p.name)).toEqual(['山本 大地']);
+
+  // パソコン(前から別に使っていて、同じ人がいる + 自分だけの人もいる)
+  const ctx = await browser.newContext({ baseURL: 'http://localhost:8765', viewport: { width: 1200, height: 800 } });
+  const pc = await ctx.newPage();
+  await pc.clock.install({ time: NOW });
+  await pc.addInitScript((d) => { if (!localStorage.getItem('kanyu')) localStorage.setItem('kanyu', JSON.stringify(d)); },
+    { people: [{ id: 'x1', name: '山本　大地', status: 'contact', memo: 'PCのメモ', log: [{ at: '2026-12-09', text: '電話した' }] }, { id: 'x2', name: '田中 翔', status: 'lead', log: [] }],
+      visits: [], set: { ...SET, dates: '', gas: GAS, key: 'ks', lastRecv: 1 } });
+  await pc.route(GAS + '*', route);
+  await pc.goto('/kanyu/');
+  await expect(pc.locator('#sync-state')).toContainText('最後に合わせた');
+  let d = await pc.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(d.people.map((p) => p.name).sort()).toEqual(['山本 大地', '田中 翔']); // 同じ人は1人に
+  expect(d.people.find((p) => p.name === '山本 大地')).toMatchObject({ memo: 'PCのメモ' });
+  expect(d.set.dates).toBe(SET.dates); // スマホが先に保存していた練習日
+
+  // パソコンで練習日を足し、田中さんを消す
+  await pc.locator('.tabbar [data-tab="set"]').click();
+  await pc.fill('#d-date', '2027-01-09');
+  await pc.check('#d-tbd');
+  await pc.click('[data-act="date-add"]');
+  await pc.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('kanyu'));
+    s.people = s.people.filter((p) => p.name !== '田中 翔');
+    localStorage.setItem('kanyu', JSON.stringify(s));
+  });
+  await pc.reload();
+  await expect.poll(() => g.get({ key: 'ks', sync: '1' }).data.people.length).toBe(1);
+  await ctx.close();
+
+  // スマホで開き直すと入る
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set.dates)).toContain('2027-01-09 時間未定');
+  d = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(d.people.map((p) => p.name)).toEqual(['山本 大地']);
+  expect(d.people[0].memo).toBe('PCのメモ');
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await expect(page.locator('#d-list .chip', { hasText: '時間未定' })).toHaveCount(1);
+});
+
+test('同期: スプレッドシートのコードが古いときは、新しくするよう知らせる', async ({ page }) => {
+  await open(page, { set: { ...SET, gas: GAS, key: 'ko' } });
+  await page.route(GAS + '*', (r) => r.fulfill({ json: { ok: true, items: [] }, headers: { 'access-control-allow-origin': '*' } }));
+  await page.reload();
+  await expect(page.locator('#sync-state')).toContainText('コードを新しくしてください');
 });

@@ -1,4 +1,5 @@
-// 勧誘ノート: サッカー部の新入部員(高校生)の勧誘を管理する。データはこの端末の localStorage('kanyu')だけに保存する。
+// 勧誘ノート: サッカー部の新入部員(高校生)の勧誘を管理する。データはこの端末の localStorage('kanyu')に保存し、
+// スプレッドシートとつないでいるときは、そこを通してパソコン・スマホで同じ中身にする(下の「同期」)。
 'use strict';
 
 const KEY = 'kanyu';
@@ -39,7 +40,7 @@ function load() {
     set: { club: '', me: '', place: '', time: '', meet: '', bring: 'スパイク・トレーニングシューズ・すね当て・飲み物・着替え', staff: '', dates: '', gas: '', key: '', lastRecv: 0, ...(d.set || {}) },
   };
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+function save() { localStorage.setItem(KEY, JSON.stringify(S)); syncSoon(); }
 
 // ---------- 小さな道具 ----------
 const $ = (s, r = document) => r.querySelector(s);
@@ -115,7 +116,7 @@ function parseApply(text) {
   if (!name) return null;
   const dates = [];
   const dl = get('希望日');
-  const re = /(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\([^)]*\))?\s*(\d{1,2}:\d{2})?/g;
+  const re = /(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\([^)]*\))?\s*(\d{1,2}:\d{2}(?:\s*[〜~～-]\s*\d{1,2}:\d{2})?|時間未定)?/g;
   let m;
   while ((m = re.exec(dl))) dates.push({ date: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, time: m[4] || '' });
   const a = { name, kind: get('申込'), contact: get('連絡先'), note: get('ひとこと'), dates };
@@ -124,18 +125,19 @@ function parseApply(text) {
   a.kana = a.kana || get('ふりがな'); a.school = a.school || get('高校'); a.pos = a.pos || get('ポジション'); a.grade = get('学年');
   return a;
 }
-function importApply(text, quiet) {
+function importApply(text, quiet, gid) {
   const a = parseApply(text);
   if (!a) { if (quiet) return null; alert('「【練習体験・入部申込】」の文章が見つかりませんでした。高校生から届いたLINEの文章を全部コピーしてから押してください。'); return; }
   let p = S.people.find((x) => norm(x.name) === norm(a.name) && (!x.school || !a.school || norm(x.school) === norm(a.school)));
   const isNew = !p;
-  if (!p) { p = { id: uid(), name: a.name, status: 'lead', created: today(), log: [] }; S.people.push(p); }
+  // スプレッドシートから受け取った申込は、申込の番号から id を作る(2台で同時に受け取っても同じ人になる)
+  if (!p) { p = { id: gid ? 'g' + gid : uid(), name: a.name, status: 'lead', created: today(), log: [] }; S.people.push(p); }
   // 申込に書いてあることを新しい内容として入れる(空の項目は今のまま)
   for (const k of ['kind', 'grade', 'contact', ...INFO.map((x) => x[0])]) if (a[k]) p[k] = a[k];
   const added = [];
   for (const d of a.dates) {
     if (S.visits.some((v) => v.pid === p.id && v.date === d.date)) continue;
-    S.visits.push({ id: uid(), pid: p.id, date: d.date, time: d.time, place: '', note: '', state: 'plan' });
+    S.visits.push({ id: gid ? `g${gid}_${d.date}` : uid(), pid: p.id, date: d.date, time: d.time, place: '', note: '', state: 'plan' });
     added.push(md(d.date));
   }
   addLog(p, (a.kind ? `${a.kind}の` : '') + '申込が届いた' + (added.length ? `(${added.join('、')})` : '') + (a.note ? `\n「${a.note}」` : ''));
@@ -168,7 +170,7 @@ async function receive(manual) {
     const items = await gasGet(S.set.lastRecv || 0);
     const names = [];
     for (const it of items.sort((a, b) => a.id - b.id)) {
-      const p = importApply(it.text, true);
+      const p = importApply(it.text, true, it.id);
       if (p) names.push(p.name);
       S.set.lastRecv = Math.max(S.set.lastRecv || 0, it.id);
     }
@@ -189,6 +191,108 @@ function renderRecv() {
     : '自動で受け取るには、設定の「申込を自動で受け取る」を1回だけ行ってください。';
   $('#btn-recv').textContent = on ? '申込を受け取る' : '自動で受け取る設定へ';
 }
+// ---------- 同期: パソコン・スマホで同じ中身にする(gas.js の隠しシート「アプリ」) ----------
+// 前に同期したときの中身(base)を覚えておき、base から変わった方を残す(両方変えたときはこの端末の方)。
+// 消したものも base と比べて分かる。名簿の人・練習の予定・ひな形は1件ずつ、設定は項目ごとに比べる
+const SYNC_KEY = 'kanyu-sync';
+const SYNC_SET = ['club', 'me', 'place', 'time', 'meet', 'bring', 'staff', 'dates'];
+const LISTS = ['people', 'visits', 'tpls'];
+function snap() {
+  const set = {};
+  for (const k of SYNC_SET) set[k] = S.set[k] || '';
+  set.lastRecv = S.set.lastRecv || 0;
+  return JSON.parse(JSON.stringify({ people: S.people, visits: S.visits, tpls: S.tpls, set }));
+}
+function mergeData(local, base, remote) {
+  const J = (x) => JSON.stringify(x);
+  const out = { set: {} };
+  for (const name of LISTS) {
+    const L = new Map(local[name].map((x) => [x.id, x]));
+    const B = new Map(((base && base[name]) || []).map((x) => [x.id, x]));
+    const R = new Map(((remote && remote[name]) || []).map((x) => [x.id, x]));
+    const ids = [...new Set([...R.keys(), ...L.keys()])];
+    out[name] = ids.map((id) => {
+      const l = L.get(id), b = B.get(id), r = R.get(id);
+      if (J(l) === J(b)) return r; // こちらは変えていない → 向こうのまま(向こうで消していれば消える)
+      if (J(r) === J(b)) return l; // 向こうは変えていない → こちらのまま
+      return l || r; // 両方変えた → こちら(こちらで消して向こうで変えたなら向こう)
+    }).filter(Boolean);
+  }
+  for (const k of SYNC_SET) {
+    const l = local.set[k] || '', b = base ? base.set[k] || '' : '', r = (remote && remote.set[k]) || '';
+    out.set[k] = l === b ? r : r === b ? l : (base ? l : r || l); // 初めての同期で両方に入っていたら、先に保存してあった方
+  }
+  out.set.lastRecv = Math.max(local.set.lastRecv || 0, (remote && remote.set.lastRecv) || 0);
+  if (!base) dedupe(out);
+  return out;
+}
+// 初めて同期するとき: 前から2台それぞれに入っていた同じ人(名前・高校が同じ)を1人にまとめる
+function dedupe(d) {
+  const kept = [], alias = {};
+  d.people = d.people.filter((p) => {
+    const q = kept.find((x) => norm(x.name) === norm(p.name) && (!x.school || !p.school || norm(x.school) === norm(p.school)));
+    if (!q) { kept.push(p); return true; }
+    alias[p.id] = q.id;
+    for (const [f, v] of Object.entries(p)) if (v && !q[f]) q[f] = v;
+    const seen = new Set((q.log || []).map((l) => l.at + l.text));
+    q.log = [...(q.log || []), ...(p.log || []).filter((l) => !seen.has(l.at + l.text))].sort((a, b) => a.at.localeCompare(b.at));
+    return false;
+  });
+  const vs = new Set();
+  d.visits = d.visits.map((v) => (alias[v.pid] ? { ...v, pid: alias[v.pid] } : v))
+    .filter((v) => { const k = v.pid + v.date; return vs.has(k) ? false : vs.add(k); });
+}
+function useData(d) {
+  S.people = d.people; S.visits = d.visits; S.tpls = d.tpls.length ? d.tpls : S.tpls;
+  for (const k of SYNC_SET) S.set[k] = d.set[k];
+  S.set.lastRecv = d.set.lastRecv;
+  localStorage.setItem(KEY, JSON.stringify(S));
+}
+let syncing = null, syncTimer = 0;
+function syncSoon() { clearTimeout(syncTimer); if (gasOk(S.set.gas)) syncTimer = setTimeout(() => sync(), 1500); }
+function sync() {
+  if (!gasOk(S.set.gas)) return Promise.resolve();
+  if (!syncing) syncing = doSync().finally(() => { syncing = null; });
+  return syncing;
+}
+async function doSync() {
+  clearTimeout(syncTimer);
+  let base = null;
+  try { base = JSON.parse(localStorage.getItem(SYNC_KEY)); } catch (e) { base = null; }
+  const mine = base && base.gas === S.set.gas.trim() ? base : null; // 別のスプレッドシートにつなぎ直したら最初から
+  try {
+    for (let i = 0; i < 3; i++) {
+      const u = new URL(S.set.gas.trim());
+      u.searchParams.set('key', S.set.key); u.searchParams.set('sync', '1');
+      const r = await (await fetch(u.toString())).json();
+      if (!r.ok || typeof r.rev !== 'number') { S.set.syncOld = r.ok && typeof r.rev !== 'number'; renderSync(); return; }
+      S.set.syncOld = false;
+      const local = snap();
+      let data = local;
+      if (!mine || r.rev !== mine.rev) {
+        data = mergeData(local, mine && mine.data, r.data);
+        if (JSON.stringify(data) !== JSON.stringify(local)) { useData(data); fillSettings(); render(); }
+      }
+      if (r.data && JSON.stringify(data) === JSON.stringify(r.data)) { remember(r.rev, data); break; }
+      const res = await (await fetch(S.set.gas.trim(), { method: 'POST', body: JSON.stringify({ key: S.set.key, rev: r.rev, data }) })).json();
+      if (res.ok) { remember(res.rev, data); break; }
+      if (res.error !== 'rev') break; // ほかの端末が先に保存した → もう一度読んで合わせる
+    }
+    S.set.lastSync = new Date().toISOString();
+    localStorage.setItem(KEY, JSON.stringify(S));
+  } catch (e) { /* つながらないときは次に開いたときにまた */ }
+  renderSync();
+  function remember(rev, data) { localStorage.setItem(SYNC_KEY, JSON.stringify({ gas: S.set.gas.trim(), rev, data })); base = { rev, data }; }
+}
+function renderSync() {
+  const el = $('#sync-state'); if (!el) return;
+  el.hidden = !gasOk(S.set.gas);
+  el.className = 'msg' + (S.set.syncOld ? ' err' : '');
+  el.textContent = S.set.syncOld
+    ? 'パソコン・スマホで同じ中身にするには、スプレッドシートのコードを新しくしてください(下の「コードを新しくする」)。'
+    : 'パソコン・スマホで同じ中身になります' + (S.set.lastSync ? `(最後に合わせた時刻 ${new Date(S.set.lastSync).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })})` : '');
+}
+
 // ほかの端末(パソコン・スタッフのスマホ)を同じスプレッドシートにつなぐリンク。
 // 中身は # の後ろに入れるので、公開ページのサーバーには送られない
 const JOIN_SET = ['club', 'me', 'place', 'time', 'meet', 'bring', 'staff', 'dates'];
@@ -224,7 +328,7 @@ async function pasteApply() {
 
 // ---------- 画面 ----------
 function render() {
-  renderHome(); renderList(); renderPrac(); renderMsgSelects(); renderTpls(); renderRecv();
+  renderHome(); renderList(); renderPrac(); renderMsgSelects(); renderTpls(); renderRecv(); renderSync();
   $('#staff-list').innerHTML = S.set.staff.split(/[、,，\s]+/).filter(Boolean).map((n) => `<option value="${esc(n)}">`).join('');
 }
 
@@ -511,7 +615,7 @@ $('#tpl-list').addEventListener('focusout', () => setTimeout(() => { renderMsgSe
 
 // ---------- 設定 ----------
 const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates', gas: 's-gas' };
-function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); renderDates(); }
+function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) if (document.activeElement !== $('#' + id)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); renderDates(); }
 // 練習日: 日にちと時間を選んで「追加」。中身は今までどおり1行1日の文字で持つ
 function setDates(list) {
   const seen = new Set();
@@ -523,8 +627,13 @@ function pad5(t) { return /^\d:/.test(t) ? '0' + t : t; }
 function renderDates() {
   const t = today(), list = parseDates(S.set.dates);
   $('#d-list').innerHTML = list.length ? list.map((d, i) => `<button class="chip${d.date < t ? ' past' : ''}" type="button" data-act="date-del" data-i="${i}" title="消す">${md(d.date)} ${esc(d.time)}${d.date < t ? '(終了)' : ''} ✕</button>`).join('') : '<span class="muted small">まだありません。日にちと時間を選んで「追加」を押してください。</span>';
-  if (!$('#d-time').value) { const m = String(S.set.time || '').match(/(\d{1,2}):(\d{2})/); $('#d-time').value = m ? `${pad(m[1])}:${m[2]}` : '09:00'; }
+  if (!$('#d-time').value) {
+    const m = [...String(S.set.time || '').matchAll(/(\d{1,2}):(\d{2})/g)];
+    $('#d-time').value = m[0] ? `${pad(m[0][1])}:${m[0][2]}` : '09:00';
+    $('#d-end').value = m[1] ? `${pad(m[1][1])}:${m[1][2]}` : '';
+  }
 }
+$('#d-tbd').addEventListener('change', (e) => { $('#d-time').disabled = $('#d-end').disabled = e.target.checked; });
 for (const [k, id] of Object.entries(SET_FIELDS)) {
   $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); });
   $('#' + id).addEventListener('change', () => render());
@@ -615,15 +724,17 @@ document.addEventListener('click', async (e) => {
       const msg = $('#gas-msg');
       if (!gasOk(S.set.gas)) { msg.textContent = '「https://script.google.com/macros/s/…/exec」の形のURLを貼り付けてください'; msg.className = 'msg err'; break; }
       msg.textContent = '確かめています…'; msg.className = 'msg';
-      try { const items = await gasGet(0); msg.textContent = `つながりました。これまでの申込 ${items.length}件。申込ページのリンクを送り直してください。`; msg.className = 'msg ok'; receive(false); }
+      try { const items = await gasGet(0); msg.textContent = `つながりました。これまでの申込 ${items.length}件。申込ページのリンクを送り直してください。`; msg.className = 'msg ok'; refresh(); }
       catch (err) { msg.textContent = 'つながりませんでした: ' + (err.message === 'Failed to fetch' ? 'URLとデプロイの「アクセスできるユーザー: 全員」を確かめてください' : err.message); msg.className = 'msg err'; }
       break;
     }
     case 'goto-share': showTab('set'); $('#share').scrollIntoView(); break;
     case 'date-add': {
-      const d = $('#d-date').value, tm = $('#d-time').value;
+      const d = $('#d-date').value, hm = (v) => (v ? `${+v.slice(0, 2)}:${v.slice(3, 5)}` : '');
       if (!d) { toast('日にちを選んでください'); break; }
-      setDates([...parseDates(S.set.dates), { date: d, time: tm ? `${+tm.slice(0, 2)}:${tm.slice(3, 5)}` : '' }]);
+      const st = hm($('#d-time').value), en = hm($('#d-end').value);
+      const time = $('#d-tbd').checked ? '時間未定' : st && en ? `${st}〜${en}` : st || (en ? `〜${en}` : '');
+      setDates([...parseDates(S.set.dates), { date: d, time }]);
       $('#d-date').value = ''; toast(`${md(d)}を追加しました`); break;
     }
     case 'date-del': { const list = parseDates(S.set.dates); list.splice(+el.dataset.i, 1); setDates(list); break; }
@@ -640,8 +751,10 @@ fillSettings();
 render();
 renderRecv();
 checkJoin();
-receive(false);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') receive(false); });
+async function refresh() { await sync(); await receive(false); }
+refresh();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); else if (syncTimer) sync(); });
+setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
 if (S.people.length === 0 && !S.set.club) toast('まず「⚙ 設定」で部名・自分の名前・練習場所を入れてください');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-window.__kanyu = { parseApply, applyUrl, fullSummary, receive, joinLink };
+window.__kanyu = { parseApply, applyUrl, fullSummary, receive, joinLink, sync, mergeData };
