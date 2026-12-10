@@ -114,7 +114,15 @@
       <div class="card" id="share">
         <h2>練習参加の申込ページ</h2>
         <p class="muted small">高校生に送る申込フォームのリンクです。送られた申込はスプレッドシートに自動で入ります(スプレッドシートとつながっていないときは、LINEで送られます)。</p>
-        <label class="field">参加できる日 ※1行に1日(例: 2026-12-19 9:00)<textarea id="s-dates" rows="4" placeholder="2026-12-19 9:00&#10;2026-12-26 9:00"></textarea></label>
+        <div class="field">参加できる日(高校生はこの中から選びます)
+          <div class="row">
+            <input type="date" id="d-date" aria-label="日にち" style="flex:2">
+            <input type="time" id="d-time" aria-label="時間" style="flex:1">
+            <button class="btn primary" type="button" data-act="date-add">追加</button>
+          </div>
+          <div class="chips" id="d-list"></div>
+          <textarea id="s-dates" hidden></textarea>
+        </div>
         <div class="row">
           <button class="btn primary" type="button" data-act="share-copy">ページのリンクをコピー</button>
           <button class="btn" type="button" data-act="share-line">LINEで送る</button>
