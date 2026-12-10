@@ -58,6 +58,7 @@
     <div class="en">BUNKYO UNIVERSITY FOOTBALL CLUB</div>
     <h1 id="club">文教大学 体育会サッカー部</h1>
     <div class="pill">練習体験・入部 申込フォーム</div>
+    <div><a id="to-club" class="pill" style="color:#fff;text-decoration:none;margin-top:8px" hidden>部の紹介を見る ›</a></div>
   </div>
   <main>
     <form id="f" class="card">
@@ -122,6 +123,7 @@
     var now = new Date(), t = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
     function label(d) { var a = d.split('-').map(Number); return a[0] + '/' + a[1] + '/' + a[2] + '(' + WD[new Date(a[0], a[1] - 1, a[2]).getDay()] + ')'; }
     document.getElementById('club').textContent = club;
+    if (q.get('u')) { var tc = document.getElementById('to-club'); tc.href = 'club.html' + location.search; tc.hidden = false; }
     document.getElementById('foot').textContent = club;
     document.title = club + ' 練習体験・入部の申込';
     if (from) document.getElementById('to').textContent = '送り先は「' + from + '」です。';

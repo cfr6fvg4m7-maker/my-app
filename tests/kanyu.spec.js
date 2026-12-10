@@ -478,3 +478,77 @@ test('同期: スプレッドシートのコードが古いときは、新しく
   await page.reload();
   await expect(page.locator('#sync-state')).toContainText('コードを新しくしてください');
 });
+
+test('gas.js: 部の紹介ページには、部の紹介と部名・練習日だけを渡す(合言葉なし)', () => {
+  const g = fakeGas('kp');
+  const data = { people: [{ id: 'g1', name: '秘密 太郎', emergency: '090' }], visits: [], tpls: [], exams: [],
+    set: { club: 'A部', me: '山田', place: 'G', time: '9:00', dates: '2026-12-19 9:00', pr_catch: 'めざせ上位', pr_about: '仲がいい', staff: '山田' } };
+  expect(g.post(JSON.stringify({ key: 'kp', rev: 0, data }))).toEqual({ ok: true, rev: 1 });
+  const r = g.get({ profile: '1' });
+  expect(r).toEqual({ ok: true, profile: { club: 'A部', place: 'G', time: '9:00', dates: '2026-12-19 9:00', pr_catch: 'めざせ上位', pr_about: '仲がいい' } });
+  expect(JSON.stringify(r)).not.toContain('秘密');
+});
+
+test('部の紹介ページ: 設定で書いた内容が出て、申込ボタンで申込ページへ', async ({ page }) => {
+  await open(page, { set: { ...SET, gas: GAS, key: 'kc' } });
+  const g = fakeGas('kc');
+  await page.route(GAS + '*', async (r) => {
+    const req = r.request();
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(new URL(req.url()).searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.reload();
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await page.fill('#s-pr_catch', '一緒に上をめざそう!');
+  await page.fill('#s-pr_day', '9:00 練習開始\n11:30 練習終わり');
+  await page.fill('#s-pr_voices', '佐藤(2年・B高校): 先輩が優しい');
+  await page.fill('#s-pr_faq', 'Q: 初心者でも大丈夫?\nA: 大丈夫です');
+  await page.fill('#s-pr_links', 'https://www.instagram.com/example\njavascript:alert(1)');
+  await expect.poll(() => (g.get({ profile: '1' }).profile || {}).pr_faq, { timeout: 8000 }).toContain('初心者');
+  const url = await page.evaluate(() => window.__kanyu.clubUrl());
+  expect(url).toContain('/kanyu/club.html?');
+  await page.goto(url);
+  await expect(page.locator('#catch')).toHaveText('一緒に上をめざそう!');
+  await expect(page.locator('.tl li')).toHaveCount(2);
+  await expect(page.locator('.voice .who')).toHaveText('佐藤(2年・B高校)');
+  await expect(page.locator('.faq dt')).toHaveText('初心者でも大丈夫?');
+  await expect(page.locator('.links a')).toHaveText(['Instagram']);
+  await expect(page.locator('.days span')).toHaveCount(2); // 過ぎた日は出さない
+  await page.click('#apply');
+  await expect(page).toHaveURL(/apply\.html\?/);
+  await expect(page.locator('#to-club')).toBeVisible();
+});
+
+test('入試の締切: 入試方法が合う人にホームで「あと〇日」、リマインドの文・済', async ({ page }) => {
+  await open(page, {
+    people: [
+      { id: 'a', name: '総合 一郎', school: 'A高校', route: '総合型選抜', status: 'visited', log: [] },
+      { id: 'b', name: '一般 二郎', school: 'B高校', route: '一般入試', status: 'contact', log: [] },
+      { id: 'c', name: '見送 三郎', route: '総合型選抜', status: 'no', log: [] },
+    ],
+    visits: [], set: SET,
+  });
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await page.fill('#ex-route', '総合型選抜');
+  await page.selectOption('#ex-kind', '出願締切');
+  await page.fill('#ex-date', '2026-12-15');
+  await page.click('[data-act="exam-add"]');
+  await page.fill('#ex-route', '一般入試');
+  await page.selectOption('#ex-kind', '試験日');
+  await page.fill('#ex-date', '2027-02-05');
+  await page.click('[data-act="exam-add"]');
+  await expect(page.locator('#ex-list .chip')).toHaveText(['12/15(火) 総合型選抜の出願締切 ✕', '2/5(金) 一般入試の試験日 ✕']);
+
+  await page.locator('.tabbar [data-tab="home"]').click();
+  await expect(page.locator('#home-exam h3')).toHaveText(['12/15(火) 総合型選抜の出願締切 あと5日']); // 2週間より先は出さない
+  await expect(page.locator('#home-exam .visit b')).toHaveText(['総合 一郎']); // 見送りの人・入試方法が違う人は出ない
+  await page.click('#home-exam [data-act="exam-msg"]');
+  await expect(page.locator('#m-text')).toHaveValue(/総合型選抜の出願締切は 12月15日\(火\) です/);
+  await page.locator('.tabbar [data-tab="home"]').click();
+  await page.click('#home-exam [data-act="exam-done"]');
+  await expect(page.locator('#home-exam')).toContainText('対象の人はいません');
+  const d = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(d.people.find((p) => p.id === 'a')).toMatchObject({ status: 'apply' });
+  await page.locator('.tabbar [data-tab="prac"]').click();
+  await expect(page.locator('#prac-exam h3')).toHaveText(['12/15(火) 総合型選抜の出願締切 1人', '2/5(金) 一般入試の試験日 1人']);
+});

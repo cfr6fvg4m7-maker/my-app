@@ -4,6 +4,7 @@
 // - 「部員」シートに部員の出身校を書いておくと、「出身校が同じ部員」を自動で入れる
 // - 「申込」シートには届いた文章をそのまま残し、勧誘ノート(合言葉 KEY を知っているアプリ)にだけ渡す
 // - 勧誘ノートの中身(名簿・練習日など)を隠しシート「アプリ」に置き、パソコンとスマホで同じにする
+// - 部の紹介ページには、アプリの「部の紹介」の内容だけを渡す(合言葉なし。高校生の情報は渡さない)
 // アプリの「受け取り用のコードをコピー」で、KEY が入った状態でコピーされる。
 const KEY = '__KEY__';
 const SHEET = '申込';
@@ -130,6 +131,7 @@ function doPost(e) {
 // 勧誘ノートから(合言葉が合うときだけ)
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  if (p.profile) return out_(profile_()); // 部の紹介ページ用(誰でも読める。高校生の情報は入れない)
   if (p.key !== KEY) return out_({ ok: false, error: 'key' });
   if (p.format === 'csv') return rosterCsv_();
   if (p.sync) return out_(syncGet_());
@@ -176,6 +178,15 @@ function syncPost_(raw) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// 部の紹介ページ(club.html)に出す内容: アプリの設定の「部の紹介」と部名・練習場所・時間・練習日だけ
+function profile_() {
+  const d = syncGet_().data;
+  const set = (d && d.set) || {};
+  const out = {};
+  Object.keys(set).forEach((k) => { if (/^pr_/.test(k) || ['club', 'place', 'time', 'dates'].indexOf(k) >= 0) out[k] = String(set[k] || ''); });
+  return { ok: true, profile: out };
 }
 
 // Excel の「データ → Webから」で読む用: 名簿シートを CSV で(先頭に BOM を付けて UTF-8 と分かるように)
