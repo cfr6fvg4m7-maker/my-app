@@ -204,14 +204,14 @@ function fakeGas(key) {
       if (k === 'getLastRow') return () => rows.length;
       if (k === 'getMaxRows') return () => 1000;
       if (k === 'getRange') return range;
-      if (k === 'getDataRange') return () => ({ getValues: () => rows.map((r) => r.slice()) });
+      if (k === 'getDataRange') return () => ({ getValues: () => rows.map((r) => r.slice()), getDisplayValues: () => rows.map((r) => r.map((v) => String(v ?? ''))) });
       return noop;
     } });
   }
   const ss = { getSheetByName: (n) => sheets[n] || null, insertSheet: (n) => (sheets[n] = makeSheet(n)) };
   const ctx = {
     SpreadsheetApp: new Proxy({}, { get: (t, k) => (k === 'getActiveSpreadsheet' ? () => ss : noop) }),
-    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType: () => ({ body: t }) }) },
+    ContentService: { MimeType: { JSON: 'json', CSV: 'csv' }, createTextOutput: (t) => ({ setMimeType: (m) => ({ body: t, mime: m }) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
   };
@@ -223,6 +223,7 @@ function fakeGas(key) {
     get rows() { return sheets['申込'] ? sheets['申込'].rows : []; },
     post: (text) => JSON.parse(ctx.doPost({ postData: { contents: text } }).body),
     get: (parameter) => JSON.parse(ctx.doGet({ parameter }).body),
+    raw: (parameter) => ctx.doGet({ parameter }),
   };
 }
 const GAS = 'https://script.google.com/macros/s/AKfyTEST_123/exec';
@@ -265,6 +266,19 @@ test('gas.js: 名簿シートに部の名簿の形で足し、出身校が同じ
   expect(ro[3][7]).toBe('自分で書いた');
   g.ctx.tidyRoster();
   expect(ro.slice(1).map((r) => r[0])).toEqual([1, 2, 3]);
+});
+
+test('gas.js: Excel用に名簿をCSVで渡す(合言葉が合うときだけ)', () => {
+  const g = fakeGas('s');
+  g.ctx.setup();
+  g.post(APPLY.replace('ひとこと: よろしく', 'ひとこと: 寮は"ありますか", 遠いです'));
+  expect(g.get({ key: 'x', format: 'csv' })).toEqual({ ok: false, error: 'key' });
+  const r = g.raw({ key: 's', format: 'csv' });
+  expect(r.mime).toBe('csv');
+  const lines = r.body.split('\r\n');
+  expect(lines[0]).toBe('\ufeffNo.,氏名,ふりがな,出身チーム,ポジション,志望学部,合否,出身校が同じ部員,備考');
+  expect(lines[1]).toBe('1,山本 大地,ヤマモト ダイチ,\'=C高校,,,,,"12/19参加希望、寮は""ありますか"", 遠いです"');
+  expect(lines).toHaveLength(2);
 });
 
 test('gas.js: 名簿を作る前に届いていた申込も、あとから名簿に入る(2回押しても重ならない)', () => {

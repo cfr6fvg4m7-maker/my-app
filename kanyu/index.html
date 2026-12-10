@@ -141,6 +141,15 @@
           <button class="btn" type="button" data-act="join-copy">つなぐリンクをコピー</button>
           <button class="btn" type="button" data-act="join-line">LINEで送る</button>
         </div>
+        <h3>Excelに自動で出す</h3>
+        <p class="muted small">Excel(パソコン版)を開くたびに、スプレッドシートの「名簿」シートの最新の内容が入ります。</p>
+        <ol class="steps small">
+          <li><button class="btn small" type="button" data-act="excel-copy">Excel用のURLをコピー</button></li>
+          <li>Excelで新しいブックを開き、「データ」→「Webから」に貼り付けて「OK」(「匿名」で「接続」)</li>
+          <li>出てきた表を確かめて「読み込み」。文字化けしていたら「ファイルの元の形式」を「65001: Unicode (UTF-8)」にする</li>
+          <li>表を右クリック →「テーブル」→「外部データのプロパティ」→ ⚙(クエリのプロパティ)で「ファイルを開くときにデータを更新する」にチェック(「定期的に更新する」にもチェックすると、開いている間も○分ごとに新しくなる)</li>
+        </ol>
+        <p class="muted small">合否などはスプレッドシートの「名簿」シートに書いてください(Excel側で書くと、更新したときに消えます)。このURLは部のスタッフ以外に教えないでください。</p>
       </div>
       <div class="card">
         <h2>部員と共有・バックアップ</h2>
