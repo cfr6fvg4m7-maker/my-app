@@ -324,3 +324,30 @@ test('申込ページ: 送れなかったときは「LINEで送る」を出す',
   await expect(page.locator('#line')).toBeVisible();
   await expect(page.locator('#done')).toBeHidden();
 });
+
+test('つなぐリンク: パソコンなどほかの端末で開くと、同じ申込を受け取れる', async ({ page, browser }) => {
+  const g = fakeGas('k999');
+  g.post(APPLY);
+  const route = async (r) => {
+    const req = r.request();
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(new URL(req.url()).searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  };
+  await open(page, { set: { ...SET, gas: GAS, key: 'k999', lastRecv: 1 } });
+  const link = await page.evaluate(() => window.__kanyu.joinLink());
+  expect(link).toMatch(/\/kanyu\/#join=/);
+
+  // 別の端末(何も設定していない)
+  const ctx = await browser.newContext({ baseURL: 'http://localhost:8765', viewport: { width: 1200, height: 800 } });
+  const pc = await ctx.newPage();
+  await pc.clock.install({ time: NOW });
+  await pc.route(GAS + '*', route);
+  pc.on('dialog', (d) => d.accept());
+  await pc.goto(link.replace('http://localhost:8765', ''));
+  await expect(pc.locator('#toast')).toContainText('新しい申込 1件: 山本 大地');
+  expect(pc.url()).not.toContain('join');
+  const saved = await pc.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(saved.set).toMatchObject({ gas: GAS, key: 'k999', club: '〇〇大学サッカー部', lastRecv: 1 });
+  expect(saved.people.map((p) => p.name)).toEqual(['山本 大地']);
+  await ctx.close();
+});

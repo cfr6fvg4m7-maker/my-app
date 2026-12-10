@@ -189,6 +189,28 @@ function renderRecv() {
     : '自動で受け取るには、設定の「申込を自動で受け取る」を1回だけ行ってください。';
   $('#btn-recv').textContent = on ? '申込を受け取る' : '自動で受け取る設定へ';
 }
+// ほかの端末(パソコン・スタッフのスマホ)を同じスプレッドシートにつなぐリンク。
+// 中身は # の後ろに入れるので、公開ページのサーバーには送られない
+const JOIN_SET = ['club', 'me', 'place', 'time', 'meet', 'bring', 'staff', 'dates'];
+function joinLink() {
+  const d = { gas: S.set.gas.trim(), key: S.set.key };
+  for (const k of JOIN_SET) if (S.set[k]) d[k] = S.set[k];
+  return location.href.split('#')[0].split('?')[0] + '#join=' + encodeURIComponent(JSON.stringify(d));
+}
+function checkJoin() {
+  const m = location.hash.match(/^#join=(.+)$/);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  let d = null;
+  try { d = JSON.parse(decodeURIComponent(m[1])); } catch (e) { d = null; }
+  if (!d || !gasOk(d.gas) || !d.key) { alert('リンクが途中で切れているようです。もう一度コピーして開いてください。'); return; }
+  if (S.set.gas === d.gas && S.set.key === d.key) { toast('この端末はもうつながっています'); return; }
+  if (!confirm('この端末でも申込を受け取るようにしますか?(これまでの申込もまとめて入ります)')) return;
+  for (const k of JOIN_SET) if (d[k] && !S.set[k]) S.set[k] = d[k];
+  S.set.gas = d.gas; S.set.key = d.key; S.set.lastRecv = 0;
+  save(); fillSettings(); render();
+  toast('つなぎました。申込を受け取っています…');
+}
 async function gasCode() {
   const res = await fetch('gas.js', { cache: 'no-cache' });
   return (await res.text()).replace('__KEY__', S.set.key);
@@ -568,6 +590,8 @@ document.addEventListener('click', async (e) => {
     case 'tpl-reset': if (confirm('ひな形を最初の文面に戻しますか?(追加・変更したものは消えます)')) { S.tpls = DEFAULT_TPLS.map((x) => ({ ...x })); save(); renderTpls(); renderMsgSelects(); fillMsg(); } break;
     case 'paste-apply': pasteApply(); break;
     case 'recv': receive(true); break;
+    case 'join-copy': if (gasOk(S.set.gas)) copy(joinLink()); else toast('先に上の手順でつないでください'); break;
+    case 'join-line': if (gasOk(S.set.gas)) openLine('勧誘ノートで申込を受け取るためのリンクです(部のスタッフ用。高校生には送らないでください)\n' + joinLink()); else toast('先に上の手順でつないでください'); break;
     case 'gas-copy': try { await copy(await gasCode()); } catch (err) { alert('コードを読み込めませんでした。ネットにつながっているか確かめてください。'); } break;
     case 'gas-test': {
       const msg = $('#gas-msg');
@@ -590,8 +614,9 @@ document.addEventListener('click', async (e) => {
 fillSettings();
 render();
 renderRecv();
+checkJoin();
 receive(false);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') receive(false); });
 if (S.people.length === 0 && !S.set.club) toast('まず「⚙ 設定」で部名・自分の名前・練習場所を入れてください');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-window.__kanyu = { parseApply, applyUrl, fullSummary, receive };
+window.__kanyu = { parseApply, applyUrl, fullSummary, receive, joinLink };
