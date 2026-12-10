@@ -141,7 +141,7 @@ function doGet(e) {
 // ---------- スプレッドシートのメニュー「勧誘」 ----------
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('勧誘')
-    .addItem('名簿・部員シートを作る', 'setup')
+    .addItem('名簿・部員シートを作る(これまでの申込も名簿に入れる)', 'setup')
     .addItem('出身校が同じ部員を入れる(空いているところだけ)', 'fillSameMembers')
     .addItem('名簿の番号・線・色を整える', 'tidyRoster')
     .addToUi();
@@ -150,6 +150,27 @@ function setup() {
   members_();
   roster_();
   sheet_();
+  return copyApplies();
+}
+// 「申込」シートにあって「名簿」にまだない申込を、名簿に足す(受付日時で見分ける)
+function copyApplies() {
+  const ro = roster_();
+  const atCol = X + EXTRA.length - 1; // 名簿の「受付日時」の列
+  const n = ro.getLastRow() - 1;
+  const have = {};
+  if (n > 0) ro.getRange(2, atCol, n, 1).getValues().forEach((r) => { if (r[0]) have[new Date(r[0]).getTime()] = true; });
+  let count = 0;
+  sheet_().getDataRange().getValues().slice(1).forEach((r) => {
+    const at = r[1];
+    if (!at || have[new Date(at).getTime()]) return;
+    const text = String(r[r.length - 1]);
+    const f = {};
+    COLS.forEach((c) => { f[c] = field_(text, c); });
+    if (!f['名前']) return;
+    addRoster_(f, at);
+    count++;
+  });
+  return count;
 }
 // 名簿の「出身校が同じ部員」が空の行に入れる(手で貼り付けた行は「出身チーム」を出身校として探す)
 function fillSameMembers() {
