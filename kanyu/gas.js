@@ -3,6 +3,7 @@
 //   出身校が同じ部員・備考)だけで1行ずつ足す。「ファイル → ダウンロード → Microsoft Excel」でExcelにできる
 // - 「部員」シートに部員の出身校を書いておくと、「出身校が同じ部員」を自動で入れる
 // - 「申込」シートには届いた文章をそのまま残し、勧誘ノート(合言葉 KEY を知っているアプリ)にだけ渡す
+// - 勧誘ノートの中身(名簿・練習日など)を隠しシート「アプリ」に置き、パソコンとスマホで同じにする
 // アプリの「受け取り用のコードをコピー」で、KEY が入った状態でコピーされる。
 const KEY = '__KEY__';
 const SHEET = '申込';
@@ -105,7 +106,9 @@ function addRoster_(f) {
 
 // 申込ページから(誰でも送れる)
 function doPost(e) {
-  const text = String((e && e.postData && e.postData.contents) || '').slice(0, 5000);
+  const raw = String((e && e.postData && e.postData.contents) || '');
+  if (raw.charAt(0) === '{') return syncPost_(raw);
+  const text = raw.slice(0, 5000);
   if (!/申込】/.test(text) || !field_(text, '名前')) return out_({ ok: false, error: 'form' });
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -129,10 +132,50 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.key !== KEY) return out_({ ok: false, error: 'key' });
   if (p.format === 'csv') return rosterCsv_();
+  if (p.sync) return out_(syncGet_());
   const after = Number(p.after || 0);
   const rows = sheet_().getDataRange().getValues().slice(1);
   const items = rows.filter((r) => Number(r[0]) > after).map((r) => ({ id: Number(r[0]), at: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), text: String(r[r.length - 1]).replace(/^'/, '') }));
   return out_({ ok: true, items: items });
+}
+
+// ---------- 勧誘ノートの中身をパソコン・スマホで同じにする(合言葉が合うときだけ) ----------
+// 中身(JSON)は隠しシート「アプリ」に入れる(1つのマスに入る文字数に限りがあるので分けて入れる)。
+// rev は保存するたびに1つ増える番号。アプリは読んだときの rev を付けて送り、その間にほかの端末が保存していたら断る
+const APP = 'アプリ';
+const CHUNK = 40000;
+function syncGet_() {
+  const rev = Number(PropertiesService.getScriptProperties().getProperty('rev') || 0);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(APP);
+  if (!rev || !sh || !sh.getLastRow()) return { ok: true, rev: rev, data: null };
+  const text = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map((r) => String(r[0])).join('');
+  return { ok: true, rev: rev, data: JSON.parse(text) };
+}
+function syncPost_(raw) {
+  let j;
+  try { j = JSON.parse(raw); } catch (err) { return out_({ ok: false, error: 'json' }); }
+  if (j.key !== KEY) return out_({ ok: false, error: 'key' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const rev = Number(props.getProperty('rev') || 0);
+    if (Number(j.rev) !== rev) return out_({ ok: false, error: 'rev', rev: rev });
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sh = ss.getSheetByName(APP);
+    if (!sh) { sh = ss.insertSheet(APP); sh.hideSheet(); }
+    const text = JSON.stringify(j.data);
+    const parts = [];
+    for (let i = 0; i < text.length; i += CHUNK) parts.push([text.slice(i, i + CHUNK)]);
+    sh.clear();
+    const range = sh.getRange(1, 1, parts.length, 1);
+    range.setNumberFormat('@'); // 文字のまま入れる(「=」で始まっても式にしない)
+    range.setValues(parts);
+    props.setProperty('rev', String(rev + 1));
+    return out_({ ok: true, rev: rev + 1 });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // Excel の「データ → Webから」で読む用: 名簿シートを CSV で(先頭に BOM を付けて UTF-8 と分かるように)

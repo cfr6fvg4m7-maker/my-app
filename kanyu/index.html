@@ -35,6 +35,7 @@
       <div class="card">
         <h2>練習体験・入部の申込</h2>
         <p class="muted small" id="recv-state"></p>
+        <p class="msg small" id="sync-state" hidden></p>
         <div class="row">
           <button class="btn primary" type="button" id="btn-recv" data-act="recv">申込を受け取る</button>
           <button class="btn" type="button" data-act="goto-share">申込ページを送る</button>
@@ -115,10 +116,15 @@
         <h2>練習参加の申込ページ</h2>
         <p class="muted small">高校生に送る申込フォームのリンクです。送られた申込はスプレッドシートに自動で入ります(スプレッドシートとつながっていないときは、LINEで送られます)。</p>
         <div class="field">参加できる日(高校生はこの中から選びます)
+          <div class="row"><input type="date" id="d-date" aria-label="日にち"></div>
           <div class="row">
-            <input type="date" id="d-date" aria-label="日にち" style="flex:2">
-            <input type="time" id="d-time" aria-label="時間" style="flex:1">
-            <button class="btn primary" type="button" data-act="date-add">追加</button>
+            <input type="time" id="d-time" aria-label="始まる時間" style="flex:1;min-width:0">
+            <span>〜</span>
+            <input type="time" id="d-end" aria-label="終わる時間" style="flex:1;min-width:0">
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="d-tbd"> 時間未定</label>
+            <button class="btn primary" type="button" data-act="date-add" style="margin-left:auto">追加</button>
           </div>
           <div class="chips" id="d-list"></div>
           <textarea id="s-dates" hidden></textarea>
@@ -143,6 +149,14 @@
         <div class="row"><button class="btn primary" type="button" data-act="gas-test">つながるか確かめる</button></div>
         <p id="gas-msg" class="msg" role="status"></p>
         <p class="muted small">つながったら、申込ページのリンクを送り直してください(新しいリンクだと、申込がここに届きます)。申込を見られるのは、合言葉が入ったこのアプリと、スプレッドシートの持ち主だけです。</p>
+        <h3 id="code-up">コードを新しくする(パソコンとスマホで同じ中身にする)</h3>
+        <p class="muted small">名簿・練習の予定・練習日などを、パソコンとスマホで同じにするには、スプレッドシートのコードを1回だけ新しくします(1台で行えばOK)。</p>
+        <ol class="steps small">
+          <li><button class="btn small" type="button" data-act="gas-copy">新しいコードをコピー</button></li>
+          <li>スプレッドシートの「拡張機能」→「Apps Script」を開き、書いてある文字を全部消して貼り付けて保存(💾)</li>
+          <li>右上の「デプロイ」→「デプロイを管理」→ ✏(編集)→「バージョン」を<b>新バージョン</b>にして「デプロイ」(URLは変わりません)</li>
+          <li>このアプリを開き直すと、上の「練習体験・入部の申込」に「パソコン・スマホで同じ中身になります」と出ます</li>
+        </ol>
         <h3>パソコン・ほかのスタッフのスマホでも受け取る</h3>
         <p class="muted small">つながったあと、下のリンクをその端末で開くだけで、同じ申込が入るようになります(コードの貼り直しはいりません)。合言葉が入っているので、部のスタッフ以外には送らないでください。</p>
         <div class="row">
