@@ -33,8 +33,8 @@
         <p class="muted small" id="home-sum"></p>
       </div>
       <div class="card">
-        <h2>練習参加の申込</h2>
-        <p class="muted small">高校生から届いた「【練習参加申込】」のLINEをコピーして取り込むと、名簿と練習の予定に入ります。</p>
+        <h2>練習体験・入部の申込</h2>
+        <p class="muted small">高校生から届いた「【練習体験・入部申込】」のLINEをコピーして取り込むと、名簿と練習の予定に入ります。</p>
         <div class="row">
           <button class="btn primary" type="button" data-act="paste-apply">コピーした申込を取り込む</button>
           <button class="btn" type="button" data-act="goto-share">申込ページを送る</button>
@@ -143,21 +143,34 @@
     <form id="f-person" method="dialog">
       <h2 id="p-title">高校生を追加</h2>
       <label class="field">名前<input type="text" name="name" required></label>
-      <label class="field">ふりがな<input type="text" name="kana"></label>
+      <label class="field">フリガナ<input type="text" name="kana"></label>
       <div class="two">
-        <label class="field">高校<input type="text" name="school"></label>
+        <label class="field">3種所属<input type="text" name="team3"></label>
+        <label class="field">2種所属<input type="text" name="team2"></label>
+      </div>
+      <div class="two">
+        <label class="field">出身高校<input type="text" name="school"></label>
+        <label class="field">出身中学<input type="text" name="jhs"></label>
+      </div>
+      <div class="two">
+        <label class="field">身長<input type="text" name="height" placeholder="例: 175cm"></label>
+        <label class="field">体重<input type="text" name="weight" placeholder="例: 68kg"></label>
+      </div>
+      <div class="two">
         <label class="field">学年
           <select name="grade"><option>高3</option><option>高2</option><option>高1</option><option>中3</option><option>既卒</option></select>
         </label>
+        <label class="field">希望ポジション<input type="text" name="pos" list="pos-list"></label>
       </div>
+      <datalist id="pos-list"><option value="GK"><option value="DF"><option value="MF"><option value="FW"></datalist>
       <div class="two">
-        <label class="field">ポジション
-          <select name="pos"><option value="">-</option><option>GK</option><option>DF</option><option>MF</option><option>FW</option></select>
-        </label>
-        <label class="field">入試
-          <select name="route"><option value="">未定</option><option>スポーツ推薦</option><option>指定校推薦</option><option>総合型選抜</option><option>一般入試</option><option>合格済み</option></select>
-        </label>
+        <label class="field">希望学部<input type="text" name="faculty"></label>
+        <label class="field">入試方法<input type="text" name="route" list="route-list"></label>
       </div>
+      <datalist id="route-list"><option value="スポーツ推薦"><option value="指定校推薦"><option value="総合型選抜"><option value="学校推薦型選抜"><option value="一般入試"><option value="未定"></datalist>
+      <label class="field">緊急連絡先<input type="text" name="emergency"></label>
+      <label class="field">申込<input type="text" name="kind" list="kind-list"></label>
+      <datalist id="kind-list"><option value="練習体験"><option value="入部希望"></datalist>
       <label class="field">状況<select name="status" id="p-status"></select></label>
       <label class="field">連絡先(LINE名・電話・メール)<input type="text" name="contact"></label>
       <label class="field">高校の監督・紹介してくれた人<input type="text" name="via"></label>

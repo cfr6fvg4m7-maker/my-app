@@ -25,15 +25,28 @@ test('申込ページで入力 → LINEの文章 → アプリに取り込むと
   await page.goto(url);
   await expect(page.locator('#club')).toHaveText('〇〇大学サッカー部');
   await expect(page.locator('#dates label')).toHaveCount(2);
+  await page.locator('label', { hasText: '入部希望' }).click();
   await page.fill('[name=name]', '鈴木 一郎');
-  await page.fill('[name=kana]', 'すずき いちろう');
+  await page.fill('[name=kana]', 'スズキ イチロウ');
+  await page.fill('[name=team3]', '〇〇FC U-15');
+  await page.fill('[name=team2]', '△△高校サッカー部');
   await page.fill('[name=school]', '△△高校');
-  await page.selectOption('[name=pos]', 'FW');
+  await page.fill('[name=jhs]', '□□中学校');
+  await page.fill('[name=height]', '176');
+  await page.fill('[name=weight]', '68');
+  await page.locator('#pos label', { hasText: 'FW' }).click();
+  await page.locator('#pos label', { hasText: 'MF' }).click();
+  await page.fill('[name=emergency]', '母 090-1111-2222');
+  await page.fill('[name=faculty]', '経営学部');
+  await page.selectOption('[name=route]', '総合型選抜');
   await page.locator('#dates label', { hasText: '12/19(土)' }).click();
-  await page.fill('[name=note]', '推薦を考えています');
+  await page.fill('[name=note]', '寮はありますか');
   const [req] = await Promise.all([page.waitForRequest('https://line.me/**'), page.click('button[type=submit]')]);
   const text = decodeURIComponent(new URL(req.url()).searchParams.get('text'));
-  expect(text).toContain('【練習参加申込】〇〇大学サッカー部');
+  expect(text).toContain('【練習体験・入部申込】〇〇大学サッカー部');
+  expect(text).toContain('申込: 入部希望');
+  expect(text).toContain('身長: 176cm');
+  expect(text).toContain('希望ポジション: MF・FW');
   expect(text).toContain('希望日: 2026/12/19(土) 9:00');
 
   // 部長側: コピーした申込を取り込む
@@ -45,7 +58,7 @@ test('申込ページで入力 → LINEの文章 → アプリに取り込むと
   await expect(view.locator('h2')).toContainText('鈴木 一郎');
   await expect(view.locator('h2 .badge')).toHaveText('練習参加予定');
   await expect(view).toContainText('△△高校');
-  await expect(view).toContainText('推薦を考えています');
+  for (const t of ['入部希望', 'スズキ イチロウ', '〇〇FC U-15', '△△高校サッカー部', '□□中学校', '176cm', '68kg', 'MF・FW', '母 090-1111-2222', '経営学部', '総合型選抜', '寮はありますか']) await expect(view).toContainText(t);
   await view.locator('[data-act="close-view"]').click();
 
   // 同じ申込をもう一度取り込んでも、人も予定も増えない
@@ -54,6 +67,7 @@ test('申込ページで入力 → LINEの文章 → アプリに取り込むと
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
   expect(saved.people).toHaveLength(1);
   expect(saved.visits).toHaveLength(1);
+  expect(saved.people[0]).toMatchObject({ kana: 'スズキ イチロウ', team3: '〇〇FC U-15', team2: '△△高校サッカー部', school: '△△高校', jhs: '□□中学校', height: '176cm', weight: '68kg', pos: 'MF・FW', emergency: '母 090-1111-2222', faculty: '経営学部', route: '総合型選抜', kind: '入部希望' });
   expect(saved.visits[0]).toMatchObject({ date: '2026-12-19', time: '9:00', state: 'plan' });
 
   await page.locator('.tabbar [data-tab="prac"]').click();
@@ -67,7 +81,8 @@ test('高校生を追加 → 連絡文(ひな形に名前・日付が入る) →
   const f = page.locator('#f-person');
   await f.locator('[name=name]').fill('田中 健太');
   await f.locator('[name=school]').fill('□□高校');
-  await f.locator('[name=pos]').selectOption('DF');
+  await f.locator('[name=pos]').fill('DF');
+  await f.locator('[name=team2]').fill('□□高校サッカー部');
   await f.locator('button[value=save]').click();
   const view = page.locator('#dlg-view');
   await expect(view.locator('h2')).toContainText('田中 健太');
