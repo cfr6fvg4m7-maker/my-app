@@ -591,6 +591,11 @@ document.addEventListener('click', async (e) => {
     case 'paste-apply': pasteApply(); break;
     case 'recv': receive(true); break;
     case 'join-copy': if (gasOk(S.set.gas)) copy(joinLink()); else toast('先に上の手順でつないでください'); break;
+    case 'excel-copy': {
+      if (!gasOk(S.set.gas)) { toast('先に上の手順でつないでください'); break; }
+      const u = new URL(S.set.gas.trim()); u.searchParams.set('key', S.set.key); u.searchParams.set('format', 'csv');
+      copy(u.toString()); break;
+    }
     case 'join-line': if (gasOk(S.set.gas)) openLine('勧誘ノートで申込を受け取るためのリンクです(部のスタッフ用。高校生には送らないでください)\n' + joinLink()); else toast('先に上の手順でつないでください'); break;
     case 'gas-copy': try { await copy(await gasCode()); } catch (err) { alert('コードを読み込めませんでした。ネットにつながっているか確かめてください。'); } break;
     case 'gas-test': {

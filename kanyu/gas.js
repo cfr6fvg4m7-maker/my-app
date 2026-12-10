@@ -128,10 +128,20 @@ function doPost(e) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.key !== KEY) return out_({ ok: false, error: 'key' });
+  if (p.format === 'csv') return rosterCsv_();
   const after = Number(p.after || 0);
   const rows = sheet_().getDataRange().getValues().slice(1);
   const items = rows.filter((r) => Number(r[0]) > after).map((r) => ({ id: Number(r[0]), at: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), text: String(r[r.length - 1]).replace(/^'/, '') }));
   return out_({ ok: true, items: items });
+}
+
+// Excel の「データ → Webから」で読む用: 名簿シートを CSV で(先頭に BOM を付けて UTF-8 と分かるように)
+function rosterCsv_() {
+  const rows = roster_().getDataRange().getDisplayValues().map((r) => r.slice(0, MAIN.length));
+  if (rows.length) rows[0][0] = 'No.';
+  const q = (v) => (/[",\n\r]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const csv = rows.filter((r, i) => i === 0 || r.some((v) => String(v).trim())).map((r) => r.map(q).join(',')).join('\r\n');
+  return ContentService.createTextOutput('\ufeff' + csv).setMimeType(ContentService.MimeType.CSV);
 }
 
 // ---------- スプレッドシートのメニュー「勧誘」 ----------
