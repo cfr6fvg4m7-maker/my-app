@@ -9,13 +9,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # プルリクエストで変えたファイルから、動かすテストを決める(tests/pick.js)。それ以外(push)は全部
+      - name: 動かすテストを決める
+        id: pick
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+            echo "変えたファイル:"; echo "$files"
+            t=$(echo "$files" | node tests/pick.js)
+          else
+            t=ALL
+          fi
+          [ "$t" = ALL ] && t=""  && all=1 || all=0
+          echo "動かすテスト: ${t:-（なし）} 全部=$all"
+          echo "tests=$t" >> "$GITHUB_OUTPUT"
+          echo "all=$all" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
+        if: steps.pick.outputs.all == '1' || steps.pick.outputs.tests != ''
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.pick.outputs.all == '1' || steps.pick.outputs.tests != ''
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+        if: steps.pick.outputs.all == '1' || steps.pick.outputs.tests != ''
+      - run: npx playwright test ${{ steps.pick.outputs.tests }}
+        if: steps.pick.outputs.all == '1' || steps.pick.outputs.tests != ''
 
   # テストに合格したら、Claude の作業ブランチ(claude/...)から公開ブランチへのプルリクエストを自動でマージし、
   # GitHub Pages に反映されたところまで確かめる(持ち主の了承済み。CLAUDE.md 参照)。
