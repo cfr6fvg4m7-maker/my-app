@@ -1,6 +1,6 @@
 // 勧誘ノートの申込を受け取る Google Apps Script(Googleスプレッドシートの「拡張機能 → Apps Script」に貼り付けて使う)。
 // - 申込ページから届いた申込を「名簿」シートに、部の名簿と同じ形(氏名・ふりがな・出身チーム・ポジション・志望学部・合否・
-//   出身校が同じ部員・備考)で1行ずつ足す。「ファイル → ダウンロード → Microsoft Excel」でExcelにできる
+//   出身校が同じ部員・備考)だけで1行ずつ足す。「ファイル → ダウンロード → Microsoft Excel」でExcelにできる
 // - 「部員」シートに部員の出身校を書いておくと、「出身校が同じ部員」を自動で入れる
 // - 「申込」シートには届いた文章をそのまま残し、勧誘ノート(合言葉 KEY を知っているアプリ)にだけ渡す
 // アプリの「受け取り用のコードをコピー」で、KEY が入った状態でコピーされる。
@@ -9,10 +9,8 @@ const SHEET = '申込';
 const ROSTER = '名簿';
 const MEMBERS = '部員';
 const COLS = ['申込', '名前', 'フリガナ', '3種所属', '2種所属', '出身高校', '出身中学', '身長', '体重', '希望ポジション', '緊急連絡先', '希望学部', '入試方法', '希望日', 'ひとこと'];
-// 名簿: A〜I が部の名簿の形、J は空ける、K から右は申込の細かい内容
+// 名簿: 部の名簿と同じ列だけ(身長・体重・緊急連絡先などは「申込」シートにある)
 const MAIN = ['', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考'];
-const EXTRA = ['出身高校', '出身中学', '3種所属', '身長', '体重', '緊急連絡先', '入試方法', '申込', '希望日', '受付日時'];
-const X = MAIN.length + 2; // EXTRA の最初の列(K)
 const FACULTY_COLORS = [['教育', '#e4d7f5'], ['経営', '#dde8f6'], ['国際', '#fde9c8'], ['人間科学', '#e2efda']];
 
 function sheet_() {
@@ -41,12 +39,10 @@ function roster_() {
   let sh = ss.getSheetByName(ROSTER);
   if (!sh) {
     sh = ss.insertSheet(ROSTER, 0);
-    sh.appendRow(MAIN.concat([''], EXTRA));
+    sh.appendRow(MAIN);
     sh.setFrozenRows(1);
     sh.getRange(1, 1, 1, MAIN.length).setFontWeight('bold').setHorizontalAlignment('center');
-    sh.getRange(1, X, 1, EXTRA.length).setFontWeight('bold').setHorizontalAlignment('center').setBackground('#eeeeee');
     [30, 110, 150, 170, 100, 170, 80, 140, 260].forEach((w, i) => sh.setColumnWidth(i + 1, w));
-    sh.setColumnWidth(MAIN.length + 1, 20);
     setRules_(sh);
   }
   return sh;
@@ -94,7 +90,7 @@ function shortDates_(s) {
   const m = String(s || '').match(/\d{4}\/\d{1,2}\/\d{1,2}/g);
   return m ? m.map((d) => d.replace(/^\d{4}\//, '')).join('・') + '参加希望' : '';
 }
-function addRoster_(f, at) {
+function addRoster_(f) {
   const sh = roster_();
   const r = sh.getLastRow() + 1;
   const pos = f['希望ポジション'].replace(/・/g, ', ');
@@ -102,8 +98,7 @@ function addRoster_(f, at) {
   const note = [route, f['3種所属'] ? (/U-?15|ジュニアユース|中学/i.test(f['3種所属']) ? '' : 'U-15 ') + f['3種所属'] : '', shortDates_(f['希望日']), f['ひとこと']].filter(String).join('、');
   const main = [r - 1, f['名前'], f['フリガナ'], f['2種所属'] || f['出身高校'], pos, f['希望学部'], '',
     sameMembers_(f['出身高校'], f['出身中学'], f['3種所属']), note];
-  const extra = [f['出身高校'], f['出身中学'], f['3種所属'], f['身長'], f['体重'], f['緊急連絡先'], f['入試方法'], f['申込'], f['希望日'], at];
-  sh.appendRow(main.map(safe_).concat([''], extra.map(safe_)));
+  sh.appendRow(main.map(safe_));
   sh.getRange(r, 1, 1, MAIN.length).setBorder(true, true, true, true, true, true);
   sh.getRange(r, 1).setHorizontalAlignment('center');
 }
@@ -121,7 +116,8 @@ function doPost(e) {
     const f = {};
     COLS.forEach((c) => { f[c] = field_(text, c); });
     sh.appendRow([id, at].concat(COLS.map((c) => safe_(f[c])), [safe_(text)]));
-    addRoster_(f, at);
+    addRoster_(f);
+    PropertiesService.getScriptProperties().setProperty('copied', String(id));
     return out_({ ok: true, id: id });
   } finally {
     lock.releaseLock();
@@ -152,36 +148,33 @@ function setup() {
   sheet_();
   return copyApplies();
 }
-// 「申込」シートにあって「名簿」にまだない申込を、名簿に足す(受付日時で見分ける)
+// 「申込」シートの申込のうち、まだ名簿に足していないもの(番号で覚えておく)を名簿に足す
 function copyApplies() {
-  const ro = roster_();
-  const atCol = X + EXTRA.length - 1; // 名簿の「受付日時」の列
-  const n = ro.getLastRow() - 1;
-  const have = {};
-  if (n > 0) ro.getRange(2, atCol, n, 1).getValues().forEach((r) => { if (r[0]) have[new Date(r[0]).getTime()] = true; });
-  let count = 0;
+  const props = PropertiesService.getScriptProperties();
+  const done = Number(props.getProperty('copied') || 0);
+  let last = done, count = 0;
   sheet_().getDataRange().getValues().slice(1).forEach((r) => {
-    const at = r[1];
-    if (!at || have[new Date(at).getTime()]) return;
+    const id = Number(r[0]);
+    if (!(id > done)) return;
     const text = String(r[r.length - 1]);
     const f = {};
     COLS.forEach((c) => { f[c] = field_(text, c); });
-    if (!f['名前']) return;
-    addRoster_(f, at);
-    count++;
+    if (f['名前']) { addRoster_(f); count++; }
+    last = Math.max(last, id);
   });
+  props.setProperty('copied', String(last));
   return count;
 }
-// 名簿の「出身校が同じ部員」が空の行に入れる(手で貼り付けた行は「出身チーム」を出身校として探す)
+// 名簿の「出身校が同じ部員」が空の行に入れる(「出身チーム」を出身校・チームとして探す)
 function fillSameMembers() {
   const sh = roster_();
   const n = sh.getLastRow() - 1;
   if (n < 1) return 0;
-  const rows = sh.getRange(2, 1, n, X + 2).getValues();
+  const rows = sh.getRange(2, 1, n, MAIN.length).getValues();
   let count = 0;
   rows.forEach((r, i) => {
     if (!String(r[1] || '').trim() || String(r[7] || '').trim()) return;
-    const v = sameMembers_(r[X - 1] || r[3], r[X], r[X + 1]);
+    const v = sameMembers_(r[3], '', '');
     if (v) { sh.getRange(i + 2, 8).setValue(v); count++; }
   });
   return count;

@@ -213,7 +213,9 @@ function fakeGas(key) {
     SpreadsheetApp: new Proxy({}, { get: (t, k) => (k === 'getActiveSpreadsheet' ? () => ss : noop) }),
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType: () => ({ body: t }) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
   };
+  const props = {};
   const code = fs.readFileSync(path.join(__dirname, '..', 'kanyu', 'gas.js'), 'utf8').replace('__KEY__', key);
   vm.runInNewContext(code + '\nthis.doGet = doGet; this.doPost = doPost; this.setup = setup; this.fillSameMembers = fillSameMembers; this.tidyRoster = tidyRoster; this.copyApplies = copyApplies;', ctx);
   return {
@@ -251,10 +253,10 @@ test('gas.js: 名簿シートに部の名簿の形で足し、出身校が同じ
     '緊急連絡先: 母 090', '希望学部: 経営学部 経営学科', '入試方法: 公募型推薦', '希望日: 2026/12/19(土) 9:00、2026/12/26(土) 9:00', 'ひとこと: よろしく'].join('\n');
   expect(g.post(text).ok).toBe(true);
   const ro = g.sheets['名簿'].rows;
-  expect(ro[0].slice(0, 9)).toEqual(['', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考']);
-  expect(ro[1].slice(0, 9)).toEqual([1, '窪田 颯輔', 'くぼた そうすけ', '大宮東高校', 'MF, ST', '経営学部 経営学科', '',
+  expect(ro[0]).toEqual(['', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考']);
+  expect(ro[1]).toEqual([1, '窪田 颯輔', 'くぼた そうすけ', '大宮東高校', 'MF, ST', '経営学部 経営学科', '',
     '吉村、石塚、名和(U-15)、森田(中学校)', '公募型推薦、浦和レッズ U-15、12/19・12/26参加希望、よろしく']);
-  expect(ro[1].slice(10, 16)).toEqual(['大宮東高校', '〇〇中学', '浦和レッズ U-15', '176cm', '68kg', '母 090']);
+  expect(g.rows[1]).toContain('母 090'); // 細かい内容は「申込」シートに
 
   // 手で貼り付けた行(出身チームだけ)にも、空いているところだけ入れる
   ro.push([2, '手入力', '', '大宮東高校', '', '', '', '', ''], [3, '書いてある', '', '大宮東高校', '', '', '', '自分で書いた', '']);
