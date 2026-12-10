@@ -24,7 +24,9 @@ const DEFAULT_TPLS = [
   { id: 't6', name: '合格おめでとう', body: '{名前}さん\n\n合格おめでとうございます🎉 {部名}の{差出人}です。\n4月から一緒にサッカーができるのを部員一同楽しみにしています!\n入部の手続きや、春休み中の練習参加について、あらためて連絡します。' },
 ];
 
+const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 let S = load();
+if (!S.set.key) { S.set.key = newKey(); }
 let tab = 'home';
 let filter = 'active';
 
@@ -34,7 +36,7 @@ function load() {
   return {
     people: d.people || [], visits: d.visits || [],
     tpls: d.tpls || DEFAULT_TPLS.map((t) => ({ ...t })),
-    set: { club: '', me: '', place: '', time: '', meet: '', bring: 'スパイク・トレーニングシューズ・すね当て・飲み物・着替え', staff: '', dates: '', ...(d.set || {}) },
+    set: { club: '', me: '', place: '', time: '', meet: '', bring: 'スパイク・トレーニングシューズ・すね当て・飲み物・着替え', staff: '', dates: '', gas: '', key: '', lastRecv: 0, ...(d.set || {}) },
   };
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
@@ -98,6 +100,7 @@ function applyUrl() {
   if (S.set.club) p.set('c', S.set.club);
   if (S.set.me) p.set('f', S.set.me);
   if (S.set.place) p.set('p', S.set.place);
+  if (gasOk(S.set.gas)) p.set('u', S.set.gas.trim());
   const ds = parseDates(S.set.dates).filter((d) => d.date >= today());
   if (ds.length) p.set('d', ds.map((d) => d.date + (d.time ? '_' + d.time : '')).join(','));
   u.search = p.toString();
@@ -121,9 +124,9 @@ function parseApply(text) {
   a.kana = a.kana || get('ふりがな'); a.school = a.school || get('高校'); a.pos = a.pos || get('ポジション'); a.grade = get('学年');
   return a;
 }
-function importApply(text) {
+function importApply(text, quiet) {
   const a = parseApply(text);
-  if (!a) { alert('「【練習体験・入部申込】」の文章が見つかりませんでした。高校生から届いたLINEの文章を全部コピーしてから押してください。'); return; }
+  if (!a) { if (quiet) return null; alert('「【練習体験・入部申込】」の文章が見つかりませんでした。高校生から届いたLINEの文章を全部コピーしてから押してください。'); return; }
   let p = S.people.find((x) => norm(x.name) === norm(a.name) && (!x.school || !a.school || norm(x.school) === norm(a.school)));
   const isNew = !p;
   if (!p) { p = { id: uid(), name: a.name, status: 'lead', created: today(), log: [] }; S.people.push(p); }
@@ -139,8 +142,56 @@ function importApply(text) {
   advance(p, a.dates.length ? 'visit' : 'contact');
   if (!p.next) p.next = today();
   save(); render();
+  if (quiet) return p;
   toast(`${p.name}さんの申込を${isNew ? '追加' : '取り込み'}しました` + (added.length ? `(${added.join('、')})` : ''));
   openView(p.id);
+  return p;
+}
+
+// ---------- 申込の自動受け取り(Googleスプレッドシート + Apps Script。kanyu/gas.js) ----------
+const gasOk = (u) => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(String(u || '').trim());
+async function gasGet(after) {
+  const u = new URL(S.set.gas.trim());
+  u.searchParams.set('key', S.set.key);
+  u.searchParams.set('after', String(after));
+  const res = await fetch(u.toString());
+  const j = await res.json();
+  if (!j.ok) throw new Error(j.error === 'key' ? '合言葉が合いません(コードをコピーし直して、もう一度デプロイしてください)' : 'エラー');
+  return j.items || [];
+}
+let receiving = false;
+async function receive(manual) {
+  if (!gasOk(S.set.gas) || receiving) { if (manual && !gasOk(S.set.gas)) { showTab('set'); $('#auto').scrollIntoView(); } return; }
+  receiving = true;
+  const btn = $('#btn-recv'); btn.disabled = true;
+  try {
+    const items = await gasGet(S.set.lastRecv || 0);
+    const names = [];
+    for (const it of items.sort((a, b) => a.id - b.id)) {
+      const p = importApply(it.text, true);
+      if (p) names.push(p.name);
+      S.set.lastRecv = Math.max(S.set.lastRecv || 0, it.id);
+    }
+    S.set.lastCheck = new Date().toISOString();
+    save(); render();
+    if (names.length) toast(`新しい申込 ${names.length}件: ${names.join('、')}`);
+    else if (manual) toast('新しい申込はありません');
+  } catch (e) {
+    if (manual) alert('受け取れませんでした: ' + e.message);
+  } finally {
+    receiving = false; btn.disabled = false; renderRecv();
+  }
+}
+function renderRecv() {
+  const on = gasOk(S.set.gas);
+  $('#recv-state').textContent = on
+    ? (S.set.lastCheck ? `申込は自動で受け取ります(最後に確かめた時刻 ${new Date(S.set.lastCheck).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })})` : '申込は自動で受け取ります')
+    : '自動で受け取るには、設定の「申込を自動で受け取る」を1回だけ行ってください。';
+  $('#btn-recv').textContent = on ? '申込を受け取る' : '自動で受け取る設定へ';
+}
+async function gasCode() {
+  const res = await fetch('gas.js', { cache: 'no-cache' });
+  return (await res.text()).replace('__KEY__', S.set.key);
 }
 async function pasteApply() {
   let text = '';
@@ -151,7 +202,7 @@ async function pasteApply() {
 
 // ---------- 画面 ----------
 function render() {
-  renderHome(); renderList(); renderPrac(); renderMsgSelects(); renderTpls();
+  renderHome(); renderList(); renderPrac(); renderMsgSelects(); renderTpls(); renderRecv();
   $('#staff-list').innerHTML = S.set.staff.split(/[、,，\s]+/).filter(Boolean).map((n) => `<option value="${esc(n)}">`).join('');
 }
 
@@ -437,7 +488,7 @@ $('#tpl-list').addEventListener('input', (e) => {
 $('#tpl-list').addEventListener('focusout', () => setTimeout(() => { renderMsgSelects(); }, 0));
 
 // ---------- 設定 ----------
-const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates' };
+const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates', gas: 's-gas' };
 function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); }
 for (const [k, id] of Object.entries(SET_FIELDS)) {
   $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); });
@@ -516,6 +567,16 @@ document.addEventListener('click', async (e) => {
     case 'tpl-del': if (confirm('このひな形を削除しますか?')) { S.tpls = S.tpls.filter((x) => x.id !== id); save(); renderTpls(); renderMsgSelects(); } break;
     case 'tpl-reset': if (confirm('ひな形を最初の文面に戻しますか?(追加・変更したものは消えます)')) { S.tpls = DEFAULT_TPLS.map((x) => ({ ...x })); save(); renderTpls(); renderMsgSelects(); fillMsg(); } break;
     case 'paste-apply': pasteApply(); break;
+    case 'recv': receive(true); break;
+    case 'gas-copy': try { await copy(await gasCode()); } catch (err) { alert('コードを読み込めませんでした。ネットにつながっているか確かめてください。'); } break;
+    case 'gas-test': {
+      const msg = $('#gas-msg');
+      if (!gasOk(S.set.gas)) { msg.textContent = '「https://script.google.com/macros/s/…/exec」の形のURLを貼り付けてください'; msg.className = 'msg err'; break; }
+      msg.textContent = '確かめています…'; msg.className = 'msg';
+      try { const items = await gasGet(0); msg.textContent = `つながりました。これまでの申込 ${items.length}件。申込ページのリンクを送り直してください。`; msg.className = 'msg ok'; receive(false); }
+      catch (err) { msg.textContent = 'つながりませんでした: ' + (err.message === 'Failed to fetch' ? 'URLとデプロイの「アクセスできるユーザー: 全員」を確かめてください' : err.message); msg.className = 'msg err'; }
+      break;
+    }
     case 'goto-share': showTab('set'); $('#share').scrollIntoView(); break;
     case 'share-copy': copy(applyUrl()); break;
     case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
@@ -528,6 +589,9 @@ document.addEventListener('click', async (e) => {
 
 fillSettings();
 render();
+renderRecv();
+receive(false);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') receive(false); });
 if (S.people.length === 0 && !S.set.club) toast('まず「⚙ 設定」で部名・自分の名前・練習場所を入れてください');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-window.__kanyu = { parseApply, applyUrl, fullSummary };
+window.__kanyu = { parseApply, applyUrl, fullSummary, receive };

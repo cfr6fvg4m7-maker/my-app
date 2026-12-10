@@ -20,6 +20,8 @@
     .kind input { width: 20px; height: 20px; margin: 0; }
     .hint { color: var(--muted); font-size: 12px; }
     input[type=number] { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; margin-top: 4px; }
+    .msg { min-height: 1.2em; font-size: 14px; }
+    .msg.err { color: var(--danger); }
     pre { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 10px; font-size: 14px; }
   </style>
 </head>
@@ -56,11 +58,19 @@
       <label class="field">ひとこと・質問<textarea name="note" rows="3" placeholder="例: 寮はありますか?"></textarea></label>
       <p id="place" class="small muted"></p>
       <div class="row">
-        <button class="btn primary" type="submit" style="flex:1">LINEで送る</button>
+        <button class="btn primary" type="submit" id="submit" style="flex:1">LINEで送る</button>
+        <button class="btn" type="button" id="line" hidden>LINEで送る</button>
         <button class="btn" type="button" id="copy">コピー</button>
       </div>
-      <p class="small muted">LINEが開いたら、送り先を選んで送信してください。入力した内容はこのページから外には送られません。</p>
+      <p id="send-msg" class="msg" role="status"></p>
+      <p class="small muted" id="note-line">LINEが開いたら、送り先を選んで送信してください。入力した内容はこのページから外には送られません。</p>
+      <p class="small muted" id="note-auto" hidden>入力した内容は、部の担当者(申込の受付)だけに届きます。</p>
     </form>
+    <div class="card" id="done" hidden>
+      <h2>申し込みました ✅</h2>
+      <p>ありがとうございます!担当者から連絡します。</p>
+      <p class="small muted">しばらく連絡がないときは、部の担当者にLINEなどで知らせてください。</p>
+    </div>
     <div class="card" id="out" hidden><h2>申込の文章</h2><pre id="text"></pre></div>
   </main>
   <script>
@@ -99,9 +109,34 @@
         'ひとこと: ' + v('note').replace(/\n/g, ' '), '', 'よろしくお願いします!'].join('\n');
     }
     function show() { var s = text(); document.getElementById('text').textContent = s; document.getElementById('out').hidden = false; return s; }
+    function line() { location.href = 'https://line.me/R/share?text=' + encodeURIComponent(show()); }
+    // u= があるときは、部のGoogleスプレッドシート(Apps Script)に直接送る
+    var auto = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(q.get('u') || '') ? q.get('u') : '';
+    var btn = document.getElementById('submit'), msg = document.getElementById('send-msg');
+    if (auto) {
+      btn.textContent = '申し込む';
+      document.getElementById('note-line').hidden = true;
+      document.getElementById('note-auto').hidden = false;
+      document.getElementById('lead').textContent = '入力して「申し込む」を押してください。';
+    }
+    document.getElementById('line').addEventListener('click', function () { if (f.reportValidity()) line(); });
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      location.href = 'https://line.me/R/share?text=' + encodeURIComponent(show());
+      if (!auto) { line(); return; }
+      btn.disabled = true; btn.textContent = '送っています…'; msg.textContent = ''; msg.className = 'msg';
+      fetch(auto, { method: 'POST', body: text() })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (!j.ok) throw new Error(j.error || 'error');
+          f.hidden = true; document.getElementById('out').hidden = true;
+          document.getElementById('done').hidden = false; window.scrollTo(0, 0);
+        })
+        .catch(function () {
+          btn.disabled = false; btn.textContent = 'もう一度 申し込む';
+          msg.className = 'msg err';
+          msg.textContent = '送れませんでした。電波のよいところでもう一度押すか、「LINEで送る」で担当者に送ってください。';
+          document.getElementById('line').hidden = false;
+        });
     });
     document.getElementById('copy').addEventListener('click', function () {
       if (!f.reportValidity()) return;

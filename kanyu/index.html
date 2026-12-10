@@ -34,11 +34,15 @@
       </div>
       <div class="card">
         <h2>練習体験・入部の申込</h2>
-        <p class="muted small">高校生から届いた「【練習体験・入部申込】」のLINEをコピーして取り込むと、名簿と練習の予定に入ります。</p>
+        <p class="muted small" id="recv-state"></p>
         <div class="row">
-          <button class="btn primary" type="button" data-act="paste-apply">コピーした申込を取り込む</button>
+          <button class="btn primary" type="button" id="btn-recv" data-act="recv">申込を受け取る</button>
           <button class="btn" type="button" data-act="goto-share">申込ページを送る</button>
         </div>
+        <details class="small"><summary class="muted">LINEで届いた申込を取り込む</summary>
+          <p class="muted small">「【練習体験・入部申込】」のLINEをコピーしてから押してください。</p>
+          <button class="btn small" type="button" data-act="paste-apply">コピーした申込を取り込む</button>
+        </details>
       </div>
     </section>
 
@@ -116,6 +120,21 @@
           <button class="btn" type="button" data-act="share-line">LINEで送る</button>
           <a class="btn" id="share-open" target="_blank" rel="noopener">開いてみる</a>
         </div>
+      </div>
+      <div class="card" id="auto">
+        <h2>申込を自動で受け取る(最初に1回だけ)</h2>
+        <p class="muted small">申込ページで「申し込む」を押すと、自分のGoogleスプレッドシートに届き、このアプリに自動で入ります。スプレッドシートは部のスタッフで見ることもできます。</p>
+        <ol class="steps small">
+          <li><button class="btn small" type="button" data-act="gas-copy">受け取り用のコードをコピー</button></li>
+          <li>パソコンかスマホのブラウザで <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> を開き、新しいスプレッドシートを作る(名前は「勧誘 申込」など)</li>
+          <li>メニューの「拡張機能」→「Apps Script」を開き、最初から書いてある文字を全部消して、コピーしたコードを貼り付けて保存(💾)</li>
+          <li>右上の「デプロイ」→「新しいデプロイ」→ 歯車から「ウェブアプリ」を選ぶ。<b>次のユーザーとして実行: 自分</b>、<b>アクセスできるユーザー: 全員</b> にして「デプロイ」(初回は「アクセスを承認」→ 自分のアカウント →「詳細」→「(安全ではないページ)に移動」→「許可」)</li>
+          <li>出てきた「ウェブアプリ」のURL(…/exec で終わる)をコピーして、下に貼り付ける</li>
+        </ol>
+        <label class="field">ウェブアプリのURL<input type="text" id="s-gas" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <div class="row"><button class="btn primary" type="button" data-act="gas-test">つながるか確かめる</button></div>
+        <p id="gas-msg" class="msg" role="status"></p>
+        <p class="muted small">つながったら、申込ページのリンクを送り直してください(新しいリンクだと、申込がここに届きます)。申込を見られるのは、合言葉が入ったこのアプリと、スプレッドシートの持ち主だけです。</p>
       </div>
       <div class="card">
         <h2>部員と共有・バックアップ</h2>

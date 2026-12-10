@@ -88,3 +88,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   max-width: calc(100% - 32px); background: #222; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px;
 }
 [hidden] { display: none !important; }
+.steps { padding-left: 20px; margin: 8px 0; }
+.steps li { margin: 6px 0; }
+.steps a { color: var(--primary); }
+.msg { min-height: 1.4em; font-size: 14px; margin: 6px 0; }
+.msg.err { color: var(--danger); }
+.msg.ok { color: var(--primary); font-weight: 600; }
+details.small { margin-top: 10px; }
