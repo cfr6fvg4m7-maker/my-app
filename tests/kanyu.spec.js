@@ -186,23 +186,39 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-// gas.js を Google のかわりの小さな部品で動かす
+// gas.js を Google のかわりの小さな部品で動かす。見た目の設定(線・色など)は何もしない部品で受ける
 function fakeGas(key) {
-  const rows = [];
-  const sheet = {
-    appendRow: (r) => rows.push(r), setFrozenRows() {}, getLastRow: () => rows.length,
-    getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
-  };
-  let made = false;
+  const noop = new Proxy(function () {}, { get: (t, k) => (k === 'build' ? () => ({}) : noop), apply: () => noop });
+  const sheets = {};
+  function makeSheet(name) {
+    const rows = [];
+    const range = (r, c, nr = 1, nc = 1) => new Proxy({}, { get: (t, k) => {
+      if (k === 'getValues') return () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => (rows[r - 1 + i] || [])[c - 1 + j] ?? ''));
+      if (k === 'setValue') return (v) => { (rows[r - 1] = rows[r - 1] || [])[c - 1] = v; return noop; };
+      if (k === 'setValues') return (vs) => { vs.forEach((row, i) => row.forEach((v, j) => { (rows[r - 1 + i] = rows[r - 1 + i] || [])[c - 1 + j] = v; })); return noop; };
+      return noop;
+    } });
+    return new Proxy({ rows }, { get: (t, k) => {
+      if (k === 'rows') return rows;
+      if (k === 'appendRow') return (r) => rows.push(r);
+      if (k === 'getLastRow') return () => rows.length;
+      if (k === 'getMaxRows') return () => 1000;
+      if (k === 'getRange') return range;
+      if (k === 'getDataRange') return () => ({ getValues: () => rows.map((r) => r.slice()) });
+      return noop;
+    } });
+  }
+  const ss = { getSheetByName: (n) => sheets[n] || null, insertSheet: (n) => (sheets[n] = makeSheet(n)) };
   const ctx = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => (made ? sheet : null), insertSheet: () => { made = true; return sheet; } }) },
+    SpreadsheetApp: new Proxy({}, { get: (t, k) => (k === 'getActiveSpreadsheet' ? () => ss : noop) }),
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType: () => ({ body: t }) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   };
   const code = fs.readFileSync(path.join(__dirname, '..', 'kanyu', 'gas.js'), 'utf8').replace('__KEY__', key);
-  vm.runInNewContext(code + '\nthis.doGet = doGet; this.doPost = doPost;', ctx);
+  vm.runInNewContext(code + '\nthis.doGet = doGet; this.doPost = doPost; this.setup = setup; this.fillSameMembers = fillSameMembers; this.tidyRoster = tidyRoster;', ctx);
   return {
-    rows,
+    sheets, ctx,
+    get rows() { return sheets['申込'] ? sheets['申込'].rows : []; },
     post: (text) => JSON.parse(ctx.doPost({ postData: { contents: text } }).body),
     get: (parameter) => JSON.parse(ctx.doGet({ parameter }).body),
   };
@@ -223,6 +239,30 @@ test('gas.js: 申込を1行ずつ書き、合言葉が合うときだけ渡す',
   expect(all.items.map((i) => i.id)).toEqual([1, 2]);
   expect(all.items[0].text).toBe(APPLY);
   expect(g.get({ key: 'secret1', after: '1' }).items.map((i) => i.id)).toEqual([2]);
+});
+
+test('gas.js: 名簿シートに部の名簿の形で足し、出身校が同じ部員を入れる', () => {
+  const g = fakeGas('s');
+  g.ctx.setup();
+  const mem = g.sheets['部員'].rows;
+  mem.push(['吉村', '大宮東高等学校', '', ''], ['石塚', '大宮 東高校', '', ''], ['名和', '別の高校', '', '浦和レッズU-15'], ['森田', '', '〇〇中学校', ''], ['関係ない人', 'Z高校', '', '']);
+  const text = ['【練習体験・入部申込】A部', '申込: 入部希望', '名前: 窪田 颯輔', 'フリガナ: くぼた そうすけ', '3種所属: 浦和レッズ U-15',
+    '2種所属: ', '出身高校: 大宮東高校', '出身中学: 〇〇中学', '身長: 176cm', '体重: 68kg', '希望ポジション: MF・ST',
+    '緊急連絡先: 母 090', '希望学部: 経営学部 経営学科', '入試方法: 公募型推薦', '希望日: 2026/12/19(土) 9:00、2026/12/26(土) 9:00', 'ひとこと: よろしく'].join('\n');
+  expect(g.post(text).ok).toBe(true);
+  const ro = g.sheets['名簿'].rows;
+  expect(ro[0].slice(0, 9)).toEqual(['', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考']);
+  expect(ro[1].slice(0, 9)).toEqual([1, '窪田 颯輔', 'くぼた そうすけ', '大宮東高校', 'MF, ST', '経営学部 経営学科', '',
+    '吉村、石塚、名和(U-15)、森田(中学校)', '公募型推薦、浦和レッズ U-15、12/19・12/26参加希望、よろしく']);
+  expect(ro[1].slice(10, 16)).toEqual(['大宮東高校', '〇〇中学', '浦和レッズ U-15', '176cm', '68kg', '母 090']);
+
+  // 手で貼り付けた行(出身チームだけ)にも、空いているところだけ入れる
+  ro.push([2, '手入力', '', '大宮東高校', '', '', '', '', ''], [3, '書いてある', '', '大宮東高校', '', '', '', '自分で書いた', '']);
+  expect(g.ctx.fillSameMembers()).toBe(1);
+  expect(ro[2][7]).toBe('吉村、石塚');
+  expect(ro[3][7]).toBe('自分で書いた');
+  g.ctx.tidyRoster();
+  expect(ro.slice(1).map((r) => r[0])).toEqual([1, 2, 3]);
 });
 
 test('申込ページで「申し込む」→ スプレッドシートに届き、アプリを開くと自動で名簿に入る', async ({ page }) => {
