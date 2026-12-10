@@ -160,7 +160,33 @@ async function gasGet(after) {
   const res = await fetch(u.toString());
   const j = await res.json();
   if (!j.ok) throw new Error(j.error === 'key' ? '合言葉が合いません(コードをコピーし直して、もう一度デプロイしてください)' : 'エラー');
-  return j.items || [];
+  return j;
+}
+// スプレッドシートの「名簿」シートから: 合否を人に入れる(合否に「入部」があれば入部確定)。名簿にだけいる人はアプリに足す。
+// 名簿シートが元なので、アプリで消した人も名簿シートに残っていればまた入る
+const isPass = (p) => /合格/.test(p.result || '') && !/不合格/.test(p.result);
+function applyRoster(rows) {
+  let added = 0, changed = 0;
+  for (const r of rows || []) {
+    if (!r.name) continue;
+    let p = S.people.find((x) => norm(x.name) === norm(r.name) || (r.kana && x.kana && norm(x.kana) === norm(r.kana)));
+    if (!p) {
+      p = { id: 'r' + norm(r.name), name: r.name, status: 'contact', created: today(), log: [{ at: today(), text: 'スプレッドシートの名簿から入った' }] };
+      if (S.people.some((x) => x.id === p.id)) continue;
+      S.people.push(p); added++;
+      if (r.note) p.memo = r.note;
+    }
+    if (!p.kana && r.kana) p.kana = r.kana;
+    if (!p.team2 && !p.school && r.team) p.team2 = r.team;
+    if (!p.pos && r.pos) p.pos = r.pos;
+    if (!p.faculty && r.faculty) p.faculty = r.faculty;
+    if ((p.result || '') !== r.result) {
+      if (r.result) addLog(p, `合否: ${r.result}(スプレッドシート)`);
+      p.result = r.result; changed++;
+    }
+    if (/入部/.test(r.result) && p.status !== 'join') { p.status = 'join'; changed++; }
+  }
+  return { added, changed };
 }
 let receiving = false;
 async function receive(manual) {
@@ -168,16 +194,20 @@ async function receive(manual) {
   receiving = true;
   const btn = $('#btn-recv'); btn.disabled = true;
   try {
-    const items = await gasGet(S.set.lastRecv || 0);
+    const j = await gasGet(S.set.lastRecv || 0);
+    const items = j.items || [];
     const names = [];
     for (const it of items.sort((a, b) => a.id - b.id)) {
       const p = importApply(it.text, true, it.id);
       if (p) names.push(p.name);
       S.set.lastRecv = Math.max(S.set.lastRecv || 0, it.id);
     }
+    const rc = applyRoster(j.roster);
     S.set.lastCheck = new Date().toISOString();
     save(); render();
-    if (names.length) toast(`新しい申込 ${names.length}件: ${names.join('、')}`);
+    const rmsg = [rc.added ? `名簿シートから ${rc.added}人` : '', rc.changed ? `合否の変更 ${rc.changed}件` : ''].filter(Boolean).join('・');
+    if (names.length) toast(`新しい申込 ${names.length}件: ${names.join('、')}` + (rmsg ? `(${rmsg})` : ''));
+    else if (rmsg) toast(rmsg);
     else if (manual) toast('新しい申込はありません');
   } catch (e) {
     if (manual) alert('受け取れませんでした: ' + e.message);
@@ -338,7 +368,7 @@ function render() {
 
 function personRow(p, extra = '') {
   return `<div class="person" data-act="view" data-id="${p.id}">
-    <div class="main"><div class="nm">${esc(p.name)} ${badge(p.status)}</div>
+    <div class="main"><div class="nm">${esc(p.name)} ${badge(p.status)}${p.result ? ` <span class="badge res${isPass(p) ? ' pass' : ''}">${esc(p.result)}</span>` : ''}</div>
     <div class="sub">${esc(subOf(p) || '(高校などは未入力)')}${p.owner ? ' / 担当 ' + esc(p.owner) : ''}</div>${extra}</div><span class="muted">›</span></div>`;
 }
 
@@ -391,16 +421,16 @@ function renderHome() {
   $('#home-pipe').innerHTML = ST.map(([k, n]) => `<button data-act="filter" data-st="${k}"><b>${cnt[k]}</b><span>${n}</span></button>`).join('');
   const visitedPeople = new Set(S.visits.filter((v) => v.state === 'done').map((v) => v.pid)).size;
   $('#home-sum').textContent = S.people.length
-    ? `全部で${S.people.length}人。練習に来てくれた人 ${visitedPeople}人、入部確定 ${cnt.join}人。`
+    ? `全部で${S.people.length}人。練習に来てくれた人 ${visitedPeople}人、合格 ${S.people.filter(isPass).length}人、入部確定 ${cnt.join}人。`
     : '右上の「＋ 高校生」で追加するか、申込を取り込んでください。';
 }
 
 function renderList() {
   const q = norm($('#q').value).toLowerCase();
-  const fs = [['active', '勧誘中'], ['all', 'すべて'], ...ST];
+  const fs = [['active', '勧誘中'], ['all', 'すべて'], ['pass', '合格'], ...ST];
   $('#filters').innerHTML = fs.map(([k, n]) => `<button class="chip ${filter === k ? 'on' : ''}" data-act="filter" data-st="${k}">${n}</button>`).join('');
   const t = today();
-  const list = S.people.filter((p) => filter === 'all' || (filter === 'active' ? ACTIVE.includes(p.status) : p.status === filter))
+  const list = S.people.filter((p) => filter === 'all' || (filter === 'active' ? ACTIVE.includes(p.status) : filter === 'pass' ? isPass(p) : p.status === filter))
     .filter((p) => !q || norm([p.name, p.kana, p.school, p.jhs, p.team2, p.team3, p.pos, p.faculty, p.owner, p.memo].join(' ')).toLowerCase().includes(q))
     .sort((a, b) => (a.next || '9999').localeCompare(b.next || '9999') || a.name.localeCompare(b.name, 'ja'));
   $('#list').innerHTML = list.length ? `<div class="card">${list.map((p) => {
@@ -432,7 +462,7 @@ function renderPrac() {
 function openView(id) {
   const p = person(id); if (!p) return;
   const vs = visitsOf(id);
-  const kv = [['申込', p.kind], ...INFO.map(([k, label]) => [label, p[k]]), ['学年', p.grade], ['連絡先', p.contact], ['紹介・監督', p.via], ['担当', p.owner], ['次に連絡', p.next && md(p.next)], ['メモ', p.memo]]
+  const kv = [['合否', p.result], ['申込', p.kind], ...INFO.map(([k, label]) => [label, p[k]]), ['学年', p.grade], ['連絡先', p.contact], ['紹介・監督', p.via], ['担当', p.owner], ['次に連絡', p.next && md(p.next)], ['メモ', p.memo]]
     .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   $('#view').innerHTML = `<h2>${esc(p.name)} ${badge(p.status)}</h2>
     <div class="chips">${ST.map(([k, n]) => `<button class="chip ${p.status === k ? 'on' : ''}" data-act="set-st" data-id="${id}" data-st="${k}">${n}</button>`).join('')}</div>
@@ -728,7 +758,7 @@ document.addEventListener('click', async (e) => {
       const msg = $('#gas-msg');
       if (!gasOk(S.set.gas)) { msg.textContent = '「https://script.google.com/macros/s/…/exec」の形のURLを貼り付けてください'; msg.className = 'msg err'; break; }
       msg.textContent = '確かめています…'; msg.className = 'msg';
-      try { const items = await gasGet(0); msg.textContent = `つながりました。これまでの申込 ${items.length}件。申込ページのリンクを送り直してください。`; msg.className = 'msg ok'; refresh(); }
+      try { const items = (await gasGet(0)).items || []; msg.textContent = `つながりました。これまでの申込 ${items.length}件。申込ページのリンクを送り直してください。`; msg.className = 'msg ok'; refresh(); }
       catch (err) { msg.textContent = 'つながりませんでした: ' + (err.message === 'Failed to fetch' ? 'URLとデプロイの「アクセスできるユーザー: 全員」を確かめてください' : err.message); msg.className = 'msg err'; }
       break;
     }

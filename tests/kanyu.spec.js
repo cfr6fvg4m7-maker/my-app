@@ -481,3 +481,37 @@ test('同期: スプレッドシートのコードが古いときは、新しく
   await page.reload();
   await expect(page.locator('#sync-state')).toContainText('コードを新しくする');
 });
+
+test('名簿シートの合否・入部確定がアプリに出る(名簿にだけいる人も入る)', async ({ page }) => {
+  const g = fakeGas('kr');
+  g.post(APPLY); // 山本 大地 → 申込シートと名簿シートに入る
+  const ro = g.sheets['名簿'].rows;
+  ro[1][6] = '合格';
+  ro.push([2, '写真 花子', 'しゃしん はなこ', 'D高校', 'GK', '教育学部', '入部確定', '', '一般']);
+  ro.push([3, '不合 次郎', '', 'E高校', 'FW', '', '不合格', '', '']);
+  expect(g.get({ key: 'kr' }).roster.map((r) => r.name)).toEqual(['山本 大地', '写真 花子', '不合 次郎']);
+  await open(page, { set: { ...SET, gas: GAS, key: 'kr' } });
+  await page.route(GAS + '*', async (r) => {
+    const req = r.request();
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(new URL(req.url()).searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.reload();
+  await expect(page.locator('#toast')).toContainText('名簿シートから 2人');
+  const d = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  const by = Object.fromEntries(d.people.map((p) => [p.name, p]));
+  expect(by['山本 大地']).toMatchObject({ result: '合格', status: 'visit' });
+  expect(by['写真 花子']).toMatchObject({ result: '入部確定', status: 'join', kana: 'しゃしん はなこ', team2: 'D高校', pos: 'GK', faculty: '教育学部', memo: '一般' });
+  await page.locator('.tabbar [data-tab="list"]').click();
+  await page.locator('#filters [data-st="pass"]').click();
+  await expect(page.locator('#list .nm')).toHaveText(['山本 大地 練習参加予定 合格']);
+  await expect(page.locator('#list .badge.res.pass')).toHaveCount(1);
+
+  // 合否を変えたら、次に受け取るときに変わる。変わらなければ何もしない
+  ro[1][6] = 'ほぼ合格';
+  await page.click('.tabbar [data-tab="home"]');
+  await page.click('#btn-recv');
+  await expect(page.locator('#toast')).toContainText('合否の変更 1件');
+  await page.click('#btn-recv');
+  await expect(page.locator('#toast')).toContainText('新しい申込はありません');
+});
