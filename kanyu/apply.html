@@ -15,27 +15,45 @@
     .dates label { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin: 6px 0; font-size: 16px; }
     .dates input { width: 22px; height: 22px; }
     .req { color: var(--danger); font-size: 12px; }
+    .kind { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+    .kind label { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 16px; }
+    .kind input { width: 20px; height: 20px; margin: 0; }
+    .hint { color: var(--muted); font-size: 12px; }
+    input[type=number] { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; margin-top: 4px; }
     pre { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 10px; font-size: 14px; }
   </style>
 </head>
 <body>
-  <div class="hero"><h1 id="club">サッカー部</h1><p>練習参加の申込</p></div>
+  <div class="hero"><h1 id="club">サッカー部</h1><p>練習体験・入部の申込</p></div>
   <main>
     <form id="f" class="card">
       <p class="small muted" id="lead">入力して「LINEで送る」を押すと、申込の文章ができます。<span id="to"></span></p>
-      <label class="field">名前 <span class="req">必須</span><input type="text" name="name" required autocomplete="name"></label>
-      <label class="field">ふりがな<input type="text" name="kana"></label>
-      <label class="field">高校 <span class="req">必須</span><input type="text" name="school" required></label>
-      <div class="two">
-        <label class="field">学年<select name="grade"><option>高3</option><option>高2</option><option>高1</option><option>既卒</option></select></label>
-        <label class="field">ポジション<select name="pos"><option value="">-</option><option>GK</option><option>DF</option><option>MF</option><option>FW</option></select></label>
+      <div class="field">申込の種類
+        <div class="kind"><label><input type="radio" name="kind" value="練習体験" checked>練習体験</label><label><input type="radio" name="kind" value="入部希望">入部希望</label></div>
       </div>
+      <label class="field">名前 <span class="req">必須</span><input type="text" name="name" required autocomplete="name"></label>
+      <label class="field">フリガナ <span class="req">必須</span><input type="text" name="kana" required></label>
+      <label class="field">3種所属 <span class="hint">中学年代のチーム(中学校の部活・クラブ)</span><input type="text" name="team3"></label>
+      <label class="field">2種所属 <span class="hint">高校年代のチーム(高校の部活・クラブ)</span><input type="text" name="team2"></label>
+      <label class="field">出身高校 <span class="req">必須</span><input type="text" name="school" required></label>
+      <label class="field">出身中学<input type="text" name="jhs"></label>
+      <div class="two">
+        <label class="field">身長(cm)<input type="number" name="height" inputmode="decimal" min="100" max="230" step="0.1"></label>
+        <label class="field">体重(kg)<input type="number" name="weight" inputmode="decimal" min="30" max="150" step="0.1"></label>
+      </div>
+      <div class="field">希望ポジション(いくつでも)
+        <div class="kind" id="pos"><label><input type="checkbox" value="GK">GK</label><label><input type="checkbox" value="DF">DF</label><label><input type="checkbox" value="MF">MF</label><label><input type="checkbox" value="FW">FW</label></div>
+      </div>
+      <label class="field">緊急連絡先 <span class="req">必須</span><input type="text" name="emergency" required placeholder="例: 母 鈴木花子 090-1234-5678"></label>
+      <label class="field">希望学部<input type="text" name="faculty"></label>
+      <label class="field">入試方法
+        <select name="route"><option value="">未定</option><option>スポーツ推薦</option><option>指定校推薦</option><option>学校推薦型選抜</option><option>総合型選抜</option><option>一般入試</option><option>合格済み</option></select>
+      </label>
       <div class="field" id="dates-wrap">参加したい日(いくつでも)
         <div class="dates" id="dates"></div>
       </div>
       <label class="field" id="free-wrap" hidden>参加したい日<input type="date" name="free"></label>
-      <label class="field">連絡先(LINEの名前・電話など)<input type="text" name="contact"></label>
-      <label class="field">ひとこと・質問<textarea name="note" rows="3" placeholder="例: 推薦入試を考えています / 寮はありますか?"></textarea></label>
+      <label class="field">ひとこと・質問<textarea name="note" rows="3" placeholder="例: 寮はありますか?"></textarea></label>
       <p id="place" class="small muted"></p>
       <div class="row">
         <button class="btn primary" type="submit" style="flex:1">LINEで送る</button>
@@ -54,7 +72,7 @@
     var now = new Date(), t = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
     function label(d) { var a = d.split('-').map(Number); return a[0] + '/' + a[1] + '/' + a[2] + '(' + WD[new Date(a[0], a[1] - 1, a[2]).getDay()] + ')'; }
     document.getElementById('club').textContent = club;
-    document.title = club + ' 練習参加の申込';
+    document.title = club + ' 練習体験・入部の申込';
     if (from) document.getElementById('to').textContent = '送り先は「' + from + '」です。';
     if (place) document.getElementById('place').textContent = '練習場所: ' + place;
     var ds = (q.get('d') || '').split(',').map(function (s) { var p = s.split('_'); return { date: p[0], time: p[1] || '' }; })
@@ -70,9 +88,15 @@
     function text() {
       var picked = [].map.call(box.querySelectorAll('input:checked'), function (c) { return c.value; });
       if (!ds.length && f.free.value) picked = [label(f.free.value)];
-      return ['【練習参加申込】' + club, '名前: ' + f.name.value.trim(), 'ふりがな: ' + f.kana.value.trim(), '高校: ' + f.school.value.trim(),
-        '学年: ' + f.grade.value, 'ポジション: ' + f.pos.value, '希望日: ' + (picked.join('、') || '相談したい'),
-        '連絡先: ' + f.contact.value.trim(), 'ひとこと: ' + f.note.value.trim().replace(/\n/g, ' '), '', 'よろしくお願いします!'].join('\n');
+      function v(n) { return (f[n].value || '').trim(); }
+      var pos = [].map.call(document.querySelectorAll('#pos input:checked'), function (c) { return c.value; }).join('・');
+      var kind = f.querySelector('[name=kind]:checked').value;
+      return ['【練習体験・入部申込】' + club, '申込: ' + kind, '名前: ' + v('name'), 'フリガナ: ' + v('kana'),
+        '3種所属: ' + v('team3'), '2種所属: ' + v('team2'), '出身高校: ' + v('school'), '出身中学: ' + v('jhs'),
+        '身長: ' + (v('height') ? v('height') + 'cm' : ''), '体重: ' + (v('weight') ? v('weight') + 'kg' : ''),
+        '希望ポジション: ' + pos, '緊急連絡先: ' + v('emergency'), '希望学部: ' + v('faculty'), '入試方法: ' + (f.route.value || '未定'),
+        '希望日: ' + (picked.join('、') || (kind === '入部希望' ? 'なし' : '相談したい')),
+        'ひとこと: ' + v('note').replace(/\n/g, ' '), '', 'よろしくお願いします!'].join('\n');
     }
     function show() { var s = text(); document.getElementById('text').textContent = s; document.getElementById('out').hidden = false; return s; }
     f.addEventListener('submit', function (e) {

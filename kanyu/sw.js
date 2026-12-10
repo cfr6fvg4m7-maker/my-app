@@ -1,6 +1,6 @@
 // 勧誘ノートを開きやすくする Service Worker(/kanyu/ の中だけ)。
 // アプリのファイルを変更したら CACHE の番号を上げる。
-const CACHE = 'kanyu-v1';
+const CACHE = 'kanyu-v2';
 const ASSETS = [
   './',
   'index.html',

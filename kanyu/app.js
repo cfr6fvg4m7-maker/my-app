@@ -8,6 +8,11 @@ const ST = [
 ];
 const ST_NAME = Object.fromEntries(ST);
 const ACTIVE = ['lead', 'contact', 'visit', 'visited', 'apply'];
+// 申込ページで聞く項目(申込の文章の「見出し: 中身」と同じ見出し)
+const INFO = [
+  ['kana', 'フリガナ'], ['team3', '3種所属'], ['team2', '2種所属'], ['school', '出身高校'], ['jhs', '出身中学'],
+  ['height', '身長'], ['weight', '体重'], ['pos', '希望ポジション'], ['emergency', '緊急連絡先'], ['faculty', '希望学部'], ['route', '入試方法'],
+];
 const QUIET_DAYS = 14; // これだけ連絡していないと「連絡する人」に出す
 
 const DEFAULT_TPLS = [
@@ -101,7 +106,7 @@ function applyUrl() {
 
 // 高校生から届いた「【練習参加申込】」の文章を読む
 function parseApply(text) {
-  if (!/練習参加申込/.test(text)) return null;
+  if (!/(練習参加|入部)申込】/.test(text)) return null;
   const get = (k) => { const m = text.match(new RegExp('^\\s*' + k + '\\s*[:：]\\s*(.*)$', 'm')); return m ? m[1].trim() : ''; };
   const name = get('名前');
   if (!name) return null;
@@ -110,22 +115,27 @@ function parseApply(text) {
   const re = /(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\([^)]*\))?\s*(\d{1,2}:\d{2})?/g;
   let m;
   while ((m = re.exec(dl))) dates.push({ date: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, time: m[4] || '' });
-  return { name, kana: get('ふりがな'), school: get('高校'), grade: get('学年'), pos: get('ポジション'), contact: get('連絡先'), note: get('ひとこと'), dates };
+  const a = { name, kind: get('申込'), contact: get('連絡先'), note: get('ひとこと'), dates };
+  for (const [k, label] of INFO) a[k] = get(label);
+  // 前の形の申込(ふりがな・高校・ポジション・学年)も読む
+  a.kana = a.kana || get('ふりがな'); a.school = a.school || get('高校'); a.pos = a.pos || get('ポジション'); a.grade = get('学年');
+  return a;
 }
 function importApply(text) {
   const a = parseApply(text);
-  if (!a) { alert('「【練習参加申込】」の文章が見つかりませんでした。高校生から届いたLINEの文章を全部コピーしてから押してください。'); return; }
+  if (!a) { alert('「【練習体験・入部申込】」の文章が見つかりませんでした。高校生から届いたLINEの文章を全部コピーしてから押してください。'); return; }
   let p = S.people.find((x) => norm(x.name) === norm(a.name) && (!x.school || !a.school || norm(x.school) === norm(a.school)));
   const isNew = !p;
   if (!p) { p = { id: uid(), name: a.name, status: 'lead', created: today(), log: [] }; S.people.push(p); }
-  for (const k of ['kana', 'school', 'grade', 'pos', 'contact']) if (a[k] && !p[k]) p[k] = a[k];
+  // 申込に書いてあることを新しい内容として入れる(空の項目は今のまま)
+  for (const k of ['kind', 'grade', 'contact', ...INFO.map((x) => x[0])]) if (a[k]) p[k] = a[k];
   const added = [];
   for (const d of a.dates) {
     if (S.visits.some((v) => v.pid === p.id && v.date === d.date)) continue;
     S.visits.push({ id: uid(), pid: p.id, date: d.date, time: d.time, place: '', note: '', state: 'plan' });
     added.push(md(d.date));
   }
-  addLog(p, '申込が届いた' + (added.length ? `(${added.join('、')})` : '') + (a.note ? `\n「${a.note}」` : ''));
+  addLog(p, (a.kind ? `${a.kind}の` : '') + '申込が届いた' + (added.length ? `(${added.join('、')})` : '') + (a.note ? `\n「${a.note}」` : ''));
   advance(p, a.dates.length ? 'visit' : 'contact');
   if (!p.next) p.next = today();
   save(); render();
@@ -135,7 +145,7 @@ function importApply(text) {
 async function pasteApply() {
   let text = '';
   try { text = await navigator.clipboard.readText(); } catch (e) { /* 読めないときは貼り付けてもらう */ }
-  if (!/練習参加申込/.test(text)) text = prompt('高校生から届いた申込の文章を貼り付けてください') || '';
+  if (!/(練習参加|入部)申込】/.test(text)) text = prompt('高校生から届いた申込の文章を貼り付けてください') || '';
   if (text) importApply(text);
 }
 
@@ -210,7 +220,7 @@ function renderList() {
   $('#filters').innerHTML = fs.map(([k, n]) => `<button class="chip ${filter === k ? 'on' : ''}" data-act="filter" data-st="${k}">${n}</button>`).join('');
   const t = today();
   const list = S.people.filter((p) => filter === 'all' || (filter === 'active' ? ACTIVE.includes(p.status) : p.status === filter))
-    .filter((p) => !q || norm([p.name, p.kana, p.school, p.pos, p.owner, p.memo].join(' ')).toLowerCase().includes(q))
+    .filter((p) => !q || norm([p.name, p.kana, p.school, p.jhs, p.team2, p.team3, p.pos, p.faculty, p.owner, p.memo].join(' ')).toLowerCase().includes(q))
     .sort((a, b) => (a.next || '9999').localeCompare(b.next || '9999') || a.name.localeCompare(b.name, 'ja'));
   $('#list').innerHTML = list.length ? `<div class="card">${list.map((p) => {
     const nv = visitsOf(p.id).find((v) => v.date >= t && v.state === 'plan');
@@ -241,7 +251,7 @@ function renderPrac() {
 function openView(id) {
   const p = person(id); if (!p) return;
   const vs = visitsOf(id);
-  const kv = [['ふりがな', p.kana], ['高校', p.school], ['学年', p.grade], ['ポジション', p.pos], ['入試', p.route], ['連絡先', p.contact], ['紹介・監督', p.via], ['担当', p.owner], ['次に連絡', p.next && md(p.next)], ['メモ', p.memo]]
+  const kv = [['申込', p.kind], ...INFO.map(([k, label]) => [label, p[k]]), ['学年', p.grade], ['連絡先', p.contact], ['紹介・監督', p.via], ['担当', p.owner], ['次に連絡', p.next && md(p.next)], ['メモ', p.memo]]
     .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   $('#view').innerHTML = `<h2>${esc(p.name)} ${badge(p.status)}</h2>
     <div class="chips">${ST.map(([k, n]) => `<button class="chip ${p.status === k ? 'on' : ''}" data-act="set-st" data-id="${id}" data-st="${k}">${n}</button>`).join('')}</div>
@@ -435,9 +445,9 @@ for (const [k, id] of Object.entries(SET_FIELDS)) {
 }
 
 function toCsv() {
-  const head = ['名前', 'ふりがな', '高校', '学年', 'ポジション', '入試', '状況', '連絡先', '紹介・監督', '担当', '次に連絡', '最後の連絡', '練習参加(来た回数)', 'メモ'];
+  const head = ['名前', ...INFO.map((x) => x[1]), '申込', '学年', '状況', '連絡先', '紹介・監督', '担当', '次に連絡', '最後の連絡', '練習参加(来た回数)', 'メモ'];
   const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-  const rows = S.people.map((p) => [p.name, p.kana, p.school, p.grade, p.pos, p.route, ST_NAME[p.status], p.contact, p.via, p.owner, p.next, lastContact(p), S.visits.filter((v) => v.pid === p.id && v.state === 'done').length, p.memo]);
+  const rows = S.people.map((p) => [p.name, ...INFO.map((x) => p[x[0]]), p.kind, p.grade, ST_NAME[p.status], p.contact, p.via, p.owner, p.next, lastContact(p), S.visits.filter((v) => v.pid === p.id && v.state === 'done').length, p.memo]);
   return '﻿' + [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n');
 }
 
