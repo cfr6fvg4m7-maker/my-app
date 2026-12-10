@@ -215,7 +215,7 @@ function fakeGas(key) {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   };
   const code = fs.readFileSync(path.join(__dirname, '..', 'kanyu', 'gas.js'), 'utf8').replace('__KEY__', key);
-  vm.runInNewContext(code + '\nthis.doGet = doGet; this.doPost = doPost; this.setup = setup; this.fillSameMembers = fillSameMembers; this.tidyRoster = tidyRoster;', ctx);
+  vm.runInNewContext(code + '\nthis.doGet = doGet; this.doPost = doPost; this.setup = setup; this.fillSameMembers = fillSameMembers; this.tidyRoster = tidyRoster; this.copyApplies = copyApplies;', ctx);
   return {
     sheets, ctx,
     get rows() { return sheets['申込'] ? sheets['申込'].rows : []; },
@@ -263,6 +263,22 @@ test('gas.js: 名簿シートに部の名簿の形で足し、出身校が同じ
   expect(ro[3][7]).toBe('自分で書いた');
   g.ctx.tidyRoster();
   expect(ro.slice(1).map((r) => r[0])).toEqual([1, 2, 3]);
+});
+
+test('gas.js: 名簿を作る前に届いていた申込も、あとから名簿に入る(2回押しても重ならない)', () => {
+  const g = fakeGas('s');
+  // 前のコードで届いていた申込(申込シートだけ)
+  const t1 = new Date(2026, 11, 10, 16, 40), t2 = new Date(2026, 11, 10, 19, 10);
+  g.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('申込').appendRow(['番号', '受付日時', '原文']);
+  g.sheets['申込'].rows.push([1, t1, APPLY], [2, t2, APPLY.replace('山本 大地', '木村 蓮')]);
+  expect(g.ctx.setup()).toBe(2);
+  const ro = g.sheets['名簿'].rows;
+  expect(ro.slice(1).map((r) => [r[0], r[1]])).toEqual([[1, '山本 大地'], [2, '木村 蓮']]);
+  expect(g.ctx.setup()).toBe(0);
+  // そのあと届いた申込は自動で足される
+  g.post(APPLY.replace('山本 大地', '新しい人'));
+  expect(ro.slice(1).map((r) => r[1])).toEqual(['山本 大地', '木村 蓮', '新しい人']);
+  expect(g.ctx.copyApplies()).toBe(0);
 });
 
 test('申込ページで「申し込む」→ スプレッドシートに届き、アプリを開くと自動で名簿に入る', async ({ page }) => {
