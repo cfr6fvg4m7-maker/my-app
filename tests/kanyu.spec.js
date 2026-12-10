@@ -7,6 +7,13 @@ test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
 
 async function open(page, data) {
   await page.clock.install({ time: NOW });
+  // クリップボードはテストどうしで共有されるので、ページごとの入れ物にする(同じタブの中では移動しても残る)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async (t) => sessionStorage.setItem('__clip', t),
+      readText: async () => sessionStorage.getItem('__clip') || '',
+    } });
+  });
   if (data) await page.addInitScript((d) => { if (!localStorage.getItem('kanyu')) localStorage.setItem('kanyu', JSON.stringify(d)); }, data);
   page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? (page.__answers || []).shift() || '' : undefined));
   await page.goto('/kanyu/');
@@ -52,6 +59,7 @@ test('申込ページで入力 → LINEの文章 → アプリに取り込むと
   // 部長側: コピーした申込を取り込む
   await page.goto('/kanyu/');
   await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+  await page.locator('summary', { hasText: 'LINEで届いた申込を取り込む' }).click();
   await page.click('[data-act="paste-apply"]');
   const view = page.locator('#dlg-view');
   await expect(view).toBeVisible();
@@ -171,4 +179,108 @@ test('申込の文章を読む: 複数の希望日・全角コロン', async ({ 
   expect(r.name).toBe('佐藤 翼');
   expect(r.dates).toEqual([{ date: '2026-12-19', time: '9:00' }, { date: '2026-01-09', time: '' }]);
   expect(await page.evaluate(() => window.__kanyu.parseApply('ただのメッセージ'))).toBeNull();
+});
+
+// ---------- 申込の自動受け取り(Apps Script: kanyu/gas.js) ----------
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+// gas.js を Google のかわりの小さな部品で動かす
+function fakeGas(key) {
+  const rows = [];
+  const sheet = {
+    appendRow: (r) => rows.push(r), setFrozenRows() {}, getLastRow: () => rows.length,
+    getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
+  };
+  let made = false;
+  const ctx = {
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => (made ? sheet : null), insertSheet: () => { made = true; return sheet; } }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType: () => ({ body: t }) }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  };
+  const code = fs.readFileSync(path.join(__dirname, '..', 'kanyu', 'gas.js'), 'utf8').replace('__KEY__', key);
+  vm.runInNewContext(code + '\nthis.doGet = doGet; this.doPost = doPost;', ctx);
+  return {
+    rows,
+    post: (text) => JSON.parse(ctx.doPost({ postData: { contents: text } }).body),
+    get: (parameter) => JSON.parse(ctx.doGet({ parameter }).body),
+  };
+}
+const GAS = 'https://script.google.com/macros/s/AKfyTEST_123/exec';
+const APPLY = '【練習体験・入部申込】A部\n申込: 練習体験\n名前: 山本 大地\nフリガナ: ヤマモト ダイチ\n出身高校: =C高校\n希望日: 2026/12/19(土) 9:00\nひとこと: よろしく';
+
+test('gas.js: 申込を1行ずつ書き、合言葉が合うときだけ渡す', () => {
+  const g = fakeGas('secret1');
+  expect(g.post('こんにちは')).toEqual({ ok: false, error: 'form' });
+  expect(g.post(APPLY)).toEqual({ ok: true, id: 1 });
+  expect(g.post(APPLY.replace('山本 大地', '木村 蓮'))).toEqual({ ok: true, id: 2 });
+  expect(g.rows[0][0]).toBe('番号');
+  expect(g.rows[1].slice(2, 7)).toEqual(['練習体験', '山本 大地', 'ヤマモト ダイチ', '', '']);
+  expect(g.rows[1][7]).toBe("'=C高校"); // 式として動かない
+  expect(g.get({ key: 'wrong' })).toEqual({ ok: false, error: 'key' });
+  const all = g.get({ key: 'secret1' });
+  expect(all.items.map((i) => i.id)).toEqual([1, 2]);
+  expect(all.items[0].text).toBe(APPLY);
+  expect(g.get({ key: 'secret1', after: '1' }).items.map((i) => i.id)).toEqual([2]);
+});
+
+test('申込ページで「申し込む」→ スプレッドシートに届き、アプリを開くと自動で名簿に入る', async ({ page }) => {
+  await open(page, { set: { ...SET, gas: GAS, key: 'k123' } });
+  const g = fakeGas('k123');
+  await page.route(GAS + '*', async (r) => {
+    const req = r.request();
+    const u = new URL(req.url());
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(u.searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+
+  // 受け取り用のコードには合言葉が入る
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await page.click('[data-act="gas-copy"]');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("const KEY = 'k123';");
+  await page.click('[data-act="gas-test"]');
+  await expect(page.locator('#gas-msg')).toContainText('つながりました');
+
+  const url = await page.evaluate(() => window.__kanyu.applyUrl());
+  expect(new URL(url).searchParams.get('u')).toBe(GAS);
+  await page.goto(url);
+  await expect(page.locator('#submit')).toHaveText('申し込む');
+  await page.fill('[name=name]', '山本 大地');
+  await page.fill('[name=kana]', 'ヤマモト ダイチ');
+  await page.fill('[name=school]', 'C高校');
+  await page.fill('[name=emergency]', '父 080-0000-0000');
+  await page.locator('#dates label', { hasText: '12/26(土)' }).click();
+  await page.click('#submit');
+  await expect(page.locator('#done')).toBeVisible();
+  expect(g.rows).toHaveLength(2);
+
+  // アプリを開くと自動で受け取る
+  await page.goto('/kanyu/');
+  await expect(page.locator('#toast')).toContainText('新しい申込 1件: 山本 大地');
+  let saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(saved.people).toHaveLength(1);
+  expect(saved.people[0]).toMatchObject({ name: '山本 大地', emergency: '父 080-0000-0000', status: 'visit' });
+  expect(saved.visits[0].date).toBe('2026-12-26');
+  expect(saved.set.lastRecv).toBe(1);
+
+  // もう一度受け取っても増えない
+  await page.click('#btn-recv');
+  await expect(page.locator('#toast')).toContainText('新しい申込はありません');
+  saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(saved.people[0].log.filter((l) => /申込が届いた/.test(l.text))).toHaveLength(1);
+});
+
+test('申込ページ: 送れなかったときは「LINEで送る」を出す', async ({ page }) => {
+  await page.clock.install({ time: NOW });
+  await page.route(GAS + '*', (r) => r.abort());
+  await page.goto('/kanyu/apply.html?c=A部&u=' + encodeURIComponent(GAS));
+  await page.fill('[name=name]', 'X');
+  await page.fill('[name=kana]', 'エックス');
+  await page.fill('[name=school]', 'Y高校');
+  await page.fill('[name=emergency]', '090');
+  await page.click('#submit');
+  await expect(page.locator('#send-msg')).toContainText('送れませんでした');
+  await expect(page.locator('#line')).toBeVisible();
+  await expect(page.locator('#done')).toBeHidden();
 });
