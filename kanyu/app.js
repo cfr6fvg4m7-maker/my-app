@@ -1,0 +1,523 @@
+// 勧誘ノート: サッカー部の新入部員(高校生)の勧誘を管理する。データはこの端末の localStorage('kanyu')だけに保存する。
+'use strict';
+
+const KEY = 'kanyu';
+const ST = [
+  ['lead', '気になる'], ['contact', '連絡中'], ['visit', '練習参加予定'], ['visited', '練習参加済み'],
+  ['apply', '受験・出願予定'], ['join', '入部確定'], ['no', '見送り'],
+];
+const ST_NAME = Object.fromEntries(ST);
+const ACTIVE = ['lead', 'contact', 'visit', 'visited', 'apply'];
+const QUIET_DAYS = 14; // これだけ連絡していないと「連絡する人」に出す
+
+const DEFAULT_TPLS = [
+  { id: 't1', name: '初回のあいさつ', body: '{名前}さん\n\nはじめまして。{部名}の{差出人}です。\n突然の連絡失礼します。{高校}でのプレーを見て、ぜひ一度うちの練習に参加してもらえたらと思い連絡しました。\n\n雰囲気を知ってもらうだけでも大丈夫です。気になることがあれば何でも聞いてください!\n練習参加の申込はこちらからできます👇\n{申込ページ}' },
+  { id: 't2', name: '練習参加のご案内', body: '{名前}さん\n\n{部名}の{差出人}です。練習参加の申込ありがとうございます!\n\n📅 日にち: {日付}\n⏰ 時間: {時間}\n📍 場所: {場所}\n🚩 集合: {集合}\n🎒 持ち物: {持ち物}\n\n当日は部員が案内します。わからないことがあれば、このLINEに連絡してください。' },
+  { id: 't3', name: '前日のリマインド', body: '{名前}さん\n\n明日 {日付} の練習、よろしくお願いします!\n⏰ {時間} / 🚩 {集合}\n🎒 {持ち物}\n\n気をつけて来てください。都合が悪くなったら遠慮なく連絡してください。\n{部名} {差出人}' },
+  { id: 't4', name: '練習参加のお礼', body: '{名前}さん\n\n今日は練習に参加してくれてありがとうございました!{部名}の{差出人}です。\n実際にやってみてどうでしたか?気になったこと・聞きたいことがあれば何でも聞いてください。\nまたいつでも練習に来てください!' },
+  { id: 't5', name: '久しぶりの連絡', body: '{名前}さん\n\nお久しぶりです。{部名}の{差出人}です。\n受験や部活は順調ですか?\nよければ、また練習に来てください。参加できる日はこちらから選べます👇\n{申込ページ}' },
+  { id: 't6', name: '合格おめでとう', body: '{名前}さん\n\n合格おめでとうございます🎉 {部名}の{差出人}です。\n4月から一緒にサッカーができるのを部員一同楽しみにしています!\n入部の手続きや、春休み中の練習参加について、あらためて連絡します。' },
+];
+
+let S = load();
+let tab = 'home';
+let filter = 'active';
+
+function load() {
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
+  return {
+    people: d.people || [], visits: d.visits || [],
+    tpls: d.tpls || DEFAULT_TPLS.map((t) => ({ ...t })),
+    set: { club: '', me: '', place: '', time: '', meet: '', bring: 'スパイク・トレーニングシューズ・すね当て・飲み物・着替え', staff: '', dates: '', ...(d.set || {}) },
+  };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+
+// ---------- 小さな道具 ----------
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)); };
+const WD = '日月火水木金土';
+const wd = (s) => { const [y, m, d] = s.split('-').map(Number); return WD[new Date(y, m - 1, d).getDay()]; };
+const md = (s) => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${wd(s)})` : '';
+const mdLong = (s) => s ? `${+s.slice(5, 7)}月${+s.slice(8, 10)}日(${wd(s)})` : '';
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const norm = (s) => String(s || '').replace(/[\s　]/g, '');
+const person = (id) => S.people.find((p) => p.id === id);
+const visitsOf = (pid) => S.visits.filter((v) => v.pid === pid).sort((a, b) => a.date.localeCompare(b.date));
+const lastContact = (p) => (p.log || []).reduce((m, l) => (l.at > m ? l.at : m), p.created || '');
+const badge = (st) => `<span class="badge s-${st}">${esc(ST_NAME[st] || st)}</span>`;
+const subOf = (p) => [p.school, p.grade, p.pos, p.route].filter(Boolean).join('・');
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2500);
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('コピーしました'); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove(); toast(ok ? 'コピーしました' : 'コピーできませんでした'); return ok;
+  }
+}
+function openLine(text) { location.href = 'https://line.me/R/share?text=' + encodeURIComponent(text); }
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function addLog(p, text) { (p.log = p.log || []).push({ at: today(), text }); }
+// 状況は前にだけ進める(見送り・入部確定は自動で変えない)
+function advance(p, to) {
+  const order = ST.map((s) => s[0]);
+  if (['join', 'no'].includes(p.status)) return;
+  if (order.indexOf(to) > order.indexOf(p.status)) p.status = to;
+}
+
+// ---------- 申込ページ ----------
+function parseDates(text) {
+  return String(text || '').split(/\n/).map((l) => l.trim()).map((l) => {
+    const m = l.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*(.*)$/);
+    return m ? { date: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, time: m[4].trim() } : null;
+  }).filter(Boolean);
+}
+function applyUrl() {
+  const u = new URL('apply.html', location.href);
+  u.search = '';
+  const p = new URLSearchParams();
+  if (S.set.club) p.set('c', S.set.club);
+  if (S.set.me) p.set('f', S.set.me);
+  if (S.set.place) p.set('p', S.set.place);
+  const ds = parseDates(S.set.dates).filter((d) => d.date >= today());
+  if (ds.length) p.set('d', ds.map((d) => d.date + (d.time ? '_' + d.time : '')).join(','));
+  u.search = p.toString();
+  return u.toString();
+}
+
+// 高校生から届いた「【練習参加申込】」の文章を読む
+function parseApply(text) {
+  if (!/練習参加申込/.test(text)) return null;
+  const get = (k) => { const m = text.match(new RegExp('^\\s*' + k + '\\s*[:：]\\s*(.*)$', 'm')); return m ? m[1].trim() : ''; };
+  const name = get('名前');
+  if (!name) return null;
+  const dates = [];
+  const dl = get('希望日');
+  const re = /(\d{4})\/(\d{1,2})\/(\d{1,2})(?:\([^)]*\))?\s*(\d{1,2}:\d{2})?/g;
+  let m;
+  while ((m = re.exec(dl))) dates.push({ date: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, time: m[4] || '' });
+  return { name, kana: get('ふりがな'), school: get('高校'), grade: get('学年'), pos: get('ポジション'), contact: get('連絡先'), note: get('ひとこと'), dates };
+}
+function importApply(text) {
+  const a = parseApply(text);
+  if (!a) { alert('「【練習参加申込】」の文章が見つかりませんでした。高校生から届いたLINEの文章を全部コピーしてから押してください。'); return; }
+  let p = S.people.find((x) => norm(x.name) === norm(a.name) && (!x.school || !a.school || norm(x.school) === norm(a.school)));
+  const isNew = !p;
+  if (!p) { p = { id: uid(), name: a.name, status: 'lead', created: today(), log: [] }; S.people.push(p); }
+  for (const k of ['kana', 'school', 'grade', 'pos', 'contact']) if (a[k] && !p[k]) p[k] = a[k];
+  const added = [];
+  for (const d of a.dates) {
+    if (S.visits.some((v) => v.pid === p.id && v.date === d.date)) continue;
+    S.visits.push({ id: uid(), pid: p.id, date: d.date, time: d.time, place: '', note: '', state: 'plan' });
+    added.push(md(d.date));
+  }
+  addLog(p, '申込が届いた' + (added.length ? `(${added.join('、')})` : '') + (a.note ? `\n「${a.note}」` : ''));
+  advance(p, a.dates.length ? 'visit' : 'contact');
+  if (!p.next) p.next = today();
+  save(); render();
+  toast(`${p.name}さんの申込を${isNew ? '追加' : '取り込み'}しました` + (added.length ? `(${added.join('、')})` : ''));
+  openView(p.id);
+}
+async function pasteApply() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (e) { /* 読めないときは貼り付けてもらう */ }
+  if (!/練習参加申込/.test(text)) text = prompt('高校生から届いた申込の文章を貼り付けてください') || '';
+  if (text) importApply(text);
+}
+
+// ---------- 画面 ----------
+function render() {
+  renderHome(); renderList(); renderPrac(); renderMsgSelects(); renderTpls();
+  $('#staff-list').innerHTML = S.set.staff.split(/[、,，\s]+/).filter(Boolean).map((n) => `<option value="${esc(n)}">`).join('');
+}
+
+function personRow(p, extra = '') {
+  return `<div class="person" data-act="view" data-id="${p.id}">
+    <div class="main"><div class="nm">${esc(p.name)} ${badge(p.status)}</div>
+    <div class="sub">${esc(subOf(p) || '(高校などは未入力)')}${p.owner ? ' / 担当 ' + esc(p.owner) : ''}</div>${extra}</div><span class="muted">›</span></div>`;
+}
+
+function visitRow(v, opts = {}) {
+  const p = person(v.pid); if (!p) return '';
+  const t = today();
+  let right = '';
+  if (v.state === 'done') right = '<span class="done">来た ✓</span>';
+  else if (v.state === 'absent') right = '<span class="absent">来なかった</span>';
+  else if (v.date <= t) right = `<button class="btn small" data-act="came" data-id="${v.id}">来た</button><button class="btn small" data-act="absent" data-id="${v.id}">来なかった</button>`;
+  if (opts.remind) right += `<button class="btn small" data-act="msg" data-id="${p.id}" data-tpl="t3" data-visit="${v.id}">前日連絡</button>`;
+  if (v.state === 'done' && opts.thanks) right += `<button class="btn small" data-act="msg" data-id="${p.id}" data-tpl="t4" data-visit="${v.id}">お礼</button>`;
+  return `<div class="visit"><div class="main" data-act="view" data-id="${p.id}"><b>${esc(p.name)}</b> <span class="muted small">${esc(subOf(p))}</span>
+    <div class="small muted">${esc([v.time, v.place, v.note].filter(Boolean).join(' / '))}</div></div>
+    ${right}<button class="btn small" data-act="edit-visit" data-id="${v.id}" aria-label="予定を直す">✎</button></div>`;
+}
+
+function renderHome() {
+  const t = today(), tm = addDays(t, 1);
+  const up = S.visits.filter((v) => v.date >= t && person(v.pid));
+  const dates = [...new Set(up.map((v) => v.date))].sort();
+  const show = [t, tm, ...dates.filter((d) => d > tm && d <= addDays(t, 7)).slice(0, 2)];
+  let html = '';
+  for (const d of [...new Set(show)]) {
+    const vs = S.visits.filter((v) => v.date === d && person(v.pid));
+    if (!vs.length && d !== t) continue;
+    const label = d === t ? '今日' : d === tm ? '明日' : `あと${daysBetween(t, d)}日`;
+    html += `<div class="card ${d === t && vs.length ? 'today-card' : ''}"><div class="row tight between"><h2>${label} ${md(d)} の練習参加 ${vs.length}人</h2>
+      ${vs.length ? `<button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button>` : ''}</div>
+      ${vs.length ? vs.map((v) => visitRow(v, { remind: d === tm && v.state === 'plan', thanks: d === t })).join('') : '<p class="muted small">予定はありません</p>'}</div>`;
+  }
+  $('#home-days').innerHTML = html;
+
+  // 連絡する人
+  const todo = [];
+  for (const p of S.people) {
+    if (!ACTIVE.includes(p.status)) continue;
+    const last = lastContact(p);
+    if (p.next && p.next <= t) todo.push([p, p.next < t ? `<span class="late">連絡予定 ${md(p.next)}(${daysBetween(p.next, t)}日すぎ)</span>` : '<span class="late">今日 連絡する</span>', p.next]);
+    else if (p.status === 'lead' && !(p.log || []).length) todo.push([p, 'まだ一度も連絡していない', '0']);
+    else if (!p.next && last && daysBetween(last, t) >= QUIET_DAYS) todo.push([p, `最後の連絡から${daysBetween(last, t)}日`, last]);
+  }
+  const unrec = S.visits.filter((v) => v.date < t && v.state === 'plan' && person(v.pid));
+  todo.sort((a, b) => String(a[2]).localeCompare(String(b[2])));
+  $('#home-todo').innerHTML = (unrec.length ? `<h3>出欠を記録していない練習参加</h3>${unrec.map((v) => `<div class="small muted">${md(v.date)}</div>` + visitRow(v)).join('')}` : '')
+    + (todo.length ? todo.map(([p, why]) => personRow(p, `<div class="small">${why}</div>`)).join('') : '<p class="muted small">いまは連絡が必要な人はいません 👍</p>');
+
+  const cnt = Object.fromEntries(ST.map(([k]) => [k, 0]));
+  S.people.forEach((p) => { cnt[p.status] = (cnt[p.status] || 0) + 1; });
+  $('#home-pipe').innerHTML = ST.map(([k, n]) => `<button data-act="filter" data-st="${k}"><b>${cnt[k]}</b><span>${n}</span></button>`).join('');
+  const visitedPeople = new Set(S.visits.filter((v) => v.state === 'done').map((v) => v.pid)).size;
+  $('#home-sum').textContent = S.people.length
+    ? `全部で${S.people.length}人。練習に来てくれた人 ${visitedPeople}人、入部確定 ${cnt.join}人。`
+    : '右上の「＋ 高校生」で追加するか、申込を取り込んでください。';
+}
+
+function renderList() {
+  const q = norm($('#q').value).toLowerCase();
+  const fs = [['active', '勧誘中'], ['all', 'すべて'], ...ST];
+  $('#filters').innerHTML = fs.map(([k, n]) => `<button class="chip ${filter === k ? 'on' : ''}" data-act="filter" data-st="${k}">${n}</button>`).join('');
+  const t = today();
+  const list = S.people.filter((p) => filter === 'all' || (filter === 'active' ? ACTIVE.includes(p.status) : p.status === filter))
+    .filter((p) => !q || norm([p.name, p.kana, p.school, p.pos, p.owner, p.memo].join(' ')).toLowerCase().includes(q))
+    .sort((a, b) => (a.next || '9999').localeCompare(b.next || '9999') || a.name.localeCompare(b.name, 'ja'));
+  $('#list').innerHTML = list.length ? `<div class="card">${list.map((p) => {
+    const nv = visitsOf(p.id).find((v) => v.date >= t && v.state === 'plan');
+    const bits = [];
+    if (nv) bits.push(`⚽ 練習 ${md(nv.date)}`);
+    if (p.next) bits.push(p.next <= t ? `<span class="late">連絡 ${md(p.next)}</span>` : `連絡 ${md(p.next)}`);
+    return personRow(p, bits.length ? `<div class="small">${bits.join(' / ')}</div>` : '');
+  }).join('')}</div>` : '<p class="muted">該当する人はいません</p>';
+}
+
+function renderPrac() {
+  const t = today();
+  const group = (vs, desc) => {
+    const ds = [...new Set(vs.map((v) => v.date))].sort(); if (desc) ds.reverse();
+    return ds.map((d) => {
+      const dv = vs.filter((v) => v.date === d);
+      return `<div class="day"><h3>${md(d)} <span class="muted small">${dv.length}人</span><button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button></h3>${dv.map((v) => visitRow(v, { remind: d === addDays(t, 1) && v.state === 'plan' })).join('')}</div>`;
+    }).join('');
+  };
+  const vs = S.visits.filter((v) => person(v.pid));
+  const up = vs.filter((v) => v.date >= t);
+  $('#prac-up').innerHTML = up.length ? group(up) : '<p class="muted small">予定はありません。申込を取り込むか「＋ 予定」で追加します。</p>';
+  const past = vs.filter((v) => v.date < t);
+  $('#prac-past').innerHTML = past.length ? group(past, true) : '<p class="muted small">まだありません</p>';
+}
+
+// ---------- 高校生の詳細 ----------
+function openView(id) {
+  const p = person(id); if (!p) return;
+  const vs = visitsOf(id);
+  const kv = [['ふりがな', p.kana], ['高校', p.school], ['学年', p.grade], ['ポジション', p.pos], ['入試', p.route], ['連絡先', p.contact], ['紹介・監督', p.via], ['担当', p.owner], ['次に連絡', p.next && md(p.next)], ['メモ', p.memo]]
+    .filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('#view').innerHTML = `<h2>${esc(p.name)} ${badge(p.status)}</h2>
+    <div class="chips">${ST.map(([k, n]) => `<button class="chip ${p.status === k ? 'on' : ''}" data-act="set-st" data-id="${id}" data-st="${k}">${n}</button>`).join('')}</div>
+    <dl class="kv">${kv}</dl>
+    <div class="row">
+      <button class="btn primary small" data-act="msg" data-id="${id}">💬 連絡文を作る</button>
+      <button class="btn small" data-act="log" data-id="${id}">📝 連絡を記録</button>
+      <button class="btn small" data-act="add-visit" data-id="${id}">⚽ 練習参加を追加</button>
+      <button class="btn small" data-act="edit" data-id="${id}">✎ 編集</button>
+    </div>
+    <h3>練習参加</h3>${vs.length ? vs.map((v) => `<div class="small">${md(v.date)} ${esc(v.time || '')} ${v.state === 'done' ? '✓ 来た' : v.state === 'absent' ? '✕ 来なかった' : '予定'}${v.note ? ' / ' + esc(v.note) : ''}</div>`).join('') : '<p class="muted small">まだありません</p>'}
+    <h3>連絡の記録</h3><ul class="log">${(p.log || []).slice().reverse().map((l) => `<li><time>${md(l.at)}</time>${esc(l.text)}</li>`).join('') || '<li class="muted">まだありません</li>'}</ul>
+    <div class="row"><button class="btn" data-act="close-view">閉じる</button></div>`;
+  const d = $('#dlg-view');
+  if (!d.open) d.showModal();
+}
+
+function openEdit(id) {
+  const p = id ? person(id) : null;
+  const f = $('#f-person');
+  f.reset();
+  $('#p-status').innerHTML = ST.map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+  $('#p-title').textContent = p ? `${p.name}さんを編集` : '高校生を追加';
+  $('#p-del').hidden = !p;
+  for (const el of f.elements) if (el.name) el.value = p ? (p[el.name] ?? '') : (el.name === 'status' ? 'lead' : el.name === 'grade' ? '高3' : '');
+  f.dataset.id = id || '';
+  $('#dlg-view').close();
+  $('#dlg-person').showModal();
+}
+$('#dlg-person').addEventListener('close', () => {
+  const d = $('#dlg-person'), f = $('#f-person');
+  if (d.returnValue !== 'save') return;
+  const data = Object.fromEntries(new FormData(f));
+  if (!data.name.trim()) return;
+  let p = person(f.dataset.id);
+  if (!p) { p = { id: uid(), created: today(), log: [] }; S.people.push(p); }
+  Object.assign(p, data, { name: data.name.trim() });
+  save(); render(); openView(p.id);
+});
+$('#p-del').addEventListener('click', () => {
+  const p = person($('#f-person').dataset.id);
+  if (!p || !confirm(`${p.name}さんを削除しますか?(練習参加の予定も消えます)`)) return;
+  S.people = S.people.filter((x) => x !== p);
+  S.visits = S.visits.filter((v) => v.pid !== p.id);
+  save(); $('#dlg-person').close(); render();
+});
+
+// ---------- 練習参加の予定 ----------
+function nextPracticeDate() {
+  const t = today();
+  const d = parseDates(S.set.dates).find((x) => x.date >= t);
+  return d || { date: t, time: '' };
+}
+function openVisit(vid, pid) {
+  const v = S.visits.find((x) => x.id === vid);
+  const f = $('#f-visit');
+  if (!S.people.length) { alert('先に高校生を追加してください'); return; }
+  $('#v-person').innerHTML = S.people.slice().sort((a, b) => a.name.localeCompare(b.name, 'ja')).map((p) => `<option value="${p.id}">${esc(p.name)}${p.school ? '(' + esc(p.school) + ')' : ''}</option>`).join('');
+  const nd = nextPracticeDate();
+  const init = v || { pid: pid || S.people[0].id, date: nd.date, time: nd.time || S.set.time, place: S.set.place, note: '' };
+  for (const k of ['pid', 'date', 'time', 'place', 'note']) f.elements[k].value = init[k] || '';
+  f.dataset.id = vid || '';
+  f.dataset.back = $('#dlg-view').open ? init.pid : '';
+  $('#v-del').hidden = !v;
+  $('#dlg-view').close();
+  $('#dlg-visit').showModal();
+}
+$('#dlg-visit').addEventListener('close', () => {
+  const f = $('#f-visit');
+  if ($('#dlg-visit').returnValue !== 'save') return;
+  const data = Object.fromEntries(new FormData(f));
+  let v = S.visits.find((x) => x.id === f.dataset.id);
+  if (!v) { v = { id: uid(), state: 'plan' }; S.visits.push(v); }
+  Object.assign(v, data);
+  const p = person(v.pid);
+  if (p && v.state === 'plan') advance(p, 'visit');
+  save(); render();
+  toast(`${p ? p.name : ''}さん ${md(v.date)} の練習参加を保存しました`);
+  if (f.dataset.back) openView(f.dataset.back);
+});
+$('#v-del').addEventListener('click', () => {
+  const id = $('#f-visit').dataset.id;
+  if (!confirm('この練習参加の予定を削除しますか?')) return;
+  S.visits = S.visits.filter((v) => v.id !== id);
+  save(); $('#dlg-visit').close(); render();
+});
+
+function daySummary(d) {
+  const vs = S.visits.filter((v) => v.date === d && person(v.pid));
+  const lines = vs.map((v) => { const p = person(v.pid); return `・${p.name}(${[p.school, p.grade, p.pos].filter(Boolean).join('・')})${v.time ? ' ' + v.time : ''}${p.owner ? ' 担当:' + p.owner : ''}`; });
+  return `【練習参加】${mdLong(d)} ${vs.length}人\n${lines.join('\n')}\n\n声かけ・案内よろしくお願いします!`;
+}
+function fullSummary() {
+  const t = today();
+  const up = S.visits.filter((v) => v.date >= t && person(v.pid));
+  const ds = [...new Set(up.map((v) => v.date))].sort();
+  let s = `【勧誘まとめ】${md(t)}時点\n\n■ 練習参加の予定\n`;
+  s += ds.length ? ds.map((d) => `${md(d)} ` + up.filter((v) => v.date === d).map((v) => person(v.pid).name).join('、')).join('\n') : 'なし';
+  s += '\n\n■ 状況\n';
+  for (const [k, n] of ST) {
+    const ps = S.people.filter((p) => p.status === k);
+    if (ps.length) s += `${n} ${ps.length}人: ${ps.map((p) => p.name + (p.pos ? `(${p.pos})` : '')).join('、')}\n`;
+  }
+  const pos = {};
+  S.people.filter((p) => p.status === 'join').forEach((p) => { pos[p.pos || '未定'] = (pos[p.pos || '未定'] || 0) + 1; });
+  if (Object.keys(pos).length) s += `\n■ 入部確定のポジション\n${Object.entries(pos).map(([k, n]) => `${k} ${n}人`).join(' / ')}\n`;
+  return s.trim();
+}
+
+// ---------- 連絡文 ----------
+function renderMsgSelects() {
+  const ps = $('#m-person'), cur = ps.value;
+  ps.innerHTML = '<option value="">(宛先なし)</option>' + S.people.filter((p) => p.status !== 'no').sort((a, b) => a.name.localeCompare(b.name, 'ja'))
+    .map((p) => `<option value="${p.id}">${esc(p.name)}${p.school ? '(' + esc(p.school) + ')' : ''}</option>`).join('');
+  ps.value = person(cur) ? cur : '';
+  const ts = $('#m-tpl'), ct = ts.value;
+  ts.innerHTML = S.tpls.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+  if (S.tpls.some((t) => t.id === ct)) ts.value = ct;
+  renderVisitSelect();
+}
+function renderVisitSelect(vid) {
+  const pid = $('#m-person').value, t = today();
+  const vs = pid ? visitsOf(pid) : [];
+  const opts = vs.filter((v) => v.date >= addDays(t, -7)).map((v) => [v.id, `${md(v.date)} ${v.time || ''}(${v.state === 'plan' ? '予定' : v.state === 'done' ? '来た' : '来なかった'})`]);
+  for (const d of parseDates(S.set.dates).filter((x) => x.date >= t)) if (!vs.some((v) => v.date === d.date)) opts.push(['d:' + d.date + '_' + d.time, `${md(d.date)} ${d.time}(練習日)`]);
+  const sel = $('#m-visit'), cur = vid || sel.value;
+  sel.innerHTML = '<option value="">(日付なし)</option>' + opts.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
+  sel.value = opts.some(([v]) => v === cur) ? cur : (opts.find(([v]) => !v.startsWith('d:')) || opts[0] || [''])[0];
+}
+function msgVars() {
+  const p = person($('#m-person').value) || {};
+  const sv = $('#m-visit').value;
+  let v = S.visits.find((x) => x.id === sv);
+  if (!v && sv.startsWith('d:')) { const [date, time] = sv.slice(2).split('_'); v = { date, time }; }
+  v = v || {};
+  return {
+    名前: p.name || '〇〇', 高校: p.school || '高校', 日付: v.date ? mdLong(v.date) : '〇月〇日', 時間: v.time || S.set.time || '〇:〇〇〜',
+    場所: v.place || S.set.place || '(場所)', 集合: S.set.meet || '(集合場所・時間)', 持ち物: S.set.bring || '(持ち物)',
+    部名: S.set.club || 'サッカー部', 差出人: S.set.me || '(自分の名前)', 申込ページ: applyUrl(),
+  };
+}
+function fillMsg() {
+  const t = S.tpls.find((x) => x.id === $('#m-tpl').value);
+  const vars = msgVars();
+  $('#m-text').value = t ? t.body.replace(/\{([^{}]+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : '';
+}
+function openMsg(pid, tplId, vid) {
+  $('#dlg-view').close();
+  showTab('msg');
+  $('#m-person').value = pid || '';
+  if (tplId) $('#m-tpl').value = tplId;
+  else {
+    const p = person(pid);
+    $('#m-tpl').value = !p ? 't1' : p.status === 'lead' ? 't1' : p.status === 'visit' ? 't2' : p.status === 'visited' ? 't4' : 't5';
+  }
+  renderVisitSelect(vid);
+  fillMsg();
+}
+function logSent() {
+  const p = person($('#m-person').value);
+  if (!p) { toast('宛先を選ぶと記録できます'); return; }
+  const t = S.tpls.find((x) => x.id === $('#m-tpl').value);
+  addLog(p, `「${t ? t.name : '連絡'}」を送った`);
+  advance(p, 'contact');
+  if (p.next && p.next <= today()) p.next = '';
+  save(); render();
+  toast(`${p.name}さんに送ったと記録しました`);
+}
+
+function renderTpls() {
+  if ($('#tpl-list').contains(document.activeElement)) return;
+  $('#tpl-list').innerHTML = S.tpls.map((t) => `<div class="tpl" data-id="${t.id}">
+    <input type="text" class="tpl-name" value="${esc(t.name)}" aria-label="ひな形の名前">
+    <textarea class="tpl-body" rows="6" aria-label="ひな形の文面">${esc(t.body)}</textarea>
+    <div class="row"><button class="btn small danger" data-act="tpl-del" data-id="${t.id}">このひな形を削除</button></div></div>`).join('');
+}
+$('#tpl-list').addEventListener('input', (e) => {
+  const box = e.target.closest('.tpl'); if (!box) return;
+  const t = S.tpls.find((x) => x.id === box.dataset.id); if (!t) return;
+  t.name = $('.tpl-name', box).value; t.body = $('.tpl-body', box).value;
+  save();
+});
+$('#tpl-list').addEventListener('focusout', () => setTimeout(() => { renderMsgSelects(); }, 0));
+
+// ---------- 設定 ----------
+const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates' };
+function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); }
+for (const [k, id] of Object.entries(SET_FIELDS)) {
+  $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); });
+  $('#' + id).addEventListener('change', () => render());
+}
+
+function toCsv() {
+  const head = ['名前', 'ふりがな', '高校', '学年', 'ポジション', '入試', '状況', '連絡先', '紹介・監督', '担当', '次に連絡', '最後の連絡', '練習参加(来た回数)', 'メモ'];
+  const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const rows = S.people.map((p) => [p.name, p.kana, p.school, p.grade, p.pos, p.route, ST_NAME[p.status], p.contact, p.via, p.owner, p.next, lastContact(p), S.visits.filter((v) => v.pid === p.id && v.state === 'done').length, p.memo]);
+  return '﻿' + [head, ...rows].map((r) => r.map(q).join(',')).join('\r\n');
+}
+
+$('#restore').addEventListener('change', async (e) => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!Array.isArray(d.people)) throw new Error('形式が違います');
+    if (!confirm(`バックアップ(${d.people.length}人)で、いまのデータを置き換えますか?`)) return;
+    localStorage.setItem(KEY, JSON.stringify(d)); S = load(); fillSettings(); render(); toast('戻しました');
+  } catch (err) { alert('読み込めませんでした: ' + err.message); }
+});
+
+// ---------- タブ・操作 ----------
+function showTab(name) {
+  tab = name;
+  document.querySelectorAll('.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + name; });
+  document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  if (name === 'msg' && !$('#m-text').value) fillMsg();
+  window.scrollTo(0, 0);
+}
+document.querySelector('.tabbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+$('#btn-add').addEventListener('click', () => openEdit(''));
+$('#q').addEventListener('input', renderList);
+$('#m-person').addEventListener('change', () => { renderVisitSelect(); fillMsg(); });
+$('#m-tpl').addEventListener('change', fillMsg);
+$('#m-visit').addEventListener('change', fillMsg);
+
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const { act, id } = el.dataset;
+  const t = today();
+  switch (act) {
+    case 'view': openView(id); break;
+    case 'close-view': $('#dlg-view').close(); break;
+    case 'edit': openEdit(id); break;
+    case 'filter': filter = el.dataset.st; showTab('list'); renderList(); break;
+    case 'set-st': { const p = person(id); p.status = el.dataset.st; addLog(p, `状況を「${ST_NAME[p.status]}」にした`); save(); render(); openView(id); break; }
+    case 'log': {
+      const p = person(id);
+      const text = prompt(`${p.name}さんとの連絡の内容(例: 電話で12/19の練習に来ると返事)`);
+      if (text === null) return;
+      addLog(p, text || '連絡した'); advance(p, 'contact');
+      const nx = prompt('次に連絡する日(例: 12/20)。なければ空のまま', p.next && p.next > t ? md(p.next).replace(/\(.\)/, '') : '');
+      if (nx) { const m = nx.match(/(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})/); if (m) { let y = m[1] ? +m[1] : +t.slice(0, 4); let d = `${y}-${pad(m[2])}-${pad(m[3])}`; if (!m[1] && d < t) d = `${y + 1}-${pad(m[2])}-${pad(m[3])}`; p.next = d; } }
+      else if (p.next && p.next <= t) p.next = '';
+      save(); render(); openView(id); break;
+    }
+    case 'add-visit': openVisit('', id); break;
+    case 'edit-visit': openVisit(id); break;
+    case 'came': case 'absent': {
+      const v = S.visits.find((x) => x.id === id); const p = person(v.pid);
+      v.state = act === 'came' ? 'done' : 'absent';
+      addLog(p, `${md(v.date)}の練習に${act === 'came' ? '来た' : '来なかった'}`);
+      if (act === 'came') { advance(p, 'visited'); if (!p.next || p.next < addDays(t, 1)) p.next = addDays(v.date > t ? v.date : t, 1); }
+      save(); render();
+      if (act === 'came') toast(`${p.name}さん: 来た(明日お礼の連絡を予定に入れました)`);
+      break;
+    }
+    case 'msg': openMsg(id, el.dataset.tpl, el.dataset.visit); break;
+    case 'm-copy': copy($('#m-text').value); break;
+    case 'm-line': openLine($('#m-text').value); break;
+    case 'm-log': logSent(); break;
+    case 'tpl-add': S.tpls.push({ id: uid(), name: '新しいひな形', body: '{名前}さん\n\n{部名}の{差出人}です。\n' }); save(); renderTpls(); renderMsgSelects(); break;
+    case 'tpl-del': if (confirm('このひな形を削除しますか?')) { S.tpls = S.tpls.filter((x) => x.id !== id); save(); renderTpls(); renderMsgSelects(); } break;
+    case 'tpl-reset': if (confirm('ひな形を最初の文面に戻しますか?(追加・変更したものは消えます)')) { S.tpls = DEFAULT_TPLS.map((x) => ({ ...x })); save(); renderTpls(); renderMsgSelects(); fillMsg(); } break;
+    case 'paste-apply': pasteApply(); break;
+    case 'goto-share': showTab('set'); $('#share').scrollIntoView(); break;
+    case 'share-copy': copy(applyUrl()); break;
+    case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
+    case 'day-share': copy(daySummary(el.dataset.date)); break;
+    case 'share-summary': copy(fullSummary()); break;
+    case 'export-csv': download(`勧誘名簿_${t}.csv`, toCsv(), 'text/csv'); break;
+    case 'backup': download(`勧誘ノート_${t}.json`, JSON.stringify(S, null, 1), 'application/json'); break;
+  }
+});
+
+fillSettings();
+render();
+if (S.people.length === 0 && !S.set.club) toast('まず「⚙ 設定」で部名・自分の名前・練習場所を入れてください');
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+window.__kanyu = { parseApply, applyUrl, fullSummary };
