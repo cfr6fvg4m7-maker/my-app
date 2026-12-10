@@ -140,7 +140,9 @@
     function finish() {
       $('#st').textContent = 'ZIPを作っています…';
       setTimeout(function () {
-        var blob = zip(files), a = document.createElement('a');
+        // 試合名のメモ（アプリが「どのZIPが何本目か」を聞くときに出す）
+        var memo = new TextEncoder().encode(JSON.stringify({ title: title, slug: slug }));
+        var blob = zip([{ name: 'veo_match.txt', crc: crc32(memo), size: memo.length, blob: new Blob([memo]) }].concat(files)), a = document.createElement('a');
         var name = 'Veo_' + slug + '.zip'; // 日本語のファイル名は付かないブラウザがあるので英数字にする
         a.href = URL.createObjectURL(blob); a.download = name;
         a.style.display = 'none'; document.body.appendChild(a); a.click(); // 結果画面（Shadow DOM）の中だとファイル名が付かないので、ページ本体に置く

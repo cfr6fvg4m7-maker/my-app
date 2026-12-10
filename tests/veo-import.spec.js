@@ -126,7 +126,10 @@ test('ZIPが正しい：無圧縮・UTF-8の名前・CRCと中身が元の動画
   await expect(ov.locator('label.it')).toHaveCount(4);
   const z = await saveZip(page, ov);
   expect(z.name).toBe(`Veo_${SLUG}.zip`);
-  const files = readZip(z.buf);
+  const all = readZip(z.buf);
+  expect(all[0].name).toBe('veo_match.txt'); // 試合名のメモ
+  expect(JSON.parse(all[0].data.toString('utf8'))).toEqual({ title: 'TRMvs 駿河台大学 前半', slug: SLUG });
+  const files = all.filter((f) => f.name.endsWith('.mp4'));
   expect(files.map((f) => f.name)).toEqual(['veo_前半_06分_シュート.mp4', 'veo_前半_06分_シュート_2.mp4', 'veo_前半_06分_シュート_3.mp4', 'veo_前半_17分_ゴール.mp4']);
   for (const f of files) {
     expect(f.method).toBe(0); // 無圧縮
@@ -313,7 +316,7 @@ test('試合名の「◯本目」を読み取る：一覧は「3本目 2分」�
   await expect(ov.locator('label.it .t')).toHaveText(['3本目 2分 ゴール', '3本目 6分 シュート']); // 45分は足さない
   await expect(ov).toContainText('3本目として、その本の中の時間で計算');
   const z = await saveZip(page, ov);
-  expect(readZip(z.buf).map((f) => f.name)).toEqual(['veo_3本目_02分_ゴール.mp4', 'veo_3本目_06分_シュート.mp4']);
+  expect(readZip(z.buf).map((f) => f.name)).toEqual(['veo_match.txt', 'veo_3本目_02分_ゴール.mp4', 'veo_3本目_06分_シュート.mp4']);
   // アプリは「前半・後半」のまま → 取り込むと「1本目・2本目…」の3本に切り替わる
   await page.goto('/veo/index.html');
   await expect(page.locator('#fmt button[data-fmt=half]')).toHaveAttribute('aria-pressed', 'true');
@@ -347,3 +350,78 @@ test('全角の「２本目」も読める。本数が足りなければ増や�
   await expect(page.locator('#list .minin')).toHaveValue('3');
   await expect(page.locator('#toast')).toHaveText('本数を4本にしました', { timeout: 5000 });
 });
+
+// ---- ZIPを2つ以上入れるとき、どのZIPが何本目かを聞いて混ざらないようにする
+async function veoZip(page, long, title, highlights) {
+  await page.unrouteAll();
+  await fakeVeo(page, { title, highlights });
+  await page.evaluate(long);
+  return (await saveZip(page, page.locator('#veo-import-overlay'))).buf;
+}
+test('ZIPを2つまとめて選ぶと「どのZIPが何本目か」を聞き、選んだ本に分けて入る（試合名・本数・何分〜何分を出す）', async ({ page }) => {
+  const { long } = await codes(page);
+  // どちらの試合名にも「◯本目」がない（持ち主のときと同じ）
+  const z1 = await veoZip(page, long, 'TRM vs 常磐大学 A', [realHighlight({ id: 'a', start: 540 }), realHighlight({ id: 'b', start: 900, file: 'clip-b.mp4' })]);
+  const z2 = await veoZip(page, long, 'TRM vs 常磐大学 B', [realHighlight({ id: 'c', start: 120, file: 'a44k.mp4' })]);
+  await page.goto('/veo/index.html');
+  await page.click('#fmt button[data-fmt=hon]');
+  await page.setInputFiles('#file', [{ name: 'Veo_A.zip', mimeType: 'application/zip', buffer: z1 }, { name: 'Veo_B.zip', mimeType: 'application/zip', buffer: z2 }]);
+  const dlg = page.locator('#zipdlg');
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.zrow')).toHaveCount(2);
+  await expect(dlg.locator('.zrow').nth(0)).toContainText('TRM vs 常磐大学 A');
+  await expect(dlg.locator('.zrow').nth(0)).toContainText('2本のクリップ・10分〜16分');
+  await expect(dlg.locator('.zrow').nth(1)).toContainText('1本のクリップ・3分〜3分');
+  // わからないときは選んだ順に 1本目・2本目
+  await expect(dlg.locator('select').nth(0)).toHaveValue('1');
+  await expect(dlg.locator('select').nth(1)).toHaveValue('2');
+  // B を1本目、A を2本目にして入れる
+  await dlg.locator('select').nth(0).selectOption('2');
+  await dlg.locator('select').nth(1).selectOption('1');
+  await page.click('#zipok');
+  await expect(dlg).toBeHidden();
+  await expect(page.locator('#list .it')).toHaveCount(3);
+  // 1本目（B）→ 2本目（A）の順に並び、どの試合から来たかが出る
+  const rows = await page.locator('#list .it').evaluateAll((els) => els.map((e) => [e.querySelector('select[data-a=p]').value, e.querySelector('.src').textContent]));
+  expect(rows).toEqual([['1', '2Veo：TRM vs 常磐大学 B'], ['2', '1Veo：TRM vs 常磐大学 A'], ['2', '1Veo：TRM vs 常磐大学 A']]);
+  await page.click('#exp');
+  await expect(page.locator('#ps')).toContainText('完成', { timeout: 60_000 });
+  await expect(page.locator('#chap')).toHaveValue('0:00 1本目 3分 チャンス\n0:02 2本目 10分 チャンス\n0:06 2本目 16分 チャンス');
+});
+
+test('「やめる」でZIPは入れない／試合名で何本目かわかる1つのZIPは聞かない／前半・後半で2つとも「前半」なら2つ目は後半にする', async ({ page }) => {
+  const { long } = await codes(page);
+  const zA = await veoZip(page, long, 'TRMvs 駿河台大学 前半', [realHighlight({ id: 'a', start: 60 })]);
+  const zB = await veoZip(page, long, 'TRMvs 駿河台大学 前半', [realHighlight({ id: 'b', start: 120 })]); // 試合名をつけ間違えた
+  await page.goto('/veo/index.html');
+  // 1つだけで試合名からわかる → 聞かずに入る
+  await page.setInputFiles('#file', { name: 'Veo_A.zip', mimeType: 'application/zip', buffer: zA });
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  await expect(page.locator('#zipdlg')).toBeHidden();
+  // 2つ → 聞く。2つとも「前半」なので2つ目は後半を選んでおく
+  await page.setInputFiles('#file', [{ name: 'Veo_A.zip', mimeType: 'application/zip', buffer: zA }, { name: 'Veo_B.zip', mimeType: 'application/zip', buffer: zB }]);
+  await expect(page.locator('#zipdlg')).toBeVisible();
+  await expect(page.locator('#zipdlg select').nth(0)).toHaveValue('1');
+  await expect(page.locator('#zipdlg select').nth(1)).toHaveValue('2');
+  await expect(page.locator('#zipdlg select').nth(0).locator('option')).toHaveText(['前半', '後半']);
+  // やめる → 入らない
+  await page.click('#zipno');
+  await expect(page.locator('#zipdlg')).toBeHidden();
+  await expect(page.locator('#toast')).toHaveText('ZIPは入れませんでした');
+  await expect(page.locator('#list .it')).toHaveCount(1);
+});
+
+test('前半・後半の形式でZIPを3つ入れると「1本目・2本目…」に切り替えて聞く', async ({ page }) => {
+  const { long } = await codes(page);
+  const z = [];
+  for (const t of ['練習 A', '練習 B', '練習 C']) z.push(await veoZip(page, long, t, [realHighlight({ id: t, start: 60 })]));
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', z.map((b, i) => ({ name: `Veo_${i}.zip`, mimeType: 'application/zip', buffer: b })));
+  await expect(page.locator('#zipdlg')).toBeVisible();
+  await expect(page.locator('#fmt button[data-fmt=hon]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#zipdlg select').nth(2)).toHaveValue('3');
+  await page.click('#zipok');
+  await expect(page.locator('#list .it')).toHaveCount(3);
+  await expect(page.locator('#hon')).toHaveValue('3');
+});
+
