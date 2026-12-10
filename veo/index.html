@@ -85,6 +85,15 @@ summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--mute);min-heig
 .sb canvas{width:100%;display:block;border-radius:8px;margin-top:10px}
 #out video{width:100%;border-radius:10px;margin-top:12px;background:#000}
 textarea{width:100%;font:14px/1.6 "Noto Sans JP",sans-serif;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink);min-height:120px}
+.dlg{position:fixed;inset:0;z-index:20;background:rgba(10,8,25,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+.dbox{background:var(--card);color:var(--ink);border-radius:14px;padding:16px;width:100%;max-width:560px;max-height:90vh;overflow:auto;display:grid;gap:10px}
+.dbox>b{font-size:17px}
+.zrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px}
+.zinfo{display:grid;gap:2px}.zinfo b{font-size:15px;overflow-wrap:anywhere}.zinfo span{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.zrow select{width:auto;min-height:44px;font-weight:900}
+.zno,.srcb{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:99px;color:#fff;font-weight:900;font-size:13px;padding:0 6px}
+.n1{background:#7b3fe4}.n2{background:#e8322e}.n3{background:#1fa85a}.n4{background:#d98a00}.n5{background:#3d63e6}.n0{background:#5a5a6e}
+.src{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);margin-top:2px}.srcb{height:20px;min-width:20px;font-size:11px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1a1630;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9}
 .toast.on{opacity:1}
 .mrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -255,6 +264,12 @@ details.more .ed{padding:0 0 12px}
     <button class="big" id="reset">次の動画を作る（クリップをリセット）</button>
   </section>
 </main>
+<div class="dlg" id="zipdlg" hidden role="dialog" aria-modal="true" aria-labelledby="ziph"><div class="dbox">
+  <b id="ziph">どのZIPが何本目か選んでください</b>
+  <p class="hint" style="margin:0">ZIPごとに、試合の何本目（前半・後半）のクリップかを選びます。混ざらないように、ここで決めてから入れます。</p>
+  <div id="ziprows"></div>
+  <div class="row"><button class="big" id="zipok" style="flex:1">この内容で入れる</button><button id="zipno">やめる</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 <canvas id="cv" hidden></canvas>
 <script src="lib/mp4box-0.5.2.min.js"></script>
@@ -362,7 +377,7 @@ function render(){
         <div class="mrow">${c.type==='end'||c.type==='kick1'?'':`<select class="psel" data-a="p" aria-label="${isHon()?'何本目':'前半・後半'}">${Array.from({length:nPer()},(_,i)=>`<option value="${i+1}"${perOf(c)===i+1?' selected':''}>${perName(i+1)}</option>`).join('')}</select>`}${ph?`<span class="min" style="font-size:20px">${phaseName(c)}</span>`:`<span class="mgrp"><input class="minin" type="number" inputmode="numeric" data-a="min" value="${esc(c.min??'')}" placeholder="?" aria-label="何分のシーン"><span class="fun">分</span>${hasMin(c)&&!isHon()&&perOf(c)===2?`<span class="dmin">→ ${minLabel(c)}</span>`:''}</span>`}
         <select class="tsel" data-a="type" aria-label="種類">${TYPES.map(t=>`<option value="${t}"${t===c.type?' selected':''}>${typeName(t)}</option>`).join('')}</select>
         <span class="scw">スコア<input class="scin" type="number" inputmode="numeric" data-a="sa" value="${esc(c.sa??'')}" placeholder="${SC[c.id].aft[0]}" aria-label="自分のチームの点">-<input class="scin" type="number" inputmode="numeric" data-a="sb" value="${esc(c.sb??'')}" placeholder="${SC[c.id].aft[1]}" aria-label="相手の点"></span></div>
-        <div class="sub">${esc(c.name)} ・ ${Math.round(len(c))}秒</div>${len(c)>600?`<div class="warn">長い動画です（${Math.round(len(c)/60)}分）。試合まるごとの動画なら ✕ で外してください</div>`:''}</div>
+        <div class="sub">${esc(c.name)} ・ ${Math.round(len(c))}秒</div>${c.src?`<div class="src"><span class="srcb n${c.srcN%6}">${c.srcN}</span>Veo：${esc(c.src)}</div>`:''}${len(c)>600?`<div class="warn">長い動画です（${Math.round(len(c)/60)}分）。試合まるごとの動画なら ✕ で外してください</div>`:''}</div>
       <div class="act"><button class="play" data-a="play" aria-label="再生">▶</button><button data-a="del" aria-label="削除">✕</button></div>
     </div>
     ${isGoal(c)?`<div class="gb">
@@ -390,6 +405,7 @@ async function unzipVideos(z){
   for(let i=0,p=0;i<n;i++){
     const method=cd.getUint16(p+10,true),size=cd.getUint32(p+20,true),nl=cd.getUint16(p+28,true),xl=cd.getUint16(p+30,true),cl=cd.getUint16(p+32,true),lo=cd.getUint32(p+42,true);
     const name=dec.decode(new Uint8Array(cd.buffer,p+46,nl));p+=46+nl+xl+cl;
+    if(name==='veo_match.txt'&&method===0){try{const lh=new DataView(await z.slice(lo,lo+30).arrayBuffer()),st=lo+30+lh.getUint16(26,true)+lh.getUint16(28,true);out.meta=JSON.parse(await z.slice(st,st+size).text())}catch(e){}continue}
     if(!/\.(mp4|mov|m4v)$/i.test(name)||name.startsWith('__MACOSX'))continue;
     if(method!==0)throw new Error('圧縮されたZIPは読めません（Veo取込で保存したZIPを使ってください）');
     const lh=new DataView(await z.slice(lo,lo+30).arrayBuffer()),start=lo+30+lh.getUint16(26,true)+lh.getUint16(28,true);
@@ -398,21 +414,53 @@ async function unzipVideos(z){
   return out;
 }
 $('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';addFiles(fs)};
+// ---- ZIPを入れるとき「どのZIPが何本目（前半・後半）か」を決める
+// 試合名やファイル名でわかればそれ、わからなければ選んだ順に1本目・2本目…。2つ以上まとめて選んだとき・わからないときは聞く
+const hw=t=>String(t||'').replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-0xFEE0));
+function guessPer(g){
+  const t=hw(g.title)+' '+hw(g.files[0].name),m=t.match(/(\d+)\s*本目/);
+  if(m)return {p:+m[1],known:true};
+  if(!isHon()&&/後半/.test(t))return {p:2,known:true};
+  if(!isHon()&&/前半/.test(t))return {p:1,known:true};
+  return {p:0,known:false};
+}
+let zipFmtMsg='';
+async function askZipPeriods(groups){
+  // 同じ番号が2つにならないように：もう使われている番号は「わからない」扱いにして、空いている番号を入れる
+  let used=new Set();groups.forEach((g,i)=>{const r=guessPer(g);g.n=i+1;if(r.p&&!used.has(r.p)){g.p=r.p;g.known=r.known;used.add(r.p)}else{g.p=0;g.known=false}});
+  let next=1;groups.forEach(g=>{if(!g.p){while(used.has(next))next++;g.p=next;used.add(next)}});
+  if(!isHon()&&groups.some(g=>g.p>2)){S.fmt='hon';S.hon=Math.max(3,...groups.map(g=>g.p));save();showFmt();zipFmtMsg='試合の形式を「1本目・2本目…」にしました'}
+  if(groups.length===1&&groups[0].known)return true;
+  const mx=Math.max(nPer(),...groups.map(g=>g.p),isHon()?groups.length:2),opts=p=>Array.from({length:isHon()?Math.min(6,mx):2},(_,i)=>`<option value="${i+1}"${p===i+1?' selected':''}>${perName(i+1)}</option>`).join('');
+  $('ziprows').innerHTML=groups.map((g,i)=>{const mins=g.files.map(f=>(hw(f.name).match(/(\d{1,3})\s*分/)||[])[1]).filter(Boolean).map(Number);
+    return `<div class="zrow"><span class="zno n${g.n%6}">${g.n}</span><div class="zinfo"><b>${esc(g.title||g.zip)}</b><span>${g.files.length}本のクリップ${mins.length?`・${Math.min(...mins)}分〜${Math.max(...mins)}分`:''}${g.title?`・${esc(g.zip)}`:''}</span></div><select data-zi="${i}" aria-label="${esc(g.title||g.zip)}は何本目">${opts(g.p)}</select></div>`}).join('');
+  $('zipdlg').hidden=false;
+  const ok=await new Promise(r=>{$('zipok').onclick=()=>r(true);$('zipno').onclick=()=>r(false)});
+  $('zipdlg').hidden=true;
+  if(!ok)return false;
+  $('ziprows').querySelectorAll('select').forEach(s=>{groups[+s.dataset.zi].p=+s.value});
+  if(isHon()){const m=Math.max(...groups.map(g=>g.p));if(m>nPer()){S.hon=m;save();showFmt();zipFmtMsg=zipFmtMsg||`本数を${m}本にしました`}}
+  return true;
+}
 async function addFiles(fs,forceType,forceP,forceName){
   if(!fs.length)return;
   let hon=0;
-  const zips=fs.filter(f=>/\.zip$/i.test(f.name)||f.type==='application/zip');
-  if(zips.length){fs=fs.filter(f=>!zips.includes(f));for(const z of zips){try{const got=await unzipVideos(z);if(!got.length)toast(z.name+'：中に動画がありませんでした');fs.push(...got)}catch(err){toast(z.name+'：'+err.message)}}}
+  const zips=fs.filter(f=>/\.zip$/i.test(f.name)||f.type==='application/zip'),force=new Map(); // force：動画 → {p, src}
+  if(zips.length){fs=fs.filter(f=>!zips.includes(f));const groups=[];
+    for(const z of zips){try{const got=await unzipVideos(z);if(!got.length){toast(z.name+'：中に動画がありませんでした');continue}groups.push({zip:z.name,title:(got.meta&&got.meta.title)||'',files:got})}catch(err){toast(z.name+'：'+err.message)}}
+    if(groups.length){const ok=await askZipPeriods(groups);if(!ok){toast('ZIPは入れませんでした');if(!fs.length)return}
+      else for(const g of groups){for(const f of g.files){fs.push(f);force.set(f,{p:g.p,src:g.title||g.zip,srcN:g.n})}if(g.p>hon&&isHon())hon=g.p}}}
   if(!fs.length)return;
   for(const f of fs){
     const url=URL.createObjectURL(f);
     const dur=await new Promise(r=>{const t=document.createElement('video');t.preload='metadata';t.onloadedmetadata=()=>r(t.duration||0);t.onerror=()=>r(0);t.src=url;setTimeout(()=>r(0),8000)});
     const nm=f.name.replace(/[０-９]/g,d=>String.fromCharCode(d.charCodeAt(0)-0xFEE0)),m=nm.match(/(\d{1,3})\s*分/),pm=nm.match(/(\d)\s*本目/),per=pm?+pm[1]:/後半/.test(nm)?2:1;
-    if(pm){hon=Math.max(hon,+pm[1])} // ◯本目のクリップがあれば、あとで形式を合わせる
-    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',p:forceP||per,type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
+    if(pm&&!force.has(f)){hon=Math.max(hon,+pm[1])} // ◯本目のクリップがあれば、あとで形式を合わせる
+    const fz=force.get(f);
+    clips.push({id:Math.random().toString(36).slice(2,9),url,name:f.name,dur,min:m?String(+m[1]):'',p:forceP||(fz?fz.p:per),src:fz?fz.src:'',srcN:fz?fz.srcN:0,type:forceType||(/ゴール/.test(f.name)?'goal':'chance'),text:null,ts:0,te:0,ord:ordSeq++,open:false,file:f,sa:'',sb:'',scorer:'',gs:''});
   }
   // 「◯本目」のクリップが入ったら、試合の形式を「1本目・2本目…」にして、本数も足りるようにする
-  let fmtMsg='';
+  let fmtMsg=zipFmtMsg;zipFmtMsg='';
   if(hon&&(!isHon()||nPer()<hon)){fmtMsg=isHon()?`本数を${hon}本にしました`:'試合の形式を「1本目・2本目…」にしました';S.hon=Math.max(hon,isHon()?nPer():(+S.hon||2));S.fmt='hon';save();showFmt()}
   clips.forEach(fixPer);sortClips();render();$('stage').hidden=false;
   if(fmtMsg)setTimeout(()=>toast(fmtMsg),1900);
