@@ -59,7 +59,8 @@ test('申込ページで入力 → LINEの文章 → アプリに取り込むと
   // 部長側: コピーした申込を取り込む
   await page.goto('/kanyu/');
   await page.evaluate((t) => navigator.clipboard.writeText(t), text);
-  await page.locator('summary', { hasText: 'LINEで届いた申込を取り込む' }).click();
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await page.locator('summary', { hasText: 'その他' }).click();
   await page.click('[data-act="paste-apply"]');
   const view = page.locator('#dlg-view');
   await expect(view).toBeVisible();
@@ -310,7 +311,9 @@ test('申込ページで「申し込む」→ スプレッドシートに届き�
 
   // 受け取り用のコードには合言葉が入る
   await page.locator('.tabbar [data-tab="set"]').click();
-  await page.click('[data-act="gas-copy"]');
+  await expect(page.locator('#gas-state')).toHaveText('つながっています ✓');
+  await page.locator('#gas-setup summary').click(); // つないだあとは閉じている
+  await page.locator('#gas-setup [data-act="gas-copy"]').click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("const KEY = 'k123';");
   await page.click('[data-act="gas-test"]');
   await expect(page.locator('#gas-msg')).toContainText('つながりました');
@@ -428,7 +431,7 @@ test('同期: パソコンで変えた練習日・名簿がスマホにも入る
   await open(page, { set: { ...SET, gas: GAS, key: 'ks' } });
   await page.route(GAS + '*', route);
   await page.reload();
-  await expect(page.locator('#sync-state')).toContainText('パソコン・スマホで同じ中身になります');
+  await expect(page.locator('#recv-state')).toContainText('パソコン・スマホで同じ中身になります');
   await expect.poll(() => (g.get({ key: 'ks', sync: '1' }).data || { people: [] }).people.length).toBe(1);
   const phone = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
   expect(phone.people.map((p) => p.name)).toEqual(['山本 大地']);
@@ -442,7 +445,7 @@ test('同期: パソコンで変えた練習日・名簿がスマホにも入る
       visits: [], set: { ...SET, dates: '', gas: GAS, key: 'ks', lastRecv: 1 } });
   await pc.route(GAS + '*', route);
   await pc.goto('/kanyu/');
-  await expect(pc.locator('#sync-state')).toContainText('最後に合わせた');
+  await expect(pc.locator('#recv-state')).toContainText('最後に確かめた');
   let d = await pc.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
   expect(d.people.map((p) => p.name).sort()).toEqual(['山本 大地', '田中 翔']); // 同じ人は1人に
   expect(d.people.find((p) => p.name === '山本 大地')).toMatchObject({ memo: 'PCのメモ' });
@@ -476,5 +479,5 @@ test('同期: スプレッドシートのコードが古いときは、新しく
   await open(page, { set: { ...SET, gas: GAS, key: 'ko' } });
   await page.route(GAS + '*', (r) => r.fulfill({ json: { ok: true, items: [] }, headers: { 'access-control-allow-origin': '*' } }));
   await page.reload();
-  await expect(page.locator('#sync-state')).toContainText('コードを新しくしてください');
+  await expect(page.locator('#sync-state')).toContainText('コードを新しくする');
 });

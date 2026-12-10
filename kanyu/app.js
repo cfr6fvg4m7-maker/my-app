@@ -164,7 +164,7 @@ async function gasGet(after) {
 }
 let receiving = false;
 async function receive(manual) {
-  if (!gasOk(S.set.gas) || receiving) { if (manual && !gasOk(S.set.gas)) { showTab('set'); $('#auto').scrollIntoView(); } return; }
+  if (!gasOk(S.set.gas) || receiving) { if (manual && !gasOk(S.set.gas)) { showTab('set'); $('#gas-setup').open = true; $('#auto').scrollIntoView(); } return; }
   receiving = true;
   const btn = $('#btn-recv'); btn.disabled = true;
   try {
@@ -187,10 +187,15 @@ async function receive(manual) {
 }
 function renderRecv() {
   const on = gasOk(S.set.gas);
+  const tm = (v) => new Date(v).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  const last = [S.set.lastCheck, S.set.lastSync].filter(Boolean).sort().pop();
   $('#recv-state').textContent = on
-    ? (S.set.lastCheck ? `申込は自動で受け取ります(最後に確かめた時刻 ${new Date(S.set.lastCheck).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })})` : '申込は自動で受け取ります')
-    : '自動で受け取るには、設定の「申込を自動で受け取る」を1回だけ行ってください。';
-  $('#btn-recv').textContent = on ? '申込を受け取る' : '自動で受け取る設定へ';
+    ? '申込は自動で受け取り、パソコン・スマホで同じ中身になります' + (last ? `(最後に確かめた時刻 ${tm(last)})` : '')
+    : 'スプレッドシートにつなぐと、申込が自動で入ります(設定の「スプレッドシート」)。';
+  $('#btn-recv').textContent = on ? '今すぐ受け取る' : 'つなぎ方を見る';
+  $('#gas-state').textContent = on ? 'つながっています ✓' : 'まだつながっていません';
+  $('#gas-state').className = 'msg small' + (on ? ' ok' : '');
+  if (!on) $('#gas-setup').open = true;
 }
 // ---------- 同期: パソコン・スマホで同じ中身にする(gas.js の隠しシート「アプリ」) ----------
 // 前に同期したときの中身(base)を覚えておき、base から変わった方を残す(両方変えたときはこの端末の方)。
@@ -286,12 +291,10 @@ async function doSync() {
   function remember(rev, data) { localStorage.setItem(SYNC_KEY, JSON.stringify({ gas: S.set.gas.trim(), rev, data })); base = { rev, data }; }
 }
 function renderSync() {
-  const el = $('#sync-state'); if (!el) return;
-  el.hidden = !gasOk(S.set.gas);
-  el.className = 'msg' + (S.set.syncOld ? ' err' : '');
-  el.textContent = S.set.syncOld
-    ? 'パソコン・スマホで同じ中身にするには、スプレッドシートのコードを新しくしてください(下の「コードを新しくする」)。'
-    : 'パソコン・スマホで同じ中身になります' + (S.set.lastSync ? `(最後に合わせた時刻 ${new Date(S.set.lastSync).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })})` : '');
+  const el = $('#sync-state');
+  el.hidden = !(gasOk(S.set.gas) && S.set.syncOld);
+  el.textContent = 'パソコン・スマホで同じ中身にするには、設定の「スプレッドシート」→「コードを新しくする」を行ってください。';
+  renderRecv();
 }
 
 // ほかの端末(パソコン・スタッフのスマホ)を同じスプレッドシートにつなぐリンク。
@@ -729,7 +732,6 @@ document.addEventListener('click', async (e) => {
       catch (err) { msg.textContent = 'つながりませんでした: ' + (err.message === 'Failed to fetch' ? 'URLとデプロイの「アクセスできるユーザー: 全員」を確かめてください' : err.message); msg.className = 'msg err'; }
       break;
     }
-    case 'goto-share': showTab('set'); $('#share').scrollIntoView(); break;
     case 'date-add': {
       const d = $('#d-date').value, hm = (v) => (v ? `${+v.slice(0, 2)}:${v.slice(3, 5)}` : '');
       if (!d) { toast('日にちを選んでください'); break; }
