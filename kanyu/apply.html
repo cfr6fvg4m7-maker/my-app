@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15803d">
+  <title>練習参加の申込</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main { padding-bottom: 40px; }
+    .hero { background: var(--primary); color: #fff; padding: 22px 16px; text-align: center; }
+    .hero h1 { margin: 0; font-size: 20px; }
+    .hero p { margin: 4px 0 0; opacity: .9; font-size: 14px; }
+    .dates label { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; margin: 6px 0; font-size: 16px; }
+    .dates input { width: 22px; height: 22px; }
+    .req { color: var(--danger); font-size: 12px; }
+    pre { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="hero"><h1 id="club">サッカー部</h1><p>練習参加の申込</p></div>
+  <main>
+    <form id="f" class="card">
+      <p class="small muted" id="lead">入力して「LINEで送る」を押すと、申込の文章ができます。<span id="to"></span></p>
+      <label class="field">名前 <span class="req">必須</span><input type="text" name="name" required autocomplete="name"></label>
+      <label class="field">ふりがな<input type="text" name="kana"></label>
+      <label class="field">高校 <span class="req">必須</span><input type="text" name="school" required></label>
+      <div class="two">
+        <label class="field">学年<select name="grade"><option>高3</option><option>高2</option><option>高1</option><option>既卒</option></select></label>
+        <label class="field">ポジション<select name="pos"><option value="">-</option><option>GK</option><option>DF</option><option>MF</option><option>FW</option></select></label>
+      </div>
+      <div class="field" id="dates-wrap">参加したい日(いくつでも)
+        <div class="dates" id="dates"></div>
+      </div>
+      <label class="field" id="free-wrap" hidden>参加したい日<input type="date" name="free"></label>
+      <label class="field">連絡先(LINEの名前・電話など)<input type="text" name="contact"></label>
+      <label class="field">ひとこと・質問<textarea name="note" rows="3" placeholder="例: 推薦入試を考えています / 寮はありますか?"></textarea></label>
+      <p id="place" class="small muted"></p>
+      <div class="row">
+        <button class="btn primary" type="submit" style="flex:1">LINEで送る</button>
+        <button class="btn" type="button" id="copy">コピー</button>
+      </div>
+      <p class="small muted">LINEが開いたら、送り先を選んで送信してください。入力した内容はこのページから外には送られません。</p>
+    </form>
+    <div class="card" id="out" hidden><h2>申込の文章</h2><pre id="text"></pre></div>
+  </main>
+  <script>
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var club = q.get('c') || 'サッカー部', from = q.get('f') || '', place = q.get('p') || '';
+    var WD = '日月火水木金土';
+    function pad(n) { return String(n).padStart(2, '0'); }
+    var now = new Date(), t = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+    function label(d) { var a = d.split('-').map(Number); return a[0] + '/' + a[1] + '/' + a[2] + '(' + WD[new Date(a[0], a[1] - 1, a[2]).getDay()] + ')'; }
+    document.getElementById('club').textContent = club;
+    document.title = club + ' 練習参加の申込';
+    if (from) document.getElementById('to').textContent = '送り先は「' + from + '」です。';
+    if (place) document.getElementById('place').textContent = '練習場所: ' + place;
+    var ds = (q.get('d') || '').split(',').map(function (s) { var p = s.split('_'); return { date: p[0], time: p[1] || '' }; })
+      .filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.date >= t; });
+    var box = document.getElementById('dates');
+    ds.forEach(function (x) {
+      var l = document.createElement('label');
+      var c = document.createElement('input'); c.type = 'checkbox'; c.value = label(x.date) + (x.time ? ' ' + x.time : '');
+      l.append(c, document.createTextNode(c.value)); box.append(l);
+    });
+    if (!ds.length) { document.getElementById('dates-wrap').hidden = true; document.getElementById('free-wrap').hidden = false; }
+    var f = document.getElementById('f');
+    function text() {
+      var picked = [].map.call(box.querySelectorAll('input:checked'), function (c) { return c.value; });
+      if (!ds.length && f.free.value) picked = [label(f.free.value)];
+      return ['【練習参加申込】' + club, '名前: ' + f.name.value.trim(), 'ふりがな: ' + f.kana.value.trim(), '高校: ' + f.school.value.trim(),
+        '学年: ' + f.grade.value, 'ポジション: ' + f.pos.value, '希望日: ' + (picked.join('、') || '相談したい'),
+        '連絡先: ' + f.contact.value.trim(), 'ひとこと: ' + f.note.value.trim().replace(/\n/g, ' '), '', 'よろしくお願いします!'].join('\n');
+    }
+    function show() { var s = text(); document.getElementById('text').textContent = s; document.getElementById('out').hidden = false; return s; }
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      location.href = 'https://line.me/R/share?text=' + encodeURIComponent(show());
+    });
+    document.getElementById('copy').addEventListener('click', function () {
+      if (!f.reportValidity()) return;
+      var s = show();
+      (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(function () { alert('コピーしました。LINEに貼り付けて送ってください。'); }, function () { alert('下の文章を長押ししてコピーしてください。'); });
+    });
+  })();
+  </script>
+</body>
+</html>
