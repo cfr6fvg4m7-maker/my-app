@@ -24,10 +24,6 @@
     <section id="tab-home" class="tab">
       <div id="home-days"></div>
       <div class="card">
-        <h2>入試の締切(2週間以内)</h2>
-        <div id="home-exam"></div>
-      </div>
-      <div class="card">
         <h2>連絡する人</h2>
         <div id="home-todo"></div>
       </div>
@@ -69,10 +65,6 @@
         </div>
         <div id="prac-up"></div>
       </div>
-      <div class="card">
-        <h2>入試の予定</h2>
-        <div id="prac-exam"></div>
-      </div>
       <details class="card">
         <summary>これまでの練習参加</summary>
         <div id="prac-past"></div>
@@ -102,7 +94,7 @@
       </div>
       <details class="card" id="tpl-edit">
         <summary>文面のひな形を直す</summary>
-        <p class="muted small">使える言葉: {名前} {高校} {日付} {時間} {場所} {集合} {持ち物} {部名} {差出人} {申込ページ} {紹介ページ} {入試} {入試の日} {入試の日付}</p>
+        <p class="muted small">使える言葉: {名前} {高校} {日付} {時間} {場所} {集合} {持ち物} {部名} {差出人} {申込ページ}</p>
         <div id="tpl-list"></div>
         <div class="row"><button class="btn small" type="button" data-act="tpl-add">＋ ひな形を追加</button><button class="btn small" type="button" data-act="tpl-reset">最初の文面に戻す</button></div>
       </details>
@@ -141,29 +133,6 @@
           <button class="btn primary" type="button" data-act="share-copy">ページのリンクをコピー</button>
           <button class="btn" type="button" data-act="share-line">LINEで送る</button>
           <a class="btn" id="share-open" target="_blank" rel="noopener">開いてみる</a>
-        </div>
-      </div>
-      <div class="card" id="exams">
-        <h2>入試日程(締切カレンダー)</h2>
-        <p class="muted small">入試方法ごとに出願締切・試験日などを入れると、その入試方法の高校生に「あと〇日」がホームに出ます。「全員」にするとすべての人に出ます。</p>
-        <label class="field">入試方法<input type="text" id="ex-route" list="ex-route-list" placeholder="例: 総合型選抜"></label>
-        <datalist id="ex-route-list"><option value="全員"><option value="スポーツ推薦"><option value="指定校推薦"><option value="総合型選抜"><option value="学校推薦型選抜"><option value="一般入試"></datalist>
-        <div class="row">
-          <select id="ex-kind" aria-label="何の日" style="flex:1"><option>出願開始</option><option selected>出願締切</option><option>試験日</option><option>合格発表</option><option>入学手続締切</option></select>
-          <input type="date" id="ex-date" aria-label="日にち" style="flex:1;min-width:0">
-          <button class="btn primary" type="button" data-act="exam-add">追加</button>
-        </div>
-        <div class="chips" id="ex-list"></div>
-        <p class="muted small">日にちをタップすると消せます。大学の入試要項で日にちを確かめて入れてください。</p>
-      </div>
-      <div class="card" id="club-card">
-        <h2>部の紹介ページ(高校生向け)</h2>
-        <p class="muted small">高校生に部のことを知ってもらうページです。書いた項目だけが出ます。部名・練習場所・練習日はこのアプリの設定から入り、ページの下に「練習体験・入部を申し込む」ボタンが付きます。内容はスプレッドシートを通して届くので、スプレッドシートにつないで「コードを新しくする」を済ませてから使ってください。</p>
-        <div id="pr-fields"></div>
-        <div class="row">
-          <button class="btn primary" type="button" data-act="club-copy">ページのリンクをコピー</button>
-          <button class="btn" type="button" data-act="club-line">LINEで送る</button>
-          <a class="btn" id="club-open" target="_blank" rel="noopener">開いてみる</a>
         </div>
       </div>
       <div class="card" id="auto">

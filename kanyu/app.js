@@ -22,7 +22,6 @@ const DEFAULT_TPLS = [
   { id: 't3', name: '前日のリマインド', body: '{名前}さん\n\n明日 {日付} の練習、よろしくお願いします!\n⏰ {時間} / 🚩 {集合}\n🎒 {持ち物}\n\n気をつけて来てください。都合が悪くなったら遠慮なく連絡してください。\n{部名} {差出人}' },
   { id: 't4', name: '練習参加のお礼', body: '{名前}さん\n\n今日は練習に参加してくれてありがとうございました!{部名}の{差出人}です。\n実際にやってみてどうでしたか?気になったこと・聞きたいことがあれば何でも聞いてください。\nまたいつでも練習に来てください!' },
   { id: 't5', name: '久しぶりの連絡', body: '{名前}さん\n\nお久しぶりです。{部名}の{差出人}です。\n受験や部活は順調ですか?\nよければ、また練習に来てください。参加できる日はこちらから選べます👇\n{申込ページ}' },
-  { id: 't7', name: '入試のリマインド', body: '{名前}さん\n\n{部名}の{差出人}です。\n{入試}の{入試の日}は {入試の日付} です。準備は進んでいますか?\n書類や手続きでわからないことがあれば、何でも聞いてください!' },
   { id: 't6', name: '合格おめでとう', body: '{名前}さん\n\n合格おめでとうございます🎉 {部名}の{差出人}です。\n4月から一緒にサッカーができるのを部員一同楽しみにしています!\n入部の手続きや、春休み中の練習参加について、あらためて連絡します。' },
 ];
 
@@ -36,16 +35,11 @@ function load() {
   let d = {};
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
   return {
-    people: d.people || [], visits: d.visits || [], exams: d.exams || [],
-    tpls: addNewTpls(d.tpls || DEFAULT_TPLS.map((t) => ({ ...t })), d.set || {}),
+    people: d.people || [], visits: d.visits || [],
+    // いったん入れて外した「入試のリマインド」(t7)が残っていたら消す
+    tpls: (d.tpls || DEFAULT_TPLS.map((t) => ({ ...t }))).filter((t) => !(t.id === 't7' && t.name === '入試のリマインド')),
     set: { club: '', me: '', place: '', time: '', meet: '', bring: 'スパイク・トレーニングシューズ・すね当て・飲み物・着替え', staff: '', dates: '', gas: '', key: '', lastRecv: 0, ...(d.set || {}) },
   };
-}
-// あとから足したひな形(入試のリマインド)を、前から使っている人にも1回だけ足す
-function addNewTpls(tpls, set) {
-  if (!set.tplV2 && !tpls.some((t) => t.id === 't7')) tpls.push({ ...DEFAULT_TPLS.find((t) => t.id === 't7') });
-  set.tplV2 = 1;
-  return tpls;
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(S)); syncSoon(); }
 
@@ -101,9 +95,8 @@ function parseDates(text) {
     return m ? { date: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, time: m[4].trim() } : null;
   }).filter(Boolean);
 }
-function clubUrl() { return applyUrl('club.html'); }
-function applyUrl(page = 'apply.html') {
-  const u = new URL(page, location.href);
+function applyUrl() {
+  const u = new URL('apply.html', location.href);
   u.search = '';
   const p = new URLSearchParams();
   if (S.set.club) p.set('c', S.set.club);
@@ -203,27 +196,13 @@ function renderRecv() {
 // 前に同期したときの中身(base)を覚えておき、base から変わった方を残す(両方変えたときはこの端末の方)。
 // 消したものも base と比べて分かる。名簿の人・練習の予定・ひな形は1件ずつ、設定は項目ごとに比べる
 const SYNC_KEY = 'kanyu-sync';
-// 部の紹介ページ(club.html)に出す項目: [キー, 見出し, 書き方のヒント, 1行か]
-const PR = [
-  ['pr_catch', 'ひとこと(いちばん上に大きく出ます)', '例: 一緒に上をめざそう!', 1],
-  ['pr_about', '部の紹介', '部の雰囲気・目標・部員の人数など'],
-  ['pr_league', '所属リーグ・成績', '例: 〇〇リーグ所属 / 〇〇年 〇位'],
-  ['pr_week', '練習(曜日・時間・場所)', '例: 火〜土 9:00〜11:30 グラウンド'],
-  ['pr_day', '1日の流れ', '1行に1つ(例: 9:00 練習開始)'],
-  ['pr_voices', '部員の声', '1行に1人「名前(学年・出身校): コメント」'],
-  ['pr_career', '卒業後の進路', '例: 教員、一般企業、社会人リーグ など'],
-  ['pr_life', '寮・費用・アルバイト', '部費・住むところ・アルバイトと両立できるか など'],
-  ['pr_faq', 'よくある質問', '「Q: 質問」の次の行に「A: 答え」'],
-  ['pr_links', 'SNS・ホームページ', '1行に1つ URL'],
-  ['pr_contact', '問い合わせ先', '例: 営業部長 〇〇(LINE ID: 〇〇)'],
-];
-const SYNC_SET = ['club', 'me', 'place', 'time', 'meet', 'bring', 'staff', 'dates', ...PR.map((x) => x[0])];
-const LISTS = ['people', 'visits', 'tpls', 'exams'];
+const SYNC_SET = ['club', 'me', 'place', 'time', 'meet', 'bring', 'staff', 'dates'];
+const LISTS = ['people', 'visits', 'tpls'];
 function snap() {
   const set = {};
   for (const k of SYNC_SET) set[k] = S.set[k] || '';
   set.lastRecv = S.set.lastRecv || 0;
-  return JSON.parse(JSON.stringify({ people: S.people, visits: S.visits, tpls: S.tpls, exams: S.exams, set }));
+  return JSON.parse(JSON.stringify({ people: S.people, visits: S.visits, tpls: S.tpls, set }));
 }
 function mergeData(local, base, remote) {
   const J = (x) => JSON.stringify(x);
@@ -265,7 +244,7 @@ function dedupe(d) {
     .filter((v) => { const k = v.pid + v.date; return vs.has(k) ? false : vs.add(k); });
 }
 function useData(d) {
-  S.people = d.people; S.visits = d.visits; S.tpls = d.tpls.length ? d.tpls : S.tpls; S.exams = d.exams;
+  S.people = d.people; S.visits = d.visits; S.tpls = d.tpls.length ? d.tpls : S.tpls;
   for (const k of SYNC_SET) S.set[k] = d.set[k];
   S.set.lastRecv = d.set.lastRecv;
   localStorage.setItem(KEY, JSON.stringify(S));
@@ -348,49 +327,9 @@ async function pasteApply() {
   if (text) importApply(text);
 }
 
-// ---------- 入試の締切カレンダー ----------
-// 設定の「入試日程」に入試方法ごとの日(出願締切・試験日など)を入れると、入試方法が合う高校生ごとに
-// ホームで「あと〇日」を出す。済んだら「済」(人ごとに exDone へ入試の id を入れる)
-const EX_KINDS = ['出願開始', '出願締切', '試験日', '合格発表', '入学手続締切'];
-const EX_DAYS = 14; // ホームに出す日数
-const exLabel = (e) => `${e.route === '全員' ? '' : e.route + 'の'}${e.label}`;
-function exMatch(p, e) {
-  if (!p || p.status === 'no') return false;
-  if (e.route === '全員') return true;
-  const r = norm(p.route), x = norm(e.route);
-  return !!r && r !== '未定' && (r.includes(x) || x.includes(r));
-}
-const exDone = (p, e) => (p.exDone || []).includes(e.id);
-function examsOf(p) { return S.exams.filter((e) => exMatch(p, e)).sort((a, b) => a.date.localeCompare(b.date)); }
-function renderExams() {
-  const t = today(), end = addDays(t, EX_DAYS);
-  const soon = S.exams.filter((e) => e.date >= t && e.date <= end).sort((a, b) => a.date.localeCompare(b.date));
-  const row = (p, e) => `<div class="visit"><div class="main" data-act="view" data-id="${p.id}"><b>${esc(p.name)}</b> <span class="muted small">${esc(subOf(p))}</span></div>
-    <button class="btn small" data-act="exam-msg" data-id="${p.id}" data-ex="${e.id}">リマインド</button><button class="btn small" data-act="exam-done" data-id="${p.id}" data-ex="${e.id}">済</button></div>`;
-  const left = (d) => (d === t ? '<span class="late">今日</span>' : `<span class="${daysBetween(t, d) <= 3 ? 'late' : ''}">あと${daysBetween(t, d)}日</span>`);
-  $('#home-exam').innerHTML = !S.exams.length
-    ? '<p class="muted small">設定の「入試日程」に出願締切や試験日を入れると、入試方法が合う高校生ごとに「あと〇日」が出ます。</p>'
-    : soon.length ? soon.map((e) => {
-      const ps = S.people.filter((p) => exMatch(p, e) && !exDone(p, e));
-      return `<h3>${md(e.date)} ${esc(exLabel(e))} ${left(e.date)}</h3>${ps.length ? ps.map((p) => row(p, e)).join('') : '<p class="muted small">対象の人はいません(全員「済」)</p>'}`;
-    }).join('') : `<p class="muted small">${EX_DAYS}日以内の入試の予定はありません。</p>`;
-  const up = S.exams.filter((e) => e.date >= t).sort((a, b) => a.date.localeCompare(b.date));
-  $('#prac-exam').innerHTML = up.length ? up.map((e) => {
-    const ps = S.people.filter((p) => exMatch(p, e));
-    return `<div class="day"><h3>${md(e.date)} ${esc(exLabel(e))} <span class="muted small">${ps.length}人</span></h3>
-      <div class="small">${ps.map((p) => `<span data-act="view" data-id="${p.id}" class="${exDone(p, e) ? 'muted' : ''}">${esc(p.name)}${exDone(p, e) ? ' ✓' : ''}</span>`).join('、') || '<span class="muted">対象の人はいません</span>'}</div></div>`;
-  }).join('') : '<p class="muted small">これからの入試の予定はありません。設定の「入試日程」で入れます。</p>';
-}
-function renderExamSet() {
-  const t = today();
-  const list = S.exams.slice().sort((a, b) => a.date.localeCompare(b.date));
-  $('#ex-list').innerHTML = list.length ? list.map((e) => `<button class="chip${e.date < t ? ' past' : ''}" type="button" data-act="exam-del" data-ex="${e.id}" title="消す">${md(e.date)} ${esc(exLabel(e))} ✕</button>`).join('')
-    : '<span class="muted small">まだありません。</span>';
-}
-
 // ---------- 画面 ----------
 function render() {
-  renderHome(); renderList(); renderPrac(); renderExams(); renderMsgSelects(); renderTpls(); renderRecv(); renderSync();
+  renderHome(); renderList(); renderPrac(); renderMsgSelects(); renderTpls(); renderRecv(); renderSync();
   $('#staff-list').innerHTML = S.set.staff.split(/[、,，\s]+/).filter(Boolean).map((n) => `<option value="${esc(n)}">`).join('');
 }
 
@@ -501,7 +440,6 @@ function openView(id) {
       <button class="btn small" data-act="add-visit" data-id="${id}">⚽ 練習参加を追加</button>
       <button class="btn small" data-act="edit" data-id="${id}">✎ 編集</button>
     </div>
-    ${examsOf(p).length ? `<h3>入試</h3>${examsOf(p).map((e) => `<div class="small">${md(e.date)} ${esc(exLabel(e))} ${exDone(p, e) ? '✓ 済' : `<button class="btn small" data-act="exam-done" data-id="${id}" data-ex="${e.id}">済</button>`}</div>`).join('')}` : ''}
     <h3>練習参加</h3>${vs.length ? vs.map((v) => `<div class="small">${md(v.date)} ${esc(v.time || '')} ${v.state === 'done' ? '✓ 来た' : v.state === 'absent' ? '✕ 来なかった' : '予定'}${v.note ? ' / ' + esc(v.note) : ''}</div>`).join('') : '<p class="muted small">まだありません</p>'}
     <h3>連絡の記録</h3><ul class="log">${(p.log || []).slice().reverse().map((l) => `<li><time>${md(l.at)}</time>${esc(l.text)}</li>`).join('') || '<li class="muted">まだありません</li>'}</ul>
     <div class="row"><button class="btn" data-act="close-view">閉じる</button></div>`;
@@ -630,23 +568,15 @@ function msgVars() {
   return {
     名前: p.name || '〇〇', 高校: p.school || '高校', 日付: v.date ? mdLong(v.date) : '〇月〇日', 時間: v.time || S.set.time || '〇:〇〇〜',
     場所: v.place || S.set.place || '(場所)', 集合: S.set.meet || '(集合場所・時間)', 持ち物: S.set.bring || '(持ち物)',
-    部名: S.set.club || 'サッカー部', 差出人: S.set.me || '(自分の名前)', 申込ページ: applyUrl(), 紹介ページ: clubUrl(),
-    ...examVars(p),
+    部名: S.set.club || 'サッカー部', 差出人: S.set.me || '(自分の名前)', 申込ページ: applyUrl(),
   };
-}
-let msgExam = '';
-function examVars(p) {
-  const t = today();
-  const e = S.exams.find((x) => x.id === msgExam) || (p.id ? examsOf(p).find((x) => x.date >= t && !exDone(p, x)) : null);
-  return e ? { 入試: e.route === '全員' ? '入試' : e.route, 入試の日: e.label, 入試の日付: mdLong(e.date) } : { 入試: p.route || '入試', 入試の日: '出願締切', 入試の日付: '〇月〇日' };
 }
 function fillMsg() {
   const t = S.tpls.find((x) => x.id === $('#m-tpl').value);
   const vars = msgVars();
   $('#m-text').value = t ? t.body.replace(/\{([^{}]+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : '';
 }
-function openMsg(pid, tplId, vid, exId) {
-  msgExam = exId || '';
+function openMsg(pid, tplId, vid) {
   $('#dlg-view').close();
   showTab('msg');
   $('#m-person').value = pid || '';
@@ -685,11 +615,8 @@ $('#tpl-list').addEventListener('input', (e) => {
 $('#tpl-list').addEventListener('focusout', () => setTimeout(() => { renderMsgSelects(); }, 0));
 
 // ---------- 設定 ----------
-$('#pr-fields').innerHTML = PR.map(([k, label, hint, one]) => `<label class="field">${label}${one
-  ? `<input type="text" id="s-${k}" placeholder="${esc(hint)}">`
-  : `<textarea id="s-${k}" rows="3" placeholder="${esc(hint)}"></textarea>`}</label>`).join('');
-const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates', gas: 's-gas', ...Object.fromEntries(PR.map(([k]) => [k, 's-' + k])) };
-function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) if (document.activeElement !== $('#' + id)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); $('#club-open').href = clubUrl(); renderDates(); renderExamSet(); }
+const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates', gas: 's-gas' };
+function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) if (document.activeElement !== $('#' + id)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); renderDates(); }
 // 練習日: 日にちと時間を選んで「追加」。中身は今までどおり1行1日の文字で持つ
 function setDates(list) {
   const seen = new Set();
@@ -709,7 +636,7 @@ function renderDates() {
 }
 $('#d-tbd').addEventListener('change', (e) => { $('#d-time').disabled = $('#d-end').disabled = e.target.checked; });
 for (const [k, id] of Object.entries(SET_FIELDS)) {
-  $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); $('#club-open').href = clubUrl(); });
+  $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); });
   $('#' + id).addEventListener('change', () => render());
 }
 
@@ -812,23 +739,6 @@ document.addEventListener('click', async (e) => {
       $('#d-date').value = ''; toast(`${md(d)}を追加しました`); break;
     }
     case 'date-del': { const list = parseDates(S.set.dates); list.splice(+el.dataset.i, 1); setDates(list); break; }
-    case 'exam-add': {
-      const route = $('#ex-route').value.trim(), label = $('#ex-kind').value, date = $('#ex-date').value;
-      if (!route || !date) { toast('入試方法と日にちを入れてください'); break; }
-      S.exams.push({ id: uid(), route, label, date }); save(); render(); renderExamSet();
-      $('#ex-date').value = ''; toast(`${md(date)} ${route === '全員' ? '' : route + 'の'}${label}を追加しました`); break;
-    }
-    case 'exam-del': { const e = S.exams.find((x) => x.id === el.dataset.ex); if (e && confirm(`${md(e.date)} ${exLabel(e)} を消しますか?`)) { S.exams = S.exams.filter((x) => x !== e); save(); render(); renderExamSet(); } break; }
-    case 'exam-done': {
-      const p = person(id), e = S.exams.find((x) => x.id === el.dataset.ex); if (!p || !e) break;
-      p.exDone = [...new Set([...(p.exDone || []), e.id])];
-      addLog(p, `${exLabel(e)}(${md(e.date)})が済んだ`);
-      if (e.label === '出願締切' || e.label === '試験日') advance(p, 'apply');
-      save(); render(); if ($('#dlg-view').open) openView(id); toast(`${p.name}さん: ${exLabel(e)} 済`); break;
-    }
-    case 'exam-msg': openMsg(id, 't7', '', el.dataset.ex); break;
-    case 'club-copy': copy(clubUrl()); break;
-    case 'club-line': openLine(`${S.set.club || 'サッカー部'}の紹介ページです。練習の様子や部員の声を見てみてください👇\n${clubUrl()}`); break;
     case 'share-copy': copy(applyUrl()); break;
     case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
     case 'day-share': copy(daySummary(el.dataset.date)); break;
@@ -848,4 +758,4 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
 if (S.people.length === 0 && !S.set.club) toast('まず「⚙ 設定」で部名・自分の名前・練習場所を入れてください');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-window.__kanyu = { parseApply, applyUrl, clubUrl, fullSummary, receive, joinLink, sync, mergeData };
+window.__kanyu = { parseApply, applyUrl, fullSummary, receive, joinLink, sync, mergeData };
