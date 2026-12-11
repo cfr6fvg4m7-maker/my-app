@@ -35,7 +35,7 @@ function load() {
   let d = {};
   try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { d = {}; }
   return {
-    people: d.people || [], visits: d.visits || [],
+    people: d.people || [], visits: d.visits || [], removed: d.removed || [],
     // いったん入れて外した「入試のリマインド」(t7)が残っていたら消す
     tpls: (d.tpls || DEFAULT_TPLS.map((t) => ({ ...t }))).filter((t) => !(t.id === 't7' && t.name === '入試のリマインド')),
     set: { club: '', me: '', place: '', time: '', meet: '', bring: 'スパイク・トレーニングシューズ・すね当て・飲み物・着替え', staff: '', dates: '', gas: '', key: '', lastRecv: 0, ...(d.set || {}) },
@@ -133,6 +133,7 @@ function importApply(text, quiet, gid) {
   const isNew = !p;
   // スプレッドシートから受け取った申込は、申込の番号から id を作る(2台で同時に受け取っても同じ人になる)
   if (!p) { p = { id: gid ? 'g' + gid : uid(), name: a.name, status: 'lead', created: today(), log: [] }; S.people.push(p); }
+  S.removed = S.removed.filter((x) => x.id !== 'x' + norm(a.name)); // 申込が来たら、前に消した人でもまた出す
   // 申込に書いてあることを新しい内容として入れる(空の項目は今のまま)
   for (const k of ['kind', 'grade', 'contact', ...INFO.map((x) => x[0])]) if (a[k]) p[k] = a[k];
   const added = [];
@@ -168,7 +169,7 @@ const isPass = (p) => /合格/.test(p.result || '') && !/不合格/.test(p.resul
 function applyRoster(rows) {
   let added = 0, changed = 0;
   for (const r of rows || []) {
-    if (!r.name) continue;
+    if (!r.name || S.removed.some((x) => x.id === 'x' + norm(r.name))) continue; // アプリで消した人はもう入れない
     let p = S.people.find((x) => norm(x.name) === norm(r.name) || (r.kana && x.kana && norm(x.kana) === norm(r.kana)));
     if (!p) {
       p = { id: 'r' + norm(r.name), name: r.name, status: 'contact', created: today(), log: [{ at: today(), text: 'スプレッドシートの名簿から入った' }] };
@@ -232,12 +233,12 @@ function renderRecv() {
 // 消したものも base と比べて分かる。名簿の人・練習の予定・ひな形は1件ずつ、設定は項目ごとに比べる
 const SYNC_KEY = 'kanyu-sync';
 const SYNC_SET = ['club', 'me', 'place', 'time', 'meet', 'bring', 'staff', 'dates'];
-const LISTS = ['people', 'visits', 'tpls'];
+const LISTS = ['people', 'visits', 'tpls', 'removed'];
 function snap() {
   const set = {};
   for (const k of SYNC_SET) set[k] = S.set[k] || '';
   set.lastRecv = S.set.lastRecv || 0;
-  return JSON.parse(JSON.stringify({ people: S.people, visits: S.visits, tpls: S.tpls, set }));
+  return JSON.parse(JSON.stringify({ people: S.people, visits: S.visits, tpls: S.tpls, removed: S.removed, set }));
 }
 function mergeData(local, base, remote) {
   const J = (x) => JSON.stringify(x);
@@ -279,7 +280,7 @@ function dedupe(d) {
     .filter((v) => { const k = v.pid + v.date; return vs.has(k) ? false : vs.add(k); });
 }
 function useData(d) {
-  S.people = d.people; S.visits = d.visits; S.tpls = d.tpls.length ? d.tpls : S.tpls;
+  S.people = d.people; S.visits = d.visits; S.tpls = d.tpls.length ? d.tpls : S.tpls; S.removed = d.removed || [];
   for (const k of SYNC_SET) S.set[k] = d.set[k];
   S.set.lastRecv = d.set.lastRecv;
   localStorage.setItem(KEY, JSON.stringify(S));
@@ -438,9 +439,31 @@ function renderList() {
     const bits = [];
     if (nv) bits.push(`⚽ 練習 ${md(nv.date)}`);
     if (p.next) bits.push(p.next <= t ? `<span class="late">連絡 ${md(p.next)}</span>` : `連絡 ${md(p.next)}`);
-    return personRow(p, bits.length ? `<div class="small">${bits.join(' / ')}</div>` : '');
+    const extra = bits.length ? `<div class="small">${bits.join(' / ')}</div>` : '';
+    if (!selMode) return personRow(p, extra);
+    return personRow(p, extra).replace('data-act="view"', `data-act="sel-toggle"`).replace('<div class="main">', `<input type="checkbox" class="pick" ${picked.has(p.id) ? 'checked' : ''} tabindex="-1" aria-label="選ぶ"><div class="main">`);
   }).join('')}</div>` : '<p class="muted">該当する人はいません</p>';
+  shown = list.map((p) => p.id);
+  renderSel();
 }
+// ---------- まとめて選ぶ(名簿) ----------
+let selMode = false, shown = [];
+const picked = new Set();
+function renderSel() {
+  for (const id of [...picked]) if (!person(id)) picked.delete(id);
+  $('#selbar').hidden = !selMode;
+  $('#btn-sel').textContent = selMode ? 'やめる' : 'まとめて選ぶ';
+  $('#sel-n').textContent = `${picked.size}人を選んでいます`;
+  $('#sel-st').innerHTML = '<option value="">状況を変える…</option>' + ST.map(([k, n]) => `<option value="${k}">${n}にする</option>`).join('');
+  document.body.classList.toggle('selecting', selMode);
+}
+$('#sel-st').addEventListener('change', (e) => {
+  const st = e.target.value; e.target.value = '';
+  if (!st || !picked.size) { if (st) toast('先に人を選んでください'); return; }
+  if (!confirm(`${picked.size}人を「${ST_NAME[st]}」にしますか?`)) return;
+  for (const id of picked) { const p = person(id); if (p && p.status !== st) { p.status = st; addLog(p, `状況を「${ST_NAME[st]}」にした`); } }
+  const n = picked.size; picked.clear(); save(); render(); toast(`${n}人を「${ST_NAME[st]}」にしました`);
+});
 
 function renderPrac() {
   const t = today();
@@ -502,11 +525,17 @@ $('#dlg-person').addEventListener('close', () => {
   Object.assign(p, data, { name: data.name.trim() });
   save(); render(); openView(p.id);
 });
+// 人を消す(練習の予定も)。名簿シートから入った人がまた入らないように、名前を覚えておく
+function removePeople(ids) {
+  const set = new Set(ids);
+  for (const p of S.people) if (set.has(p.id) && !S.removed.some((x) => x.id === 'x' + norm(p.name))) S.removed.push({ id: 'x' + norm(p.name), name: p.name });
+  S.people = S.people.filter((x) => !set.has(x.id));
+  S.visits = S.visits.filter((v) => !set.has(v.pid));
+}
 $('#p-del').addEventListener('click', () => {
   const p = person($('#f-person').dataset.id);
   if (!p || !confirm(`${p.name}さんを削除しますか?(練習参加の予定も消えます)`)) return;
-  S.people = S.people.filter((x) => x !== p);
-  S.visits = S.visits.filter((v) => v.pid !== p.id);
+  removePeople([p.id]);
   save(); $('#dlg-person').close(); render();
 });
 
@@ -715,6 +744,14 @@ document.addEventListener('click', async (e) => {
     case 'close-view': $('#dlg-view').close(); break;
     case 'edit': openEdit(id); break;
     case 'filter': filter = el.dataset.st; showTab('list'); renderList(); break;
+    case 'sel-mode': selMode = !selMode; picked.clear(); renderList(); break;
+    case 'sel-toggle': if (picked.has(id)) picked.delete(id); else picked.add(id); renderList(); break;
+    case 'sel-all': { const all = shown.every((x) => picked.has(x)); for (const x of shown) if (all) picked.delete(x); else picked.add(x); renderList(); break; }
+    case 'sel-del': {
+      if (!picked.size) { toast('先に人を選んでください'); break; }
+      if (!confirm(`${picked.size}人を削除しますか?(練習参加の予定も消えます。スプレッドシートの名簿シートからは消えません)`)) break;
+      const n = picked.size; removePeople([...picked]); picked.clear(); save(); render(); toast(`${n}人を削除しました`); break;
+    }
     case 'set-st': { const p = person(id); p.status = el.dataset.st; addLog(p, `状況を「${ST_NAME[p.status]}」にした`); save(); render(); openView(id); break; }
     case 'log': {
       const p = person(id);

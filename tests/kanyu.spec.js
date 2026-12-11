@@ -515,3 +515,41 @@ test('名簿シートの合否・入部確定がアプリに出る(名簿にだ�
   await page.click('#btn-recv');
   await expect(page.locator('#toast')).toContainText('新しい申込はありません');
 });
+
+test('名簿: まとめて選んで状況を変える・削除(名簿シートから消した人はもう入らない)', async ({ page }) => {
+  const g = fakeGas('ks2');
+  const ro = g.sheets['名簿'] || (g.ctx.setup(), g.sheets['名簿']);
+  ro.rows.push([1, '一 太郎', '', 'A高校', 'FW', '', '合格', '', ''], [2, '二 次郎', '', 'B高校', 'MF', '', '', '', ''], [3, '三 三郎', '', 'C高校', 'DF', '', '', '', '']);
+  await open(page, { set: { ...SET, gas: GAS, key: 'ks2' } });
+  await page.route(GAS + '*', async (r) => {
+    const req = r.request();
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(new URL(req.url()).searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.reload();
+  await expect(page.locator('#toast')).toContainText('名簿シートから 3人');
+  await page.locator('.tabbar [data-tab="list"]').click();
+  await page.click('#btn-sel');
+  await expect(page.locator('#selbar')).toBeVisible();
+  await page.locator('#list .person', { hasText: '一 太郎' }).click();
+  await page.locator('#list .person', { hasText: '二 次郎' }).click();
+  await expect(page.locator('#sel-n')).toHaveText('2人を選んでいます');
+  await page.selectOption('#sel-st', 'join');
+  await expect(page.locator('#toast')).toContainText('2人を「入部確定」にしました');
+  let d = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(d.people.filter((p) => p.status === 'join').map((p) => p.name).sort()).toEqual(['一 太郎', '二 次郎']);
+
+  await page.locator('#filters [data-st="all"]').click();
+  await page.locator('#list .person', { hasText: '三 三郎' }).click();
+  await page.click('[data-act="sel-del"]');
+  await expect(page.locator('#toast')).toContainText('1人を削除しました');
+  // もう一度受け取っても、消した人は入らない
+  await page.click('.tabbar [data-tab="home"]');
+  await page.click('#btn-recv');
+  await expect(page.locator('#toast')).toContainText('新しい申込はありません');
+  d = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(d.people.map((p) => p.name).sort()).toEqual(['一 太郎', '二 次郎']);
+  await page.locator('.tabbar [data-tab="list"]').click();
+  await page.click('[data-act="sel-mode"] >> nth=0');
+  await expect(page.locator('#selbar')).toBeHidden();
+});
