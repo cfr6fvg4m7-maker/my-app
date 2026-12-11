@@ -45,6 +45,7 @@
       <div class="card">
         <input id="q" type="search" placeholder="名前・高校・ポジションで探す" aria-label="探す">
         <div id="filters" class="chips"></div>
+        <div class="row"><button class="btn small" type="button" id="btn-sel" data-act="sel-mode">まとめて選ぶ</button></div>
       </div>
       <div id="list"></div>
     </section>
@@ -183,6 +184,14 @@
     </section>
   </main>
 
+  <div id="selbar" hidden>
+    <div class="row tight between"><b id="sel-n"></b><button class="btn small" type="button" data-act="sel-all">全部選ぶ/外す</button></div>
+    <div class="row">
+      <select id="sel-st" aria-label="状況を変える" style="flex:1"></select>
+      <button class="btn small danger" type="button" data-act="sel-del">削除</button>
+      <button class="btn small" type="button" data-act="sel-mode">やめる</button>
+    </div>
+  </div>
   <nav class="tabbar">
     <button type="button" data-tab="home" class="on"><span>🏠</span>ホーム</button>
     <button type="button" data-tab="list"><span>📋</span>名簿</button>

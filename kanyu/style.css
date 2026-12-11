@@ -100,3 +100,8 @@ details.small { margin-top: 10px; }
 
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
 .check input { width: 20px; height: 20px; accent-color: var(--primary); }
+
+/* まとめて選ぶ */
+#selbar { position: fixed; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 6; background: var(--card); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgba(0,0,0,.12); padding: 10px 14px; max-width: 760px; margin: 0 auto; }
+body.selecting main { padding-bottom: 150px; }
+.person .pick { width: 22px; height: 22px; accent-color: var(--primary); flex: none; pointer-events: none; }
