@@ -1,0 +1,366 @@
+// 化学テスト対策(kagaku/): 単元ごとに 解説 → 理解チェック → 基礎問題、過去問、復習、直前まとめ。
+// 中身は data.js(window.KAGAKU)。記録は localStorage 'kagaku' のこの端末の中だけ。
+(() => {
+  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE } = window.KAGAKU;
+  const KEY = 'kagaku';
+  const $ = (s, el = document) => el.querySelector(s);
+  const main = $('#main');
+
+  // ---- 記録 ----
+  // read: {単元: 読み終えた解説の数}, checked: {単元: true}, res: {問題id: 'ok'|'ng'}, past: {過去問id: 'ok'|'ng'}
+  let S = load();
+  function load() {
+    try { return Object.assign({ read: {}, checked: {}, res: {}, past: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
+    catch { return { read: {}, checked: {}, res: {}, past: {} }; }
+  }
+  const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+  // ---- 表示の部品 ----
+  // {{Fe2O3}} → 下付き・上付きの化学式
+  function chem(s) {
+    return s.replace(/\^(\d*[+\-−])/g, '<sup>$1</sup>').replace(/([A-Za-z)\]])(\d+)/g, '$1<sub>$2</sub>');
+  }
+  const fmt = (h) => String(h).replace(/\{\{(.+?)\}\}/g, (_, s) => chem(s));
+  const unitOf = (id) => UNITS.find((u) => u.id === id);
+  const qid = (u, i) => `${u.id}-${i}`;
+  function shuffle(a) {
+    const b = a.slice();
+    for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+    return b;
+  }
+  function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dayLabel = (d) => { const t = new Date(d + 'T00:00'); return `${t.getMonth() + 1}/${t.getDate()}(${'日月火水木金土'[t.getDay()]})`; };
+
+  function status(u) {
+    const read = S.read[u.id] || 0;
+    const done = u.quiz.filter((q, i) => S.res[qid(u, i)]).length;
+    const ok = u.quiz.filter((q, i) => S.res[qid(u, i)] === 'ok').length;
+    if (S.checked[u.id] && done === u.quiz.length) return { step: 3, text: `基礎問題 ${ok}/${u.quiz.length} 正解`, cls: ok === u.quiz.length ? 'done' : 'part' };
+    if (S.checked[u.id]) return { step: 2, text: '③ 基礎問題へ', cls: 'part' };
+    if (read >= u.lesson.length) return { step: 1, text: '② 理解チェックへ', cls: 'part' };
+    if (read > 0) return { step: 0, text: `① 解説 ${read}/${u.lesson.length}`, cls: 'part' };
+    return { step: 0, text: 'まだ', cls: '' };
+  }
+
+  // ---- 画面の切り替え ----
+  let tab = 'today';
+  function go(t, ...args) {
+    tab = t;
+    document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t.split(':')[0]));
+    main.innerHTML = '';
+    window.scrollTo(0, 0);
+    ({ today: viewToday, units: viewUnits, unit: viewUnit, quiz: viewQuiz, past: viewPast, review: viewReview, cram: viewCram })[t](...args);
+  }
+  document.querySelector('.tabbar').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]');
+    if (b) go(b.dataset.tab);
+  });
+
+  // ---- 今日 ----
+  function viewToday() {
+    const t = today();
+    const left = Math.round((new Date(EXAM_DATE + 'T00:00') - new Date(t + 'T00:00')) / 86400000);
+    const plan = PLAN.find((p) => p.d === t) || (t < PLAN[0].d ? PLAN[0] : null);
+    const late = PLAN.filter((p) => p.d < t).flatMap((p) => p.units).filter((id) => status(unitOf(id)).step < 3);
+    const ngCount = Object.values(S.res).filter((v) => v === 'ng').length + Object.values(S.past).filter((v) => v === 'ng').length;
+    main.append(el(`<div class="card hero"><div class="count">${left > 0 ? `試験まで あと <b>${left}</b> 日` : left === 0 ? '<b>今日が試験</b>' : '試験は終わりました'}</div>
+      <div class="muted small">教科教育法「理科I」化学 ${dayLabel(EXAM_DATE)}</div></div>`));
+    const c = el(`<div class="card"><h2>今日やること ${plan ? dayLabel(plan.d) : ''}</h2><div class="list"></div></div>`);
+    const list = $('.list', c);
+    if (plan) {
+      for (const id of plan.units) list.append(unitRow(unitOf(id)));
+      if (plan.note) list.append(el(`<p class="muted">${plan.note}</p>`));
+    } else list.append(el('<p class="muted">予定はありません</p>'));
+    main.append(c);
+    if (late.length) {
+      const c2 = el('<div class="card"><h2>前の日の残り</h2><div class="list"></div></div>');
+      for (const id of [...new Set(late)]) $('.list', c2).append(unitRow(unitOf(id)));
+      main.append(c2);
+    }
+    const p = el(`<div class="card"><h2>8日間の予定</h2><table class="tbl plan"></table>
+      <p class="muted small">各単元: ① 解説をしっかり読む → ② 理解チェック(全部正解で次へ) → ③ 基礎問題</p></div>`);
+    for (const d of PLAN) {
+      p.querySelector('table').append(el(`<tr class="${d.d === t ? 'now' : ''}"><td>${dayLabel(d.d)}</td><td>${[...d.units.map((id) => unitOf(id).title), d.note].filter(Boolean).join('・')}</td></tr>`));
+    }
+    main.append(p);
+    if (ngCount) {
+      const r = el(`<div class="card"><h2>間違えた問題 ${ngCount}問</h2><button class="btn primary" type="button">復習する</button></div>`);
+      $('button', r).onclick = () => go('review');
+      main.append(r);
+    }
+  }
+  function unitRow(u) {
+    const s = status(u);
+    const r = el(`<button type="button" class="unit-row"><span class="ic">${u.icon}</span><span class="t"><b>${u.title}</b><span class="muted small">${u.exams}</span></span><span class="st ${s.cls}">${s.text}</span></button>`);
+    r.onclick = () => go('unit', u.id);
+    return r;
+  }
+
+  // ---- 単元の一覧 ----
+  function viewUnits() {
+    const c = el('<div class="card"><h2>基礎から(単元)</h2><p class="muted small">上から順に。試験によく出る順・分かりやすい順に並んでいます。</p><div class="list"></div></div>');
+    for (const u of UNITS) $('.list', c).append(unitRow(u));
+    main.append(c);
+  }
+
+  // ---- 単元: 解説 → 理解チェック → 基礎問題 ----
+  function viewUnit(id, openSec) {
+    const u = unitOf(id);
+    const back = el('<button class="btn small back" type="button">← 単元の一覧</button>');
+    back.onclick = () => go('units');
+    main.append(back);
+    main.append(el(`<div class="card"><h2>${u.icon} ${u.title}</h2><p class="muted small">${u.exams}</p><ol class="steps"><li data-s="0">解説</li><li data-s="1">理解チェック</li><li data-s="2">基礎問題</li></ol></div>`));
+    const steps = main.querySelectorAll('.steps li');
+    const lesson = el('<div class="lesson"></div>');
+    const chk = el('<div></div>');
+    const go3 = el('<div></div>');
+    main.append(lesson, chk, go3);
+
+    function paint() {
+      const read = S.read[u.id] || 0;
+      const all = read >= u.lesson.length;
+      steps.forEach((li) => {
+        const s = +li.dataset.s;
+        li.className = s === 0 ? (all ? 'done' : 'now') : s === 1 ? (S.checked[u.id] ? 'done' : all ? 'now' : '') : (S.checked[u.id] ? 'now' : 'lock');
+      });
+      lesson.innerHTML = '';
+      u.lesson.forEach((sec, i) => {
+        if (i > read) return;
+        const d = el(`<details class="card sec" data-i="${i}"><summary>${i + 1}. ${sec.h}</summary><div class="body">${fmt(sec.html)}</div></details>`);
+        d.open = !all || i === openSec;
+        if (i === read && !all) {
+          const b = el(`<button class="btn primary next" type="button">${i + 1 < u.lesson.length ? '理解した → 次の説明へ' : '理解した → 理解チェックへ'}</button>`);
+          b.onclick = () => { S.read[u.id] = i + 1; save(); paint(); const n = lesson.querySelector(`[data-i="${i + 1}"]`); (n || chk).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+          $('.body', d).append(b);
+        }
+        lesson.append(d);
+      });
+      if (all) lesson.prepend(el('<p class="muted small center">解説は全部読みました。見直すときは見出しをタップ</p>'));
+      paintCheck(all);
+      go3.innerHTML = '';
+      if (S.checked[u.id]) {
+        const b = el(`<div class="card"><h2>③ 基礎問題(${u.quiz.length}問)</h2><p class="muted small">間違えたら、関係する解説にすぐ戻れます。</p><button class="btn primary" type="button">基礎問題を解く</button></div>`);
+        $('button', b).onclick = () => go('quiz', { unit: u.id });
+        go3.append(b);
+      } else {
+        go3.append(el('<div class="card locked"><h2>🔒 ③ 基礎問題</h2><p class="muted small">解説を最後まで読んで、理解チェックに全部正解すると解けます。</p></div>'));
+      }
+    }
+
+    function paintCheck(all) {
+      chk.innerHTML = '';
+      if (!all) return;
+      const c = el(`<div class="card check"><h2>② 理解チェック</h2><p class="muted small">全部正解すると基礎問題が開きます。間違えたら解説を読み直してから、もう一度選んでください。</p></div>`);
+      const ok = new Set();
+      u.check.forEach((q, qi) => {
+        const box = el(`<div class="q"><p class="qt">${qi + 1}. ${fmt(q.q)}</p><div class="choices"></div><div class="fb"></div></div>`);
+        const order = shuffle(q.c.map((t, i) => i));
+        if (S.checked[u.id]) ok.add(qi);
+        for (const i of order) {
+          const b = el(`<button type="button" class="choice">${fmt(q.c[i])}</button>`);
+          if (S.checked[u.id] && i === q.a) b.classList.add('ok');
+          b.onclick = () => {
+            if (ok.has(qi)) return;
+            const fb = $('.fb', box);
+            if (i === q.a) {
+              b.classList.add('ok'); ok.add(qi);
+              box.querySelectorAll('.choice.ng').forEach((x) => x.classList.add('dim'));
+              fb.innerHTML = `<p class="good">⭕ 正解。${fmt(q.why)}</p>`;
+              if (ok.size === u.check.length && !S.checked[u.id]) { S.checked[u.id] = true; save(); paint(); go3.scrollIntoView({ behavior: 'smooth' }); }
+            } else {
+              b.classList.add('ng');
+              fb.innerHTML = `<p class="bad">❌ ちがいます。${fmt(q.why)}</p>`;
+              fb.append(reread(u, q.sec, () => { const d = lesson.querySelector(`[data-i="${q.sec}"]`); d.open = true; d.scrollIntoView({ behavior: 'smooth' }); }));
+            }
+          };
+          $('.choices', box).append(b);
+        }
+        c.append(box);
+      });
+      if (S.checked[u.id]) c.append(el('<p class="good">✅ 理解チェック合格</p>'));
+      chk.append(c);
+    }
+    paint();
+    if (openSec != null) { const d = lesson.querySelector(`[data-i="${openSec}"]`); if (d) { d.open = true; d.scrollIntoView(); } }
+  }
+  function reread(u, sec, fn) {
+    const b = el(`<button type="button" class="btn small">📖 解説「${u.lesson[sec].h}」を読み直す</button>`);
+    b.onclick = fn || (() => go('unit', u.id, sec));
+    return b;
+  }
+
+  // ---- 問題を解く(基礎問題・復習) ----
+  // opt: {unit} = その単元の基礎問題 / {ids:[問題id]} = 復習
+  function viewQuiz(opt) {
+    const items = opt.ids
+      ? opt.ids.map((id) => { const [uid, i] = id.split(/-(?=\d+$)/); const u = unitOf(uid); return { u, q: u.quiz[+i], id }; })
+      : unitOf(opt.unit).quiz.map((q, i) => ({ u: unitOf(opt.unit), q, id: qid(unitOf(opt.unit), i) }));
+    let k = 0, score = 0;
+    const back = el(`<button class="btn small back" type="button">← ${opt.unit ? '単元に戻る' : '復習に戻る'}</button>`);
+    back.onclick = () => (opt.unit ? go('unit', opt.unit) : go('review'));
+    main.append(back);
+    const box = el('<div></div>');
+    main.append(box);
+
+    function show() {
+      box.innerHTML = '';
+      if (k >= items.length) return finish();
+      const { u, q, id } = items[k];
+      const c = el(`<div class="card quiz"><p class="muted small">${opt.unit ? '③ 基礎問題' : '復習'} ${k + 1}/${items.length}${opt.ids ? `・${u.title}` : ''}</p>
+        <p class="qt">${fmt(q.q)}</p><div class="choices"></div><div class="fb"></div></div>`);
+      const fb = $('.fb', c);
+      const next = el(`<button class="btn primary" type="button">${k + 1 < items.length ? '次の問題 →' : '結果を見る'}</button>`);
+      next.onclick = () => { k++; show(); window.scrollTo(0, 0); };
+      const record = (ok) => { S.res[id] = ok ? 'ok' : 'ng'; save(); if (ok) score++; };
+      if (q.c) {
+        for (const i of shuffle(q.c.map((t, i) => i))) {
+          const b = el(`<button type="button" class="choice">${fmt(q.c[i])}</button>`);
+          b.onclick = () => {
+            if (c.dataset.done) return;
+            c.dataset.done = '1';
+            const ok = i === q.a;
+            record(ok);
+            c.querySelectorAll('.choice').forEach((x, j) => x.classList.add('dim'));
+            b.classList.remove('dim'); b.classList.add(ok ? 'ok' : 'ng');
+            [...c.querySelectorAll('.choice')].find((x) => x.innerHTML === fmt(q.c[q.a])).classList.replace('dim', 'ok');
+            fb.innerHTML = ok ? `<p class="good">⭕ 正解。${fmt(q.why)}</p>` : `<p class="bad">❌ ちがいます。${fmt(q.why)}</p>`;
+            if (!ok) fb.append(reread(u, q.sec));
+            fb.append(next);
+          };
+          $('.choices', c).append(b);
+        }
+      } else {
+        const show = el('<button class="btn primary" type="button">自分で答えを考えてから → 答えを見る</button>');
+        show.onclick = () => {
+          show.remove();
+          fb.innerHTML = `<div class="model">${fmt(q.ans)}</div><p class="muted small">採点のポイント: ${fmt(q.why)}</p><p>書けましたか?</p>`;
+          const row = el('<div class="row"><button class="btn ok" type="button">⭕ できた</button><button class="btn ng" type="button">❌ できなかった</button></div>');
+          row.children[0].onclick = () => { record(true); row.remove(); fb.append(next); };
+          row.children[1].onclick = () => { record(false); row.remove(); fb.append(reread(u, q.sec), next); };
+          fb.append(row);
+        };
+        $('.choices', c).append(show);
+      }
+      box.append(c);
+    }
+    function finish() {
+      const c = el(`<div class="card center"><h2>結果</h2><p class="big"><b>${score}</b> / ${items.length} 正解</p><div class="row center"></div></div>`);
+      const ng = items.filter((it) => S.res[it.id] === 'ng').map((it) => it.id);
+      if (ng.length) {
+        const b = el(`<button class="btn primary" type="button">間違えた ${ng.length} 問をもう一度</button>`);
+        b.onclick = () => go('quiz', { ids: ng, unit: opt.unit });
+        $('.row', c).append(b);
+      } else c.append(el('<p class="good">全問正解! 🎉</p>'));
+      const b2 = el(`<button class="btn" type="button">${opt.unit ? '単元に戻る' : '今日に戻る'}</button>`);
+      b2.onclick = () => (opt.unit ? go('unit', opt.unit) : go('today'));
+      $('.row', c).append(b2);
+      box.append(c);
+    }
+    show();
+  }
+
+  // ---- 過去問 ----
+  let pastYear = PAST[0].year;
+  function viewPast() {
+    const head = el('<div class="card"><h2>過去問</h2><p class="muted small">自分で答えを考えてから「答えを見る」。できたか自分で採点します(×は「復習」に入る)。</p><div class="chips"></div></div>');
+    for (const p of PAST) {
+      const b = el(`<button type="button" class="chip ${p.year === pastYear ? 'on' : ''}">${p.year}</button>`);
+      b.onclick = () => { pastYear = p.year; go('past'); };
+      $('.chips', head).append(b);
+    }
+    main.append(head);
+    const p = PAST.find((x) => x.year === pastYear);
+    main.append(el(`<p class="muted small">${p.label}</p>`));
+    p.items.forEach((it, i) => main.append(pastItem(p, it, i)));
+  }
+  function pastItem(p, it, i) {
+    const id = `${p.year}-${i}`;
+    const u = unitOf(it.unit);
+    const mark = S.past[id] === 'ok' ? '<span class="good">⭕</span>' : S.past[id] === 'ng' ? '<span class="bad">❌</span>' : '';
+    const c = el(`<div class="card past" id="past-${id}"><p class="qt">${i + 1}. ${fmt(it.q)} ${mark}</p><div class="ans"></div></div>`);
+    const ans = $('.ans', c);
+    const b = el('<button class="btn" type="button">答えを見る</button>');
+    b.onclick = () => {
+      b.remove();
+      if (it.list) {
+        const t = el('<table class="tbl names"><tr><th>式</th><th>名前(タップで表示)</th></tr></table>');
+        for (const f of it.list) {
+          const cp = CMP[f];
+          const tr = el(`<tr><td class="f">${chem(f)}</td><td class="hide"><span class="tap">タップ</span><span class="nm">${cp.ja}<br><i>${cp.en}</i>${cp.note ? `<br><span class="muted small">${fmt(cp.note)}</span>` : ''}</span></td></tr>`);
+          tr.onclick = () => tr.children[1].classList.remove('hide');
+          t.append(tr);
+        }
+        const all = el('<button class="btn small" type="button">全部表示</button>');
+        all.onclick = () => t.querySelectorAll('.hide').forEach((x) => x.classList.remove('hide'));
+        ans.append(all, t);
+      } else if (it.haz) ans.append(hazTable());
+      else if (it.ans) ans.append(el(`<div class="model">${fmt(it.ans)}</div>`));
+      else ans.append(el(`<div class="model">${fmt(u.lesson[it.sec ?? 0].html)}</div>`));
+      const row = el('<div class="row"><button class="btn ok" type="button">⭕ できた</button><button class="btn ng" type="button">❌ できなかった</button></div>');
+      row.children[0].onclick = () => { S.past[id] = 'ok'; save(); c.replaceWith(pastItem(p, it, i)); };
+      row.children[1].onclick = () => { S.past[id] = 'ng'; save(); c.replaceWith(pastItem(p, it, i)); };
+      ans.append(row, reread(u, it.sec ?? 0));
+    };
+    ans.append(b);
+    return c;
+  }
+  function hazTable() {
+    const t = el('<table class="tbl haz"><tr><th>物質</th><th>消防法</th><th>毒物</th><th>劇物</th></tr></table>');
+    for (const [name, k, note] of HAZ) {
+      const m = (x) => (k.includes('?') ? '?' : k.includes(x) ? '○' : '');
+      t.append(el(`<tr class="${k.includes('?') ? 'q' : ''}"><td>${name}${note ? `<br><span class="muted small">${note}</span>` : ''}</td><td>${m('fire')}</td><td>${m('doku')}</td><td>${m('geki')}</td></tr>`));
+    }
+    const w = el('<div></div>');
+    w.append(t, el('<p class="todo small">? は授業の答えで確かめる。濃度で変わるもの(%付き)に注意。</p>'));
+    return w;
+  }
+
+  // ---- 復習 ----
+  function viewReview() {
+    const ids = Object.keys(S.res).filter((k) => S.res[k] === 'ng' && (() => { const [uid, i] = k.split(/-(?=\d+$)/); return unitOf(uid)?.quiz[+i]; })());
+    const c = el(`<div class="card"><h2>間違えた基礎問題 ${ids.length}問</h2></div>`);
+    if (ids.length) {
+      const b = el('<button class="btn primary" type="button">まとめて解き直す</button>');
+      b.onclick = () => go('quiz', { ids: shuffle(ids) });
+      c.append(b);
+      const ul = el('<ul class="small"></ul>');
+      for (const k of ids) { const [uid, i] = k.split(/-(?=\d+$)/); ul.append(el(`<li>${unitOf(uid).title}: ${fmt(unitOf(uid).quiz[+i].q)}</li>`)); }
+      c.append(ul);
+    } else c.append(el('<p class="muted">ありません。基礎問題を解くと、間違えた問題がここに集まります。</p>'));
+    main.append(c);
+    const pk = Object.keys(S.past).filter((k) => S.past[k] === 'ng');
+    const c2 = el(`<div class="card"><h2>できなかった過去問 ${pk.length}問</h2></div>`);
+    if (!pk.length) c2.append(el('<p class="muted">ありません。</p>'));
+    for (const k of pk) {
+      const [y, i] = k.split('-');
+      const p = PAST.find((x) => x.year === y);
+      const it = p?.items[+i];
+      if (!it) continue;
+      c2.append(pastItem(p, it, +i));
+    }
+    main.append(c2);
+  }
+
+  // ---- 直前まとめ ----
+  function viewCram() {
+    main.append(el('<div class="card"><h2>直前まとめ</h2><p class="muted small">試験の朝はこれだけ見る。</p></div>'));
+    for (const u of UNITS) {
+      const c = el(`<details class="card"><summary>${u.icon} ${u.title}</summary><ul>${u.sum.map((s) => `<li>${fmt(s)}</li>`).join('')}</ul></details>`);
+      main.append(c);
+    }
+    const n = el('<details class="card"><summary>🏷️ 化合物の名前(過去問に出たもの全部)</summary></details>');
+    const t = el('<table class="tbl names"><tr><th>式</th><th>日本語 / 英語</th></tr></table>');
+    for (const cp of COMPOUNDS) t.append(el(`<tr><td class="f">${chem(cp.f)}</td><td>${cp.ja}<br><i>${cp.en}</i></td></tr>`));
+    n.append(t);
+    main.append(n);
+    const h = el('<details class="card"><summary>⚖️ 消防法・毒物・劇物の表</summary></details>');
+    h.append(hazTable());
+    main.append(h);
+  }
+
+  window.__kagaku = { go, get state() { return S; }, reset() { S = load(); } };
+  go('today');
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+})();

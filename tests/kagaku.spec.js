@@ -1,0 +1,119 @@
+// 化学テスト対策(kagaku/): 解説を読む → 理解チェックに全部正解 → 基礎問題が開く、間違いは復習へ、過去問・直前まとめ
+const { test, expect } = require('@playwright/test');
+
+async function open(page) {
+  await page.clock.install({ time: new Date(2026, 11, 15, 9, 0) }); // 2026-12-15(火)
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto('/kagaku/');
+  return errs;
+}
+
+test('今日: 試験までの日数と今日の単元', async ({ page }) => {
+  const errs = await open(page);
+  await expect(page.locator('.hero')).toContainText('あと 7 日');
+  await expect(page.locator('.card', { hasText: '今日やること' })).toContainText('実験の安全と応急処置');
+  await expect(page.locator('.card', { hasText: '前の日の残り' })).toContainText('「科学的」とは');
+  expect(errs).toEqual([]);
+});
+
+test('解説を全部読むまで理解チェックは出ず、チェックに全部正解すると基礎問題が開く', async ({ page }) => {
+  await open(page);
+  await page.locator('.tabbar [data-tab="units"]').click();
+  await page.locator('.unit-row', { hasText: '「科学的」とは' }).click();
+  await expect(page.locator('.locked')).toContainText('🔒');
+  await expect(page.locator('.check')).toHaveCount(0);
+  await expect(page.locator('details.sec')).toHaveCount(1);
+  for (let i = 0; i < 5; i++) await page.locator('.next').click();
+  await expect(page.locator('details.sec')).toHaveCount(5);
+  const check = page.locator('.check');
+  await expect(check).toBeVisible();
+
+  // 1問目: わざと間違える → 説明と「読み直す」
+  const q1 = check.locator('.q').first();
+  await q1.locator('.choice', { hasText: '正確性' }).click();
+  await expect(q1.locator('.bad')).toContainText('ちがいます');
+  await q1.getByRole('button', { name: /読み直す/ }).click();
+  await expect(page.locator('details.sec[data-i="0"]')).toHaveAttribute('open', '');
+  await q1.locator('.choice', { hasText: '実証性・再現性・客観性' }).click();
+  await check.locator('.q').nth(1).locator('.choice', { hasText: /^再現性$/ }).click();
+  await expect(page.locator('.locked')).toHaveCount(1);
+  await check.locator('.q').nth(2).locator('.choice', { hasText: '多くの人に認められる' }).click();
+  await expect(page.locator('.locked')).toHaveCount(0);
+  await expect(page.locator('.check .good').last()).toContainText('合格');
+
+  // 基礎問題: 1問目を間違え、記述は「できた」
+  await page.getByRole('button', { name: '基礎問題を解く' }).click();
+  await page.locator('.choice', { hasText: '普遍性' }).click();
+  await expect(page.locator('.fb .bad')).toBeVisible();
+  await expect(page.locator('.choice.ok')).toHaveText('実証性');
+  await page.getByRole('button', { name: '次の問題 →' }).click();
+  await page.locator('.choice', { hasText: '再現性が確かめられていない' }).click();
+  await page.getByRole('button', { name: '次の問題 →' }).click();
+  await page.getByRole('button', { name: /答えを見る/ }).click();
+  await expect(page.locator('.fb .model')).toContainText('実証性');
+  await page.getByRole('button', { name: '⭕ できた' }).click();
+  await page.getByRole('button', { name: '結果を見る' }).click();
+  await expect(page.locator('.big')).toHaveText('2 / 3 正解');
+
+  // 復習に間違えた1問
+  await page.locator('.tabbar [data-tab="review"]').click();
+  await expect(page.locator('.card').first()).toContainText('間違えた基礎問題 1問');
+  await page.getByRole('button', { name: 'まとめて解き直す' }).click();
+  await page.locator('.choice', { hasText: /^実証性$/ }).click();
+  await page.getByRole('button', { name: '結果を見る' }).click();
+  await page.locator('.tabbar [data-tab="review"]').click();
+  await expect(page.locator('.card').first()).toContainText('間違えた基礎問題 0問');
+
+  // 記録は開き直しても残る
+  await page.reload();
+  await page.locator('.tabbar [data-tab="units"]').click();
+  await expect(page.locator('.unit-row', { hasText: '「科学的」とは' })).toContainText('3/3 正解');
+});
+
+test('過去問: 化合物の名前はタップで表示、できなかったものは復習に入る', async ({ page }) => {
+  const errs = await open(page);
+  await page.locator('.tabbar [data-tab="past"]').click();
+  await page.locator('.chip', { hasText: '2018' }).click();
+  const item = page.locator('.past', { hasText: '次の物質の日本語名を答えなさい' });
+  await item.getByRole('button', { name: '答えを見る' }).click();
+  const row = item.locator('tr', { has: page.locator('td.f', { hasText: /^Fe2O3$/ }) });
+  await expect(row.locator('td.f sub').first()).toHaveText('2');
+  await expect(row.locator('.nm')).toBeHidden();
+  await row.click();
+  await expect(row.locator('.nm')).toContainText('酸化鉄(III)');
+  await item.getByRole('button', { name: '❌ できなかった' }).click();
+  await page.locator('.tabbar [data-tab="review"]').click();
+  await expect(page.locator('.card', { hasText: 'できなかった過去問 1問' })).toBeVisible();
+
+  // 表の問題・解説を答えにする問題
+  await page.locator('.tabbar [data-tab="past"]').click();
+  await page.locator('.chip', { hasText: '2021' }).click();
+  const haz = page.locator('.past', { hasText: '別紙の表1' });
+  await haz.getByRole('button', { name: '答えを見る' }).click();
+  await expect(haz.locator('tr', { hasText: '水銀' })).toContainText('○');
+  const k = page.locator('.past', { hasText: '「科学的」の意味すること' });
+  await k.getByRole('button', { name: '答えを見る' }).click();
+  await expect(k.locator('.model')).toContainText('再現性');
+  expect(errs).toEqual([]);
+});
+
+test('全部の単元が開けて、過去問の答えが全部出せる', async ({ page }) => {
+  const errs = await open(page);
+  const units = await page.evaluate(() => window.KAGAKU.UNITS.map((u) => [u.id, u.lesson.length]));
+  for (const [id, n] of units) {
+    await page.evaluate(([id, n]) => { const s = JSON.parse(localStorage.getItem('kagaku') || '{}'); s.read = Object.assign(s.read || {}, { [id]: n }); localStorage.setItem('kagaku', JSON.stringify(s)); window.__kagaku.reset(); window.__kagaku.go('unit', id); }, [id, n]);
+    await expect(page.locator('details.sec')).toHaveCount(n);
+    await expect(page.locator('.check')).toBeVisible();
+  }
+  await page.locator('.tabbar [data-tab="past"]').click();
+  for (const y of ['2024', '2021', '2020', '2018']) {
+    await page.locator('.chip', { hasText: y }).click();
+    const btn = page.getByRole('button', { name: '答えを見る' });
+    for (let n = await btn.count(); n > 0; n--) await btn.first().click();
+    await expect(page.getByRole('button', { name: '答えを見る' })).toHaveCount(0);
+  }
+  await page.locator('.tabbar [data-tab="cram"]').click();
+  await expect(page.locator('details.card')).toHaveCount(14);
+  expect(errs).toEqual([]);
+});
