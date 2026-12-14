@@ -5,6 +5,7 @@
 const APPS = [
   { test: 'tests/kanyu.spec.js', files: [/^kanyu\//, /^tests\/kanyu\.spec\.js$/] },
   { test: 'tests/okuru.spec.js', files: [/^okuru\//, /^tests\/okuru\.spec\.js$/, /^tests\/fixtures\/fake-bus\.js$/] },
+  { test: 'tests/kagaku.spec.js', files: [/^kagaku\//, /^tests\/kagaku\.spec\.js$/] },
   { test: 'tests/aki.spec.js', files: [/^aki\//, /^tests\/aki\.spec\.js$/, /^tests\/fixtures\/timetree\.html$/] },
   { test: 'tests/veo', files: [/^veo\//, /^tests\/veo[\w-]*\.spec\.js$/, /^tests\/fixtures\/veo\//] },
 ];
