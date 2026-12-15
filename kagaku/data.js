@@ -1901,4 +1901,164 @@ CH3-CH-CH2-CH-CH2-CH3
   kd.sum.push('<b>HOMO</b>=最高被占分子軌道、<b>LUMO</b>=最低空分子軌道。電子は低い軌道から<b>2個ずつ(↑↓)</b>。原子核間距離とエネルギーの曲線: 近すぎ→反発で高い、<b>谷の底=安定(結合の長さ)</b>=構造最適化で求める');
 })();
 
+// ===== 命名法のやり方(ゼロから・誰でもわかるように) =====
+(function fromNamingIntro() {
+  const nyumon = {
+    id: 'nyumon', title: '命名法のやり方(ゼロから)', icon: '🧭', exams: '名前の問題(毎年・配点大)の土台。無機・錯体・有機の前に',
+    lesson: [
+      { h: 'まず全体の地図: 6つのパターンを見分ける', html: `
+        <p>名前の問題は、式を見て<b>どのパターンか</b>を決めれば、あとは手順どおりに組み立てるだけです。</p>
+        <table class="tbl"><tr><th>式の見た目</th><th>パターン</th><th>例</th></tr>
+        <tr><td>[ ] がある</td><td><b>E 錯体</b></td><td>K₃[Fe(CN)₆]</td></tr>
+        <tr><td>C と H がたくさん(CH₃…)</td><td><b>F 有機</b></td><td>CH₃CH₂OH</td></tr>
+        <tr><td>H で始まり、O を含む</td><td><b>D オキソ酸</b></td><td>HClO₃、H₂SO₄</td></tr>
+        <tr><td>SO₄・NO₃・CO₃・PO₄・OH・CN などのかたまりがある</td><td><b>C 塩・塩基</b></td><td>Na₂SO₄、NaOH</td></tr>
+        <tr><td>元素2種類、前が<b>金属</b></td><td><b>A 金属+非金属</b></td><td>NaCl、Fe₂O₃</td></tr>
+        <tr><td>元素2種類、どちらも<b>非金属</b></td><td><b>B 非金属どうし</b></td><td>CO、N₂O₄</td></tr></table>
+        <div class="key">上から順にチェックする(錯体 → 有機 → 酸 → 塩 → 二元)。迷ったら [ ] があるかを最初に見る。</div>
+        <p><b>共通の大原則</b>: 日本語は<b>後ろ(陰性の部分)から</b>読む、英語は<b>前から</b>読む。<br>NaCl → 日本語「<b>塩化</b>ナトリウム」/英語「sodium <b>chloride</b>」</p>` },
+      { h: '準備: 覚える部品は3つだけ', html: `
+        <p><b>部品1: 後ろに来る元素の「〜化」(英語 -ide)</b></p>
+        <table class="tbl"><tr><th>元素</th><th>日本語</th><th>英語</th></tr>
+        <tr><td>O</td><td>酸化</td><td>oxide</td></tr><tr><td>Cl</td><td>塩化</td><td>chloride</td></tr>
+        <tr><td>S</td><td>硫化</td><td>sulfide</td></tr><tr><td>F</td><td>フッ化</td><td>fluoride</td></tr>
+        <tr><td>Br</td><td>臭化</td><td>bromide</td></tr><tr><td>I</td><td>ヨウ化</td><td>iodide</td></tr>
+        <tr><td>N</td><td>窒化</td><td>nitride</td></tr><tr><td>C</td><td>炭化</td><td>carbide</td></tr>
+        <tr><td>H</td><td>水素化</td><td>hydride</td></tr></table>
+        <p><b>部品2: かたまり(多原子イオン)</b></p>
+        <table class="tbl"><tr><th>かたまり</th><th>日本語</th><th>英語</th></tr>
+        <tr><td>OH⁻</td><td>水酸化(物)</td><td>hydroxide</td></tr><tr><td>CN⁻</td><td>シアン化(物)</td><td>cyanide</td></tr>
+        <tr><td>SO₄²⁻</td><td>硫酸</td><td>sulfate</td></tr><tr><td>SO₃²⁻</td><td>亜硫酸</td><td>sulfite</td></tr>
+        <tr><td>NO₃⁻</td><td>硝酸</td><td>nitrate</td></tr><tr><td>NO₂⁻</td><td>亜硝酸</td><td>nitrite</td></tr>
+        <tr><td>CO₃²⁻</td><td>炭酸</td><td>carbonate</td></tr><tr><td>PO₄³⁻</td><td>リン酸</td><td>phosphate</td></tr>
+        <tr><td>SCN⁻</td><td>チオシアン酸</td><td>thiocyanate</td></tr><tr><td>NH₄⁺</td><td>アンモニウム</td><td>ammonium</td></tr></table>
+        <p><b>部品3: 数(倍数接頭語)</b></p>
+        <table class="tbl"><tr><td>1 モノ mono</td><td>2 ジ di</td><td>3 トリ tri</td><td>4 テトラ tetra</td><td>5 ペンタ penta</td></tr>
+        <tr><td>6 ヘキサ hexa</td><td>7 ヘプタ hepta</td><td>8 オクタ octa</td><td>9 ノナ nona</td><td>10 デカ deca</td></tr></table>
+        <p class="muted small">日本語で数を言うときは漢数字(一・二・三…)。「二酸化炭素」の「二」がこれ。</p>` },
+      { h: 'パターンA 金属+非金属(酸化数の計算がカギ)', html: `
+        <p><b>手順</b></p>
+        <ol><li>後ろの元素を「〜化」にする(O → 酸化)</li>
+        <li>前の金属が<b>1通りのイオンにしかならない</b>(Na・K・Li・Ca・Mg・Al・Ag・Zn など)→ そのまま。数も言わない</li>
+        <li>金属が<b>何通りかのイオンになる</b>(<b>Fe・Cu・Sn・Hg・Mn・Cr・Ti・Co・Pb</b> など)→ <b>酸化数を計算</b>して (ローマ数字) を付ける</li></ol>
+        <p><b>酸化数の計算</b>: 全体の合計が <b>0</b> になるように。決まっている数: <b>O = −2、Cl・Br・I・F = −1、OH = −1、S = −2</b></p>
+        <div class="model"><b>例1</b> NaCl: Cl → 塩化。Na は1通り → <b>塩化ナトリウム</b> sodium chloride<br><br>
+        <b>例2</b> Fe₂O₃:<br>① O → 酸化<br>② Fe は +2 と +3 がある → 計算<br>③ O: −2 × 3個 = <b>−6</b><br>④ 合計0にするには Fe 2個で <b>+6</b> → Fe 1個は <b>+3</b><br>⑤ → <b>酸化鉄(III)</b> iron(III) oxide<br><br>
+        <b>例3</b> Cu₂O: O = −2 → Cu 2個で +2 → 1個は <b>+1</b> → <b>酸化銅(I)</b> copper(I) oxide<br><br>
+        <b>例4</b> SnCl₄: Cl −1 × 4 = −4 → Sn は <b>+4</b> → <b>塩化スズ(IV)</b> tin(IV) chloride</div>
+        <p>ローマ数字: I=1、II=2、III=3、IV=4、V=5、VI=6、VII=7</p>
+        <p class="muted small">「数で言う」書き方もある: Fe₂O₃ = 三酸化二鉄(diiron trioxide)。「考えられる名称を全て」と聞かれたら両方書く。</p>` },
+      { h: 'パターンB 非金属どうし(数をそのまま言う)', html: `
+        <p><b>手順</b></p>
+        <ol><li>どちらを後ろにするか: <b>B, Si, C, As, P, N, H, Se, S, O, I, Br, Cl, F</b> の順で<b>後ろにある方</b>が「〜化」(F が一番後ろ)</li>
+        <li>後ろの元素の数を言う(1個でも「一」を付けることが多い)</li>
+        <li>前の元素は2個以上のときだけ数を言う(1個なら言わない)</li></ol>
+        <div class="model"><b>例1</b> CO: O が後ろ。O 1個 → 一酸化、C 1個 → 数なし → <b>一酸化炭素</b> carbon monoxide<br><br>
+        <b>例2</b> N₂O₄: O 4個 → 四酸化、N 2個 → 二窒素 → <b>四酸化二窒素</b> dinitrogen tetraoxide<br><br>
+        <b>例3</b> SF₆: F 6個 → 六フッ化、S 1個 → <b>六フッ化硫黄</b> sulfur hexafluoride<br><br>
+        <b>例4</b> OF₂: 順番で O より F が後ろ → F が「〜化」→ <b>二フッ化酸素</b> oxygen difluoride(酸化フッ素ではない!)</div>
+        <p>英語は「前の元素(数つき)+ 後ろの元素(数つき)-ide」。最初の元素の mono は付けない(carbon monoxide であって monocarbon monoxide ではない)。</p>` },
+      { h: 'パターンC 塩・塩基(かたまりの名前+金属)', html: `
+        <p><b>手順</b></p>
+        <ol><li>かたまり(多原子イオン)の名前を探す(SO₄ → 硫酸)</li>
+        <li>日本語: <b>かたまりの名前 + 金属</b>(硫酸ナトリウム)。英語: 金属 + かたまり(sodium sulfate)</li>
+        <li>金属が何通りかあるなら、かたまりの電荷から酸化数を計算(Fe(OH)₃: OH −1 × 3 → Fe +3 → 水酸化鉄(III))</li></ol>
+        <div class="model"><b>例1</b> Na₂SO₄ → <b>硫酸ナトリウム</b> sodium sulfate(Na の「2」は言わない)<br>
+        <b>例2</b> NaOH → <b>水酸化ナトリウム</b> sodium hydroxide<br>
+        <b>例3</b> AgNO₃ → <b>硝酸銀</b> silver nitrate</div>
+        <p><b>H が残っている(酸性塩)</b>: かたまりに「水素」を付け、<b>金属の数も言う</b>。</p>
+        <div class="model">K₂HPO₄: HPO₄ = リン酸<b>水素</b>、K 2個 → <b>リン酸水素二カリウム</b> dipotassium hydrogenphosphate<br>
+        KH₂PO₄: H₂PO₄ = リン酸<b>二水素</b>、K 1個 → <b>リン酸二水素カリウム</b><br>
+        NaHCO₃ → <b>炭酸水素ナトリウム</b></div>
+        <p><b>OH が残っている(塩基性塩)</b>: 後ろの成分を<b>英語のアルファベット順</b>に並べ、数も言う。</p>
+        <div class="model">MgCl(OH): chloride → hydroxide の順 → <b>塩化水酸化マグネシウム</b><br>
+        Cu₂CO₃(OH)₂: carbonate → hydroxide、OH 2個・Cu 2個 → <b>炭酸二水酸化二銅</b></div>
+        <p><b>水和物</b>: ·H₂O は「水和物」。LiCl·H₂O → <b>塩化リチウム一水和物</b> lithium chloride monohydrate</p>` },
+      { h: 'パターンD オキソ酸(基準からOの数で決まる)', html: `
+        <p><b>手順</b></p>
+        <ol><li>その元素の<b>基準の酸</b>を思い出す(下の表)</li>
+        <li>O の数を基準と比べる: <b>+1 → 過〜酸</b>、<b>±0 → 〜酸</b>、<b>−1 → 亜〜酸</b>、<b>−2 → 次亜〜酸</b></li></ol>
+        <table class="tbl"><tr><th>基準</th><th>名前</th><th>英語</th></tr>
+        <tr><td>HClO₃</td><td>塩素酸</td><td>chloric acid</td></tr><tr><td>H₂SO₄</td><td>硫酸</td><td>sulfuric acid</td></tr>
+        <tr><td>HNO₃</td><td>硝酸</td><td>nitric acid</td></tr><tr><td>H₃PO₄</td><td>リン酸</td><td>phosphoric acid</td></tr>
+        <tr><td>H₂CO₃</td><td>炭酸</td><td>carbonic acid</td></tr></table>
+        <div class="model">塩素の4つ: HClO₄ <b>過塩素酸</b>(perchloric)/HClO₃ <b>塩素酸</b>(chloric)/HClO₂ <b>亜塩素酸</b>(chlorous)/HClO <b>次亜塩素酸</b>(hypochlorous)<br>
+        H₂SO₃: H₂SO₄ より O が1つ少ない → <b>亜硫酸</b> sulfurous acid<br>
+        HNO₂ → <b>亜硝酸</b>、H₃PO₃ → <b>亜リン酸</b>(ホスホン酸)</div>
+        <p>英語の語尾: 〜酸 = <b>-ic</b>、亜〜酸 = <b>-ous</b>、過 = <b>per-</b>、次亜 = <b>hypo-</b>。イオンになると -ic → <b>-ate</b>、-ous → <b>-ite</b>(chlorate・chlorite)。</p>` },
+      { h: 'パターンE 錯体(5ステップ)', html: `
+        <p><b>手順</b>(この順番を毎回やる)</p>
+        <ol><li><b>[ ] の外</b>を見て、<b>[ ] の中の電荷</b>を出す</li>
+        <li>配位子の電荷を引いて、<b>中心金属の酸化数</b>を出す</li>
+        <li>配位子に名前と数を付け、<b>名前のアルファベット順</b>に並べる(数のジ・テトラは無視して並べる)</li>
+        <li>中心金属 +(酸化数)</li>
+        <li>[ ] が<b>マイナスなら「〜酸」</b>(英語 -ate)にして後ろに陽イオン。<b>プラスなら後ろに「塩化物」「硫酸塩」</b>など</li></ol>
+        <table class="tbl"><tr><th>配位子</th><th>電荷</th><th>名前</th></tr>
+        <tr><td>NH₃</td><td>0</td><td>アンミン ammine</td></tr><tr><td>H₂O</td><td>0</td><td>アクア aqua</td></tr>
+        <tr><td>CO</td><td>0</td><td>カルボニル</td></tr><tr><td>Cl⁻</td><td>−1</td><td>クロリド(クロロ)</td></tr>
+        <tr><td>CN⁻</td><td>−1</td><td>シアニド(シアノ)</td></tr><tr><td>OH⁻</td><td>−1</td><td>ヒドロキシド(ヒドロキソ)</td></tr>
+        <tr><td>NO₂⁻</td><td>−1</td><td>ニトリト(ニトロ)</td></tr></table>
+        <div class="model"><b>例1</b> K₃[Fe(CN)₆]<br>
+        ① 外に K⁺ が3個 → [ ] は <b>−3</b><br>② CN⁻ 6個で −6 → Fe = −3 + 6 = <b>+3</b><br>③ CN 6個 → ヘキサシアニド<br>④ 鉄(III)<br>⑤ [ ] がマイナス → 「鉄<b>酸</b>」+ カリウム<br>→ <b>ヘキサシアニド鉄(III)酸カリウム</b> potassium hexacyanidoferrate(III)<br><br>
+        <b>例2</b> [Co(H₂O)₂(NH₃)₄]Cl₃<br>
+        ① 外に Cl⁻ が3個 → [ ] は <b>+3</b><br>② H₂O・NH₃ は0 → Co = <b>+3</b><br>③ NH₃ 4個 → テトラアンミン、H₂O 2個 → ジアクア。アルファベット順 a<b>m</b>mine → a<b>q</b>ua<br>④ コバルト(III)<br>⑤ プラス → 後ろに「塩化物」<br>→ <b>テトラアンミンジアクアコバルト(III)塩化物</b></div>
+        <p class="muted small">英語の「〜酸」: Fe → ferrate、Cu → cuprate、Au → aurate(ラテン語)、そのほかは -ate(cobaltate・platinate)。</p>` },
+      { h: 'パターンF 有機(4ステップ)', html: `
+        <p><b>手順</b></p>
+        <ol><li><b>一番長い炭素の鎖</b>を探して数える → メタン(1)・エタン(2)・プロパン(3)・ブタン(4)・ペンタン(5)・ヘキサン(6)・ヘプタン(7)・オクタン(8)・ノナン(9)・デカン(10)</li>
+        <li>結合を見て語尾を変える: 全部単結合 <b>-アン</b>/二重結合 <b>-エン</b>/三重結合 <b>-イン</b></li>
+        <li>官能基があれば語尾: −OH <b>-オール</b>/−CHO <b>-アール</b>/C=O <b>-オン</b>/−COOH <b>〜酸</b></li>
+        <li>枝(メチル −CH₃・エチル −C₂H₅)を前に付ける: <b>番号が小さくなる向き</b>で数え、2種類以上は<b>アルファベット順</b>(ethyl → methyl)</li></ol>
+        <div class="model"><b>例1</b> CH₃CH(CH₃)CH₂CH(CH₂CH₃)CH₂CH₃<br>
+        ① 一番長い鎖: C 6個(エチルの方へのばす)→ ヘキサン<br>② 全部単結合 → -アン<br>③ 官能基なし<br>④ 枝: 左から数えると メチル2・エチル4(右からだと 3・5)→ 左から。アルファベット順 ethyl → methyl<br>→ <b>4-エチル-2-メチルヘキサン</b><br><br>
+        <b>例2</b> CH≡CCH=CHCH₃<br>
+        ① C 5個 → ペンタン ② 二重と三重 → -エンイン<br>③ 番号: 左から 三重1・二重3 → {1,3}、右から 二重2・三重4 → {2,4} → 左から<br>→ <b>3-ペンテン-1-イン</b><br><br>
+        <b>例3</b> CH₃CH₂OH: C 2個 → エタン、−OH → -オール → <b>エタノール</b></div>
+        <p>日本語名は<b>英語名をローマ字読み</b>したもの(2-methylbutane → 2-メチルブタン)。英語 → 日本語の順に考えると間違えにくい。</p>` },
+      { h: 'よくあるまちがい10', html: `
+        <ol><li>Cl⁻ を「塩素イオン」→ ✗。正しくは<b>塩化物イオン</b></li>
+        <li>Fe₂O₃ を「酸化鉄(II)」→ ✗。O 3個で −6、Fe 2個で +6 → <b>(III)</b></li>
+        <li>Na₂O を「酸化二ナトリウム」→ ✗。1通りしかない金属は数を言わない → <b>酸化ナトリウム</b></li>
+        <li>OF₂ を「酸化フッ素」→ ✗。F の方が後ろ → <b>二フッ化酸素</b></li>
+        <li>HClO と HClO₂ を逆に → HClO が<b>次亜</b>(O が一番少ない)</li>
+        <li>K₂HPO₄ の「二」を忘れる → <b>リン酸水素二カリウム</b>(酸性塩は金属の数を言う)</li>
+        <li>錯体で外のイオンを見ずに酸化数を出す → 必ず<b>外 → 中</b>の順</li>
+        <li>陰イオンの錯体に「酸」を付け忘れる → K₃[Fe(CN)₆] は鉄<b>酸</b>カリウム</li>
+        <li>配位子を式の順に並べる → 名前は<b>配位子名のアルファベット順</b>(アンミン → アクア)</li>
+        <li>有機で枝の番号が大きい向きに数える → <b>最初の番号が小さくなる</b>向き</li></ol>` },
+    ],
+    check: [
+      { q: 'K₃[Fe(CN)₆] はどのパターン?', c: ['E 錯体', 'C 塩', 'A 金属+非金属'], a: 0, why: '[ ] があれば最初に錯体を疑う。', sec: 0 },
+      { q: 'Fe₂O₃ の Fe の酸化数は?', c: ['+3', '+2', '+6'], a: 0, why: 'O −2 × 3 = −6 → Fe 2個で +6 → 1個 +3。', sec: 2 },
+      { q: 'HClO₄ の名前は?', c: ['過塩素酸', '次亜塩素酸', '亜塩素酸'], a: 0, why: '基準 HClO₃ より O が1つ多い → 過〜酸。', sec: 5 },
+    ],
+    quiz: [
+      { q: 'CO₂ はどのパターン?', c: ['B 非金属どうし', 'A 金属+非金属', 'D オキソ酸'], a: 0, why: 'C も O も非金属 → 数を言う → 二酸化炭素。', sec: 0 },
+      { q: 'Na₂SO₄ はどのパターン?', c: ['C 塩', 'B 非金属どうし', 'E 錯体'], a: 0, why: 'SO₄ のかたまり → 硫酸ナトリウム。', sec: 0 },
+      { q: 'Br を「〜化」にすると?', c: ['臭化 bromide', '臭素化 bromine', '臭酸 bromate'], a: 0, why: 'Br → 臭化(bromide)。', sec: 1 },
+      { q: 'NO₃⁻ の名前は?', c: ['硝酸イオン nitrate', '亜硝酸イオン nitrite', '窒化物イオン nitride'], a: 0, why: 'NO₂⁻ が亜硝酸(nitrite)。', sec: 1 },
+      { q: '倍数接頭語で「5」は?', c: ['ペンタ', 'ヘキサ', 'テトラ'], a: 0, why: 'モノ・ジ・トリ・テトラ・ペンタ・ヘキサ…', sec: 1 },
+      { q: 'CuO の名前は?', c: ['酸化銅(II)', '酸化銅(I)', '一酸化銅'], a: 0, why: 'O −2 → Cu +2。', sec: 2 },
+      { q: 'TiCl₄ の Ti の酸化数は?', c: ['+4', '+1', '−4'], a: 0, why: 'Cl −1 × 4 = −4 → Ti +4 → 塩化チタン(IV)。', sec: 2 },
+      { q: 'Na₂O の正しい名前は?', c: ['酸化ナトリウム', '酸化二ナトリウム', '酸化ナトリウム(I)'], a: 0, why: 'Na は1通りしかないので数も(ローマ数字)も付けない。', sec: 2 },
+      { q: 'P₂O₅ の名前は?', c: ['五酸化二リン', '二酸化五リン', '酸化リン'], a: 0, why: 'O 5個 → 五酸化、P 2個 → 二リン。', sec: 3 },
+      { q: 'OF₂ の名前は?', c: ['二フッ化酸素', '酸化二フッ素', 'フッ化酸素'], a: 0, why: 'F の方が後ろ(陰性)なので「フッ化」になる。', sec: 3 },
+      { q: 'Fe(OH)₃ の名前は?', c: ['水酸化鉄(III)', '水酸化鉄(II)', '三水酸化鉄'], a: 0, why: 'OH −1 × 3 → Fe +3。', sec: 4 },
+      { q: 'NaHSO₄ の名前は?', c: ['硫酸水素ナトリウム', '硫酸ナトリウム', '水素硫酸ナトリウム'], a: 0, why: 'H が残る酸性塩 → 「〜水素」。', sec: 4 },
+      { q: 'HNO₂ の名前は?', c: ['亜硝酸', '硝酸', '次亜硝酸'], a: 0, why: '基準 HNO₃ より O が1つ少ない → 亜〜酸。', sec: 5 },
+      { q: 'HClO の英語名は?', c: ['hypochlorous acid', 'chlorous acid', 'perchloric acid'], a: 0, why: '次亜 = hypo-…-ous。', sec: 5 },
+      { q: 'K₄[Fe(CN)₆] の Fe の酸化数は?', c: ['+2', '+3', '+4'], a: 0, why: '外 K⁺ 4個 → [ ] −4。CN⁻ 6個 −6 → Fe +2。', sec: 6 },
+      { q: '[Cu(NH₃)₄]SO₄ の名前は?', c: ['テトラアンミン銅(II)硫酸塩', 'テトラアンミン銅(II)酸硫酸', 'テトラアンミン硫酸銅'], a: 0, why: '外 SO₄²⁻ → [ ] +2 → Cu +2。プラスなので後ろに「硫酸塩」。', sec: 6 },
+      { q: 'CH₃CH₂CH₂CH₃ の名前は?', c: ['ブタン', 'プロパン', 'ペンタン'], a: 0, why: 'C 4個 → ブタン。', sec: 7 },
+      { q: 'CH₃CH₂CH₂OH の名前は?', c: ['1-プロパノール', 'プロパナール', '1-プロペン'], a: 0, why: 'C 3個、−OH が1番 → 1-プロパノール。', sec: 7 },
+      { q: '枝が2種類あるときの並べ方は?', c: ['アルファベット順(エチル → メチル)', '数の多い順', '位置番号の小さい順'], a: 0, why: '4-エチル-2-メチルヘキサンのように ethyl → methyl。', sec: 7 },
+      { q: 'まちがっているのはどれ?', c: ['Cl⁻ = 塩素イオン', 'O²⁻ = 酸化物イオン', 'OH⁻ = 水酸化物イオン'], a: 0, why: 'Cl⁻ は塩化物イオン。', sec: 8 },
+    ],
+    sum: ['パターンの見分け: [ ] → 錯体/C・H → 有機/H+O → オキソ酸/かたまり → 塩/金属+非金属/非金属どうし', '日本語は<b>後ろから</b>(塩化ナトリウム)、英語は<b>前から</b>(sodium chloride)', '金属が何通りかある(Fe・Cu・Sn・Hg・Mn・Cr・Ti)→ <b>合計0</b>で酸化数を計算して(ローマ数字)。O=−2、Cl=−1、OH=−1', '非金属どうし → 数を言う(一酸化炭素・四酸化二窒素)。後ろになる順 B,Si,C,As,P,N,H,Se,S,O,I,Br,Cl,F', 'オキソ酸: 基準(塩素酸・硫酸・硝酸・リン酸)から O +1 過/−1 亜/−2 次亜', '錯体: ①外から[ ]の電荷 ②金属の酸化数 ③配位子を名前のアルファベット順 ④金属(価数) ⑤マイナスなら「〜酸」', '有機: ①一番長い鎖 ②アン/エン/イン ③オール/アール/オン/酸 ④枝は小さい番号・アルファベット順'],
+  };
+  UNITS.splice(UNITS.findIndex((u) => u.id === 'muki'), 0, nyumon);
+  const d = PLAN.find((p) => p.d === '2026-12-18');
+  d.units = ['yougo', 'nyumon', 'muki'];
+})();
+
 window.KAGAKU = { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE };
