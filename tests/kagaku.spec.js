@@ -12,8 +12,12 @@ async function open(page) {
 test('今日: 試験までの日数と今日の単元', async ({ page }) => {
   const errs = await open(page);
   await expect(page.locator('.hero')).toContainText('あと 7 日');
-  await expect(page.locator('.card', { hasText: '今日やること' })).toContainText('実験の安全と応急処置');
-  await expect(page.locator('.card', { hasText: '前の日の残り' })).toContainText('「科学的」とは');
+  const tomorrow = page.locator('.card', { hasText: '明日から' });
+  await expect(tomorrow).toContainText('「科学的」とは');
+  await expect(tomorrow).toContainText('実験の安全と応急処置');
+  await expect(tomorrow).toContainText('酸化物・二元化合物');
+  await tomorrow.locator('.chip', { hasText: '2024' }).click();
+  await expect(page.locator('.chip.on')).toHaveText('2024');
   expect(errs).toEqual([]);
 });
 

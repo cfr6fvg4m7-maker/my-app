@@ -66,11 +66,33 @@
     const ngCount = Object.values(S.res).filter((v) => v === 'ng').length + Object.values(S.past).filter((v) => v === 'ng').length;
     main.append(el(`<div class="card hero"><div class="count">${left > 0 ? `試験まで あと <b>${left}</b> 日` : left === 0 ? '<b>今日が試験</b>' : '試験は終わりました'}</div>
       <div class="muted small">教科教育法「理科I」化学 ${dayLabel(EXAM_DATE)}</div></div>`));
-    const c = el(`<div class="card"><h2>今日やること ${plan ? dayLabel(plan.d) : ''}</h2><div class="list"></div></div>`);
+    const c = el(`<div class="card"><h2>${plan && plan.d > t ? '明日から' : '今日やること'} ${plan ? dayLabel(plan.d) : ''}</h2><div class="list"></div></div>`);
     const list = $('.list', c);
     if (plan) {
-      for (const id of plan.units) list.append(unitRow(unitOf(id)));
       if (plan.note) list.append(el(`<p class="muted">${plan.note}</p>`));
+      if (plan.units.length) list.append(el('<p class="small"><b>① 単元</b>(解説 → 理解チェック → 基礎問題)</p>'));
+      for (const id of plan.units) list.append(unitRow(unitOf(id)));
+      if (plan.drill) {
+        list.append(el('<p class="small"><b>② 名前ドリル</b></p>'));
+        for (const cat of plan.drill) {
+          const pool = drillPool(cat);
+          const ok = pool.filter((cp) => S.name[cp.f] === 'ok').length;
+          const lb = cat === 'all' ? '全部まぜる' : cat === 'ng' ? '❌だった問題だけ' : NAME_CATS.find((x) => x.id === cat).label;
+          const b = el(`<button type="button" class="unit-row"><span class="ic">🏷️</span><span class="t"><b>${lb}</b></span><span class="st ${pool.length && ok === pool.length ? 'done' : ok ? 'part' : ''}">⭕ ${ok}/${pool.length}</span></button>`);
+          b.onclick = () => go('drill', { cat, dir: 'f2n' });
+          list.append(b);
+        }
+      }
+      if (plan.past) {
+        list.append(el('<p class="small"><b>③ 過去問で確かめる</b></p>'));
+        const row = el('<div class="chips"></div>');
+        for (const y of plan.past) {
+          const b = el(`<button type="button" class="chip">${y}</button>`);
+          b.onclick = () => { pastYear = y; go('past'); };
+          row.append(b);
+        }
+        list.append(row);
+      }
     } else list.append(el('<p class="muted">予定はありません</p>'));
     main.append(c);
     main.append(namesCard());
@@ -79,10 +101,10 @@
       for (const id of [...new Set(late)]) $('.list', c2).append(unitRow(unitOf(id)));
       main.append(c2);
     }
-    const p = el(`<div class="card"><h2>8日間の予定</h2><table class="tbl plan"></table>
+    const p = el(`<div class="card"><h2>試験までの予定</h2><table class="tbl plan"></table>
       <p class="muted small">各単元: ① 解説をしっかり読む → ② 理解チェック(全部正解で次へ) → ③ 基礎問題</p></div>`);
     for (const d of PLAN) {
-      p.querySelector('table').append(el(`<tr class="${d.d === t ? 'now' : ''}"><td>${dayLabel(d.d)}</td><td>${[...d.units.map((id) => unitOf(id).title), d.note].filter(Boolean).join('・')}</td></tr>`));
+      p.querySelector('table').append(el(`<tr class="${d.d === t ? 'now' : ''}"><td>${dayLabel(d.d)}</td><td>${[...d.units.map((id) => unitOf(id).title), d.past ? `過去問 ${d.past.join('・')}` : ''].filter(Boolean).join('・') || d.note}</td></tr>`));
     }
     main.append(p);
     if (ngCount) {
