@@ -1,7 +1,7 @@
 // 化学テスト対策(kagaku/): 単元ごとに 解説 → 理解チェック → 基礎問題、過去問、復習、直前まとめ。
 // 中身は data.js(window.KAGAKU)。記録は localStorage 'kagaku' のこの端末の中だけ。
 (() => {
-  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE, NAME_CATS, NAME_GUIDE } = window.KAGAKU;
+  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE, NAME_CATS, NAME_GUIDE, YT, YT_UNIT } = window.KAGAKU;
   const KEY = 'kagaku';
   const $ = (s, el = document) => el.querySelector(s);
   const main = $('#main');
@@ -146,6 +146,12 @@
     $('button', c).onclick = () => runTask(x);
     return c;
   }
+  // わからなかったときの YouTube(検索結果)
+  function ytBox(list, title = '📺 わからなかったら動画で') {
+    const c = el(`<div class="yt"><p class="small"><b>${title}</b></p><div class="chips"></div></div>`);
+    for (const [label, q] of list) $('.chips', c).append(el(`<a class="chip yt-link" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}">▶ ${label}</a>`));
+    return c;
+  }
   function unitRow(u) {
     const s = status(u);
     const r = el(`<button type="button" class="unit-row"><span class="ic">${u.icon}</span><span class="t"><b>${u.title}</b><span class="muted small">${u.exams}</span></span><span class="st ${s.cls}">${s.text}</span></button>`);
@@ -171,7 +177,9 @@
     const lesson = el('<div class="lesson"></div>');
     const chk = el('<div></div>');
     const go3 = el('<div></div>');
-    main.append(lesson, chk, go3);
+    main.append(lesson);
+    if (YT_UNIT[u.id]) { const y = el('<div class="card"></div>'); y.append(ytBox(YT_UNIT[u.id]), el('<p class="muted small">YouTubeの検索結果が開きます。短めの動画を1本見てから解説に戻ると分かりやすいです。</p>')); main.append(y); }
+    main.append(chk, go3);
 
     function paint() {
       const read = S.read[u.id] || 0;
@@ -432,7 +440,9 @@
     back.onclick = () => go('units');
     main.append(back);
     const g = el(`<details class="card guide"><summary>📘 名前の作り方(全体の流れ)</summary><div class="body">${fmt(NAME_GUIDE)}</div></details>`);
-    main.append(g);
+    const yy = el('<div class="card"></div>');
+    yy.append(ytBox(NAME_CATS.flatMap((c) => YT[c.id] || []), '📺 わからなかったら動画で(種類別)'));
+    main.append(g, yy);
     const c = el(`<div class="card"><h2>🏷️ 名前ドリル</h2>
       <p class="muted small">答えを頭の中(か紙)に書いてから「答えを見る」。名前の作り方を読んで、⭕/❌ を自分で付けます。❌は「復習」に集まります。</p>
       <p><b>向き</b></p><div class="chips dir"></div>
@@ -493,6 +503,7 @@
       b.onclick = () => {
         b.remove();
         fb.append(el(`<div class="model">${opt.dir === 'n2f' ? `<p class="drill-f">${chem(cp.f)}</p>` : ''}<p><b>${cp.ja}</b><br><i>${cp.en}</i></p>${cp.note ? `<p class="muted small">${fmt(cp.note)}</p>` : ''}<p class="small"><b>名前の作り方</b></p>${howList(cp)}</div>`));
+        if (YT[cp.cat]) fb.append(ytBox(YT[cp.cat]));
         const row = el('<div class="row"><button class="btn ok" type="button">⭕ できた</button><button class="btn ng" type="button">❌ できなかった</button></div>');
         const next = (ok) => { S.name[cp.f] = ok ? 'ok' : 'ng'; save(); if (ok) score++; k++; show(); window.scrollTo(0, 0); };
         row.children[0].onclick = () => next(true);
