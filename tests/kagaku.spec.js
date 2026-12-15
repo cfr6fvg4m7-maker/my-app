@@ -107,13 +107,18 @@ test('全部の単元が開けて、過去問の答えが全部出せる', async
     await expect(page.locator('.check')).toBeVisible();
   }
   await page.locator('.tabbar [data-tab="past"]').click();
-  for (const y of ['2024', '2021', '2020', '2018']) {
+  for (const y of ['2024', '2021', '2020', '2018', 'プリント']) {
     await page.locator('.chip', { hasText: y }).click();
     const btn = page.getByRole('button', { name: '答えを見る' });
     for (let n = await btn.count(); n > 0; n--) await btn.first().click();
     await expect(page.getByRole('button', { name: '答えを見る' })).toHaveCount(0);
   }
+  // 授業テキストに合わせた答え
+  await page.locator('.chip', { hasText: '2021' }).click();
+  const ghs = page.locator('.past', { hasText: 'GHSで分類' });
+  await ghs.getByRole('button', { name: '答えを見る' }).click();
+  await expect(ghs).toContainText('水生環境有害性');
   await page.locator('.tabbar [data-tab="cram"]').click();
-  await expect(page.locator('details.card')).toHaveCount(14);
+  await expect(page.locator('details.card')).toHaveCount(15);
   expect(errs).toEqual([]);
 });
