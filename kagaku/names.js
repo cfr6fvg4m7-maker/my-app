@@ -234,6 +234,7 @@
   };
   K.YT_UNIT = {
     muki: [...K.YT.nibun, ...K.YT.san, ...K.YT.en],
+    nyumon: [['化学式の名前の付け方(基本)', '化学式 名前 付け方 基本 化学基礎'], ...K.YT.nibun, ...K.YT.san, ...K.YT.sakutai.slice(0, 1), ...K.YT.yuki.slice(0, 1)],
     sakutai: K.YT.sakutai,
     yuki: [...K.YT.yuki, ['ベンゼン・芳香族の名前', 'ベンゼン 置換基 オルト メタ パラ 命名']],
     meimei: [...K.YT.yuki, ['異性体を全部書く', 'C5H12 構造異性体 書き方'], ['ベンゼン環の置換基(o・m・p)', 'ベンゼン 置換基 オルト メタ パラ 命名']],

@@ -123,7 +123,7 @@ test('全部の単元が開けて、過去問の答えが全部出せる', async
   await ghs.getByRole('button', { name: '答えを見る' }).click();
   await expect(ghs).toContainText('水生環境有害性');
   await page.locator('.tabbar [data-tab="cram"]').click();
-  await expect(page.locator('details.card')).toHaveCount(16);
+  await expect(page.locator('details.card')).toHaveCount(17);
   expect(errs).toEqual([]);
 });
 
