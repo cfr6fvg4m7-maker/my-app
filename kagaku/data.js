@@ -1854,4 +1854,51 @@ CH3-CH-CH2-CH-CH2-CH3
   hz.quiz.push({ q: '消防法の危険物で、エタノール・ジエチルエーテル・灯油などは第何類?', c: ['第四類(引火性液体)', '第一類(酸化性固体)', '第六類(酸化性液体)'], a: 0, why: '第一類 塩素酸塩類など/第二類 硫黄・赤りん/第三類 ナトリウム・黄りん/第四類 引火性液体/第五類 硝酸エステル類/第六類 過酸化水素・硝酸。', sec: 1 });
 })();
 
+// ===== 板書(HOMO・LUMO とエネルギー準位、原子核間距離とエネルギーの曲線) =====
+(function fromBoardHomo() {
+  const kd = UNITS.find((u) => u.id === 'kidou');
+  const levels = `<svg class="mol" viewBox="0 0 220 200" width="220" height="200" aria-label="エネルギー準位図">
+    <g stroke="currentColor" stroke-width="2" fill="none">
+      <line x1="20" y1="20" x2="20" y2="190"/><polyline points="14,30 20,18 26,30"/>
+      <line x1="60" y1="35" x2="120" y2="35"/>
+      ${[75, 105, 130, 155, 180].map((y) => `<line x1="60" y1="${y}" x2="120" y2="${y}"/><polyline points="80,${y + 10} 80,${y - 10} 76,${y - 4}"/><polyline points="100,${y - 10} 100,${y + 10} 96,${y + 4}"/>`).join('')}
+    </g>
+    <text x="4" y="110" font-size="11" fill="currentColor" writing-mode="tb">エネルギー</text>
+    <text x="128" y="39" font-size="13" fill="currentColor">LUMO(空)</text>
+    <text x="128" y="79" font-size="13" fill="currentColor">HOMO</text>
+    <text x="128" y="160" font-size="11" fill="currentColor">↑↓ 電子2個ずつ</text>
+  </svg>`;
+  const curve = `<svg class="mol" viewBox="0 0 240 190" width="240" height="190" aria-label="原子核間距離とエネルギー">
+    <g stroke="currentColor" stroke-width="2" fill="none">
+      <line x1="30" y1="10" x2="30" y2="160"/><line x1="30" y1="160" x2="230" y2="160"/><polyline points="222,155 230,160 222,165"/>
+      <path d="M48 15 C 58 110, 80 140, 105 140 C 135 140, 160 90, 225 75"/>
+    </g>
+    <line x1="105" y1="140" x2="105" y2="160" stroke="#c62828" stroke-dasharray="3 3" stroke-width="1.5"/>
+    <text x="96" y="176" font-size="11" fill="#c62828">R₀</text>
+    <text x="8" y="100" font-size="11" fill="currentColor" writing-mode="tb">エネルギー</text>
+    <text x="120" y="186" font-size="11" fill="currentColor">原子核間距離 R</text>
+    <text x="112" y="154" font-size="10" fill="#c62828">一番低い=安定</text>
+  </svg>`;
+  kd.lesson.push({ h: 'HOMO・LUMO とエネルギーの曲線(授業の板書)', html: `
+    <div class="key"><b>HOMO</b>(Highest Occupied Molecular Orbital)= <b>最高被占分子軌道</b><br>
+    <b>LUMO</b>(Lowest Unoccupied Molecular Orbital)= <b>最低空分子軌道</b></div>
+    <div class="mols"><figure>${levels}<figcaption>エネルギー準位図</figcaption></figure></div>
+    <ul><li>分子軌道には、<b>エネルギーの低い軌道から順に</b>電子が入る。1つの軌道には<b>電子2個</b>まで(向きが逆 ↑↓)</li>
+    <li>電子が入っている(<b>被占</b>)軌道のうち一番上が <b>HOMO</b>、電子が入っていない(<b>空</b>)軌道のうち一番下が <b>LUMO</b></li>
+    <li>HOMO の電子は一番外れやすく、LUMO は電子を受け取りやすい → 反応や色(光の吸収)に関係する</li></ul>
+    <div class="mols"><figure>${curve}<figcaption>原子核間距離とエネルギー</figcaption></figure></div>
+    <ul><li>2つの原子が<b>近づきすぎる</b>と原子核どうしの反発でエネルギーが急に<b>高く</b>なる</li>
+    <li><b>離れすぎる</b>と結合がなくなり、エネルギーは一定の値に近づく</li>
+    <li>エネルギーが<b>一番低くなる距離</b>(谷の底、点線)が一番<b>安定</b> = 実際の<b>結合の長さ</b>。<b>構造最適化</b>はこの「エネルギーが最も低い構造」を探す計算</li></ul>` });
+  const s = kd.lesson.length - 1;
+  kd.quiz.push(
+    { q: 'HOMO の日本語名は?', c: ['最高被占分子軌道', '最低空分子軌道', '最高空分子軌道'], a: 0, why: 'Highest Occupied = 最高・被占(電子が入っている)。', sec: s },
+    { q: 'LUMO の日本語名は?', c: ['最低空分子軌道', '最高被占分子軌道', '最低被占分子軌道'], a: 0, why: 'Lowest Unoccupied = 最低・空(電子が入っていない)。', sec: s },
+    { q: '1つの分子軌道に入る電子の数は最大いくつ?', c: ['2個(向きが逆)', '1個', '8個'], a: 0, why: '↑↓ のように2個まで。低い軌道から順に入る。', sec: s },
+    { q: '原子核間距離とエネルギーのグラフで、谷の底の距離は何を表す?', c: ['一番安定な距離(結合の長さ)', '原子が離れた状態', '原子核どうしが一番反発する距離'], a: 0, why: 'エネルギーが最も低い=安定。構造最適化で求める。', sec: s },
+    { q: '原子どうしが近づきすぎるとエネルギーはどうなる?', c: ['原子核どうしの反発で急に高くなる', '急に低くなる', '変わらない'], a: 0, why: 'グラフの左側が急に立ち上がる部分。', sec: s },
+  );
+  kd.sum.push('<b>HOMO</b>=最高被占分子軌道、<b>LUMO</b>=最低空分子軌道。電子は低い軌道から<b>2個ずつ(↑↓)</b>。原子核間距離とエネルギーの曲線: 近すぎ→反発で高い、<b>谷の底=安定(結合の長さ)</b>=構造最適化で求める');
+})();
+
 window.KAGAKU = { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE };
