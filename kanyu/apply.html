@@ -126,15 +126,30 @@
     document.title = club + ' 練習体験・入部の申込';
     if (from) document.getElementById('to').textContent = '送り先は「' + from + '」です。';
     if (place) document.getElementById('place').textContent = '練習場所: ' + place;
-    var ds = (q.get('d') || '').split(',').map(function (s) { var p = s.split('_'); return { date: p[0], time: p[1] || '' }; })
-      .filter(function (x) { return /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.date >= t; });
+    var ds = [];
     var box = document.getElementById('dates');
-    ds.forEach(function (x) {
-      var l = document.createElement('label');
-      var c = document.createElement('input'); c.type = 'checkbox'; c.value = label(x.date) + (x.time ? ' ' + x.time : '');
-      l.append(c, document.createTextNode(c.value)); box.append(l);
-    });
-    if (!ds.length) { document.getElementById('dates-wrap').hidden = true; document.getElementById('free-wrap').hidden = false; }
+    // 練習日の選択肢を作る。リンクの d= か、スプレッドシート(アプリで入れた最新の練習日)から
+    function showDates(list) {
+      ds = list.filter(function (x) { return x && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && x.date >= t; });
+      var was = [].map.call(box.querySelectorAll('input:checked'), function (c) { return c.value; });
+      box.innerHTML = '';
+      ds.forEach(function (x) {
+        var l = document.createElement('label');
+        var c = document.createElement('input'); c.type = 'checkbox'; c.value = label(x.date) + (x.time ? ' ' + x.time : '');
+        c.checked = was.indexOf(c.value) >= 0;
+        l.append(c, document.createTextNode(c.value)); box.append(l);
+      });
+      document.getElementById('dates-wrap').hidden = !ds.length;
+      document.getElementById('free-wrap').hidden = !!ds.length;
+    }
+    showDates((q.get('d') || '').split(',').map(function (s) { var p = s.split('_'); return { date: p[0], time: p[1] || '' }; }));
+    var gu = q.get('u');
+    if (gu && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gu)) {
+      fetch(gu + '?dates=1').then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok || typeof j.dates !== 'string' || !j.dates.trim()) return; // 古いコード・まだ同期していないときはリンクの日付のまま
+        showDates(j.dates.split('\n').map(function (l) { var m = l.trim().match(/^(\d{4})-(\d{2})-(\d{2})\s*(.*)$/); return m && { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] }; }));
+      }).catch(function () {});
+    }
     var f = document.getElementById('f');
     function text() {
       var picked = [].map.call(box.querySelectorAll('input:checked'), function (c) { return c.value; });
