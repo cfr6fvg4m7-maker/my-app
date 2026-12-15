@@ -1,0 +1,222 @@
+// 化学テスト対策: 名前ドリルの中身(data.js の後に読む)。
+// 化合物ごとに「名前の作り方」(how: 手順)と種類(cat)を付ける。有機の練習用の式も足す。
+(() => {
+  const K = window.KAGAKU;
+  const { COMPOUNDS, CMP } = K;
+
+  // 種類
+  K.NAME_CATS = [
+    { id: 'nibun', label: '酸化物・二元化合物' },
+    { id: 'san', label: '酸(オキソ酸)' },
+    { id: 'en', label: '塩・塩基・水和物' },
+    { id: 'ion', label: 'イオン' },
+    { id: 'sakutai', label: '錯体' },
+    { id: 'yuki', label: '有機' },
+  ];
+
+  // 名前の作り方の全体の流れ(ドリルの上に出す)
+  K.NAME_GUIDE = `
+    <p><b>手順0: まず「何の仲間か」を見分ける</b></p>
+    <table class="tbl"><tr><th>見た目</th><th>仲間</th><th>作り方</th></tr>
+    <tr><td>[ ] がある</td><td>錯体</td><td>⑤へ</td></tr>
+    <tr><td>H で始まり O を含む(HClO₃ など)</td><td>オキソ酸</td><td>③へ</td></tr>
+    <tr><td>C・H が中心(CH₃… など)</td><td>有機</td><td>⑥へ</td></tr>
+    <tr><td>多原子イオン(SO₄・NO₃・CO₃・OH・CN…)を含む</td><td>塩・塩基</td><td>④へ</td></tr>
+    <tr><td>元素2種類だけ</td><td>二元化合物</td><td>①②へ</td></tr></table>
+    <p><b>① 金属+非金属</b>(NaCl・Fe₂O₃): 日本語は<b>後ろから</b>「〜化」+金属。英語は<b>前から</b> 金属+〜ide。<br>
+    → Fe・Cu・Sn・Hg・Mn・Cr・Ti など<b>何通りかのイオンになる金属</b>は、全体が0になるように<b>酸化数を計算</b>して(ローマ数字)を付ける(O=−2、Cl=−1、OH=−1)。</p>
+    <p><b>② 非金属+非金属</b>(CO・N₂O₄・SF₆): 数を<b>倍数接頭語</b>で言う(一 mono・二 di・三 tri・四 tetra・五 penta・六 hexa)。最初の元素の「一」は言わない(carbon monoxide)。<br>
+    並び順は B, Si, C, As, P, N, H, Se, S, O, I, Br, Cl, F(後ろほど陰性 → 「〜化」になる)。</p>
+    <p><b>③ オキソ酸</b>: 基準の「〜酸(-ic acid)」を覚え、O が<b>1つ多い=過〜酸(per-ic)</b>、<b>1つ少ない=亜〜酸(-ous)</b>、<b>2つ少ない=次亜〜酸(hypo-ous)</b>。<br>基準: HClO₃ 塩素酸・H₂SO₄ 硫酸・HNO₃ 硝酸・H₃PO₄ リン酸・H₂CO₃ 炭酸・H₃BO₃ ホウ酸</p>
+    <p><b>④ 塩・塩基</b>: 陰イオンの名前+陽イオンの名前(硫酸ナトリウム)。英語は陽イオン → 陰イオン(-ate・-ite・-ide)。<br>
+    H が残る(酸性塩)→「〜水素」・陽イオンの数も言う(リン酸水素<b>二</b>カリウム)。OH が残る(塩基性塩)→ 陰性成分を英語の<b>アルファベット順</b>に並べ、数も言う(炭酸<b>二</b>水酸化<b>二</b>銅)。</p>
+    <p><b>⑤ 錯体</b>: (1) [ ] の外のイオンから<b>錯イオンの電荷</b>を出す → (2) 配位子の電荷を引いて<b>中心金属の酸化数</b> → (3) 配位子を<b>名前のアルファベット順</b>に、数(ジ・トリ・テトラ・ペンタ・ヘキサ)を付けて並べる → (4) 中心金属(酸化数) → (5) 錯イオンが<b>陰イオンなら「〜酸」(-ate)</b>、陽イオンなら後ろに「塩化物・硫酸塩」など。</p>
+    <p><b>⑥ 有機</b>: (1) 一番長い炭素の鎖(C1 メタン〜C10 デカン) → (2) 結合(アン/エン/イン) → (3) 官能基の語尾(-オール・-アール・-オン・-酸) → (4) 枝を接頭語・<b>番号が小さくなる向き</b>・<b>アルファベット順</b>。日本語は<b>英語名をローマ字読み</b>。</p>`;
+
+  const H = {
+    // ---- 酸化物・二元化合物 ----
+    CO: ['nibun', ['C と O → 非金属どうし → 数を言う', '前の C = 炭素 carbon(1個なので数は言わない)', '後ろの O = 1個 → 一酸化 monoxide', '→ <b>一酸化炭素</b> carbon monoxide']],
+    CO2: ['nibun', ['非金属どうし → 数を言う', 'O が2個 → 二酸化 dioxide', '→ <b>二酸化炭素</b> carbon dioxide']],
+    Na2O: ['nibun', ['Na(金属)+O → 日本語は後ろの O から「酸化」', 'Na は +1 にしかならない → 数も(ローマ数字)も付けない', '→ <b>酸化ナトリウム</b> sodium oxide']],
+    Fe2O3: ['nibun', ['Fe は +2 にも +3 にもなる → 酸化数を計算', 'O: −2 × 3 = −6 → Fe 2個で +6 → Fe 1個は <b>+3</b>', '→ <b>酸化鉄(III)</b> iron(III) oxide', '数で言う方式: Fe 2個・O 3個 → <b>三酸化二鉄</b> diiron trioxide']],
+    FeO: ['nibun', ['O: −2 → Fe は <b>+2</b>', '→ <b>酸化鉄(II)</b> iron(II) oxide(数で言うと 一酸化鉄)']],
+    Fe3O4: ['nibun', ['O: −2 × 4 = −8 を Fe 3個で分ける → Fe²⁺ 1個 + Fe³⁺ 2個(2+3+3=8)', '数で言う方式: Fe 3個・O 4個 → <b>四酸化三鉄</b> triiron tetraoxide', '酸化数で言うと 酸化鉄(II,III)']],
+    Cu2O: ['nibun', ['O: −2 → Cu 2個で +2 → Cu 1個は <b>+1</b>', '→ <b>酸化銅(I)</b> copper(I) oxide(数で言うと 酸化二銅)']],
+    CuO: ['nibun', ['O: −2 → Cu は <b>+2</b>', '→ <b>酸化銅(II)</b> copper(II) oxide']],
+    MnO2: ['nibun', ['O: −2 × 2 = −4 → Mn は <b>+4</b>', '→ <b>酸化マンガン(IV)</b> manganese(IV) oxide', '数で言うと <b>二酸化マンガン</b> manganese dioxide']],
+    Cr2O3: ['nibun', ['O: −2 × 3 = −6 → Cr 2個で +6 → <b>+3</b>', '→ <b>酸化クロム(III)</b> chromium(III) oxide(数で言うと 三酸化二クロム)']],
+    N2O: ['nibun', ['非金属どうし → 数を言う', 'N 2個 → 二窒素 dinitrogen、O 1個 → 一酸化 monoxide(「一」は省いてもよい)', '→ <b>一酸化二窒素 / 酸化二窒素</b> dinitrogen monoxide / dinitrogen oxide', '慣用名: 亜酸化窒素 nitrous oxide(笑気ガス)']],
+    NO: ['nibun', ['N 1個・O 1個', '→ <b>一酸化窒素</b> nitrogen monoxide']],
+    NO2: ['nibun', ['N 1個・O 2個', '→ <b>二酸化窒素</b> nitrogen dioxide']],
+    N2O4: ['nibun', ['N 2個 → 二窒素、O 4個 → 四酸化 tetraoxide', '→ <b>四酸化二窒素</b> dinitrogen tetraoxide(資料の「二酸化二窒素」は誤植)']],
+    P2O5: ['nibun', ['P 2個 → 二リン diphosphorus、O 5個 → 五酸化 pentaoxide', '→ <b>五酸化二リン</b> diphosphorus pentaoxide']],
+    SO3: ['nibun', ['S 1個・O 3個 → 三酸化 trioxide', '→ <b>三酸化硫黄</b> sulfur trioxide']],
+    SF6: ['nibun', ['順番 S → F(F が一番陰性なので後ろ)', 'F 6個 → 六フッ化 hexafluoride', '→ <b>六フッ化硫黄</b> sulfur hexafluoride']],
+    S2Cl2: ['nibun', ['順番 S → Cl(Cl の方が陰性)', 'S 2個 → 二硫黄 disulfur、Cl 2個 → 二塩化 dichloride', '→ <b>二塩化二硫黄</b> disulfur dichloride']],
+    OF2: ['nibun', ['順番 O → F(F は O より陰性)なので式は OF₂', '日本語は陰性の F から: F 2個 → 二フッ化', '→ <b>二フッ化酸素</b> oxygen difluoride(「酸化フッ素」ではない)']],
+    O3: ['nibun', ['O だけ(単体) → 数を言う', 'O 3個 → 三酸素 trioxygen', '慣用名: <b>オゾン</b> ozone']],
+    SiC: ['nibun', ['順番 Si → C(Si の方が前) → C が「〜化」になる', 'C → 炭化 carbide', '→ <b>炭化ケイ素</b> silicon carbide']],
+    TiCl4: ['nibun', ['Cl: −1 × 4 = −4 → Ti は <b>+4</b>', '→ <b>塩化チタン(IV)</b> titanium(IV) chloride', '数で言うと <b>四塩化チタン</b> titanium tetrachloride']],
+    ICl: ['nibun', ['ハロゲンどうし。順番 I → Br → Cl → F なので Cl が後ろ(陰性)', 'Cl 1個 → 一塩化 monochloride', '→ <b>一塩化ヨウ素 / 塩化ヨウ素</b> iodine monochloride']],
+    H2S: ['nibun', ['順番 H → S → S が後ろ「硫化」sulfide', '水素の数は言わない(慣用)', '→ <b>硫化水素</b> hydrogen sulfide']],
+    NaCl: ['nibun', ['後ろの Cl → 塩化 chloride、Na は +1 だけ', '→ <b>塩化ナトリウム</b> sodium chloride']],
+    KCl: ['nibun', ['後ろの Cl → 塩化 chloride', '→ <b>塩化カリウム</b> potassium chloride']],
+    SnCl2: ['nibun', ['Sn は +2 と +4 → Cl: −1 × 2 → <b>+2</b>', '→ <b>塩化スズ(II)</b> tin(II) chloride']],
+    SnCl4: ['nibun', ['Cl: −1 × 4 → Sn は <b>+4</b>', '→ <b>塩化スズ(IV)</b> tin(IV) chloride(数で言うと 四塩化スズ)']],
+    FeCl2: ['nibun', ['Cl: −1 × 2 → Fe は <b>+2</b>', '→ <b>塩化鉄(II)</b> iron(II) chloride(二塩化鉄)']],
+    FeCl3: ['nibun', ['Cl: −1 × 3 → Fe は <b>+3</b>', '→ <b>塩化鉄(III)</b> iron(III) chloride(三塩化鉄も可)']],
+    Hg2I2: ['nibun', ['I: −1 × 2 = −2 → Hg 2個で +2 → 1個は <b>+1</b>(Hg₂²⁺ という2個セット)', '後ろの I → ヨウ化 iodide', '→ <b>ヨウ化水銀(I)</b> mercury(I) iodide']],
+    NaN3: ['nibun', ['N₃⁻ = アジ化物イオン azide(N が3個で −1)', '→ <b>アジ化ナトリウム</b> sodium azide', '数で言う方式: N 3個 → 三窒化 → <b>三窒化ナトリウム</b> sodium trinitride']],
+    KMgF3: ['nibun', ['陽性の成分が2つ(K と Mg)、陰性は F 3個 → フッ化', '英語は陽性の成分を名前のアルファベット順(magnesium → potassium)', '→ <b>フッ化マグネシウムカリウム</b> magnesium potassium fluoride(potassium magnesium fluoride とも)']],
+    PBr2Cl: ['nibun', ['陰性の成分が2つ(Br と Cl) → 英語のアルファベット順 bromide → chloride', 'Br 2個 → 二臭化 dibromide、Cl 1個 → 塩化 chloride', '日本語も英語の順に: <b>二臭化塩化リン</b> phosphorus dibromide chloride']],
+    SbCl2F: ['nibun', ['陰性: Cl 2個・F 1個 → アルファベット順 chloride → fluoride', '酸化数: −1 × 3 → Sb は <b>+3</b>', '→ <b>二塩化フッ化アンチモン(III)</b> antimony(III) dichloride fluoride']],
+    KCN: ['en', ['CN⁻ = シアン化物イオン cyanide(-ide なので「〜化」)', '→ <b>シアン化カリウム</b> potassium cyanide(毒物)']],
+    // ---- 酸 ----
+    HClO3: ['san', ['塩素のオキソ酸の基準 = <b>塩素酸</b> chloric acid(O 3個)', '→ <b>塩素酸</b> chloric acid']],
+    HClO4: ['san', ['基準 HClO₃ より O が<b>1つ多い</b> → 過〜酸 per-ic', '→ <b>過塩素酸</b> perchloric acid']],
+    HClO2: ['san', ['基準 HClO₃ より O が<b>1つ少ない</b> → 亜〜酸 -ous', '→ <b>亜塩素酸</b> chlorous acid']],
+    HClO: ['san', ['基準 HClO₃ より O が<b>2つ少ない</b> → 次亜〜酸 hypo-ous', '→ <b>次亜塩素酸</b> hypochlorous acid']],
+    H2SO4: ['san', ['硫黄のオキソ酸の基準', '→ <b>硫酸</b> sulfuric acid']],
+    H2SO3: ['san', ['基準 H₂SO₄ より O が1つ少ない → 亜〜酸', '→ <b>亜硫酸</b> sulfurous acid']],
+    HNO3: ['san', ['窒素のオキソ酸の基準', '→ <b>硝酸</b> nitric acid']],
+    HNO2: ['san', ['基準 HNO₃ より O が1つ少ない → 亜〜酸', '→ <b>亜硝酸</b> nitrous acid']],
+    H3PO4: ['san', ['リンのオキソ酸の基準。P(=O)(OH)₃ → H⁺ が3つ外れる(3価)', '→ <b>リン酸</b> phosphoric acid']],
+    H3PO3: ['san', ['基準 H₃PO₄ より O が1つ少ない → 亜〜酸', '形は HP(=O)(OH)₂ → P に直接つく H は外れないので<b>2価</b>', '→ <b>亜リン酸</b> phosphorous acid(新しい名前: ホスホン酸 phosphonic acid)']],
+    H3BO3: ['san', ['ホウ素のオキソ酸の基準', '→ <b>ホウ酸</b> boric acid']],
+    // ---- 塩・塩基・水和物 ----
+    KOH: ['en', ['OH⁻ = 水酸化物イオン hydroxide → 「水酸化」', '→ <b>水酸化カリウム</b> potassium hydroxide']],
+    NaOH: ['en', ['OH⁻ → 水酸化 hydroxide', '→ <b>水酸化ナトリウム</b> sodium hydroxide']],
+    'Ca(OH)2': ['en', ['OH⁻ 2個。Ca は +2 だけなので数は言わない', '→ <b>水酸化カルシウム</b> calcium hydroxide']],
+    'Fe(OH)3': ['en', ['OH⁻: −1 × 3 → Fe は <b>+3</b>', '→ <b>水酸化鉄(III)</b> iron(III) hydroxide']],
+    CuOH: ['en', ['OH⁻: −1 → Cu は <b>+1</b>', '→ <b>水酸化銅(I)</b> copper(I) hydroxide']],
+    NH3: ['en', ['塩基だが OH を持たない(水と反応して OH⁻ を出す)', '→ <b>アンモニア</b> ammonia(慣用名がそのまま使われる)']],
+    Na2SO4: ['en', ['SO₄²⁻ = 硫酸イオン sulfate', '酸の H も OH も残っていない → 中性塩(正塩)。Na の数は言わない', '→ <b>硫酸ナトリウム</b> sodium sulfate']],
+    NaHSO4: ['en', ['HSO₄⁻ = 硫酸水素イオン hydrogensulfate(H が残る → 酸性塩)', '→ <b>硫酸水素ナトリウム</b> sodium hydrogensulfate']],
+    K2HPO4: ['en', ['HPO₄²⁻ = リン酸水素イオン hydrogenphosphate(H が1つ残る → 酸性塩)', '酸性塩は陽イオンの数も言う: K 2個 → 二カリウム dipotassium', '→ <b>リン酸水素二カリウム</b> dipotassium hydrogenphosphate']],
+    KH2PO4: ['en', ['H₂PO₄⁻ = リン酸<b>二</b>水素イオン dihydrogenphosphate(H が2つ残る → 酸性塩)', 'K は1個', '→ <b>リン酸二水素カリウム</b> potassium dihydrogenphosphate']],
+    '(NH4)Na2PO4': ['en', ['PO₄³⁻ = リン酸イオン phosphate', '陽イオンが2種類: NH₄⁺ アンモニウム ammonium と Na⁺ 2個 → 英語のアルファベット順 ammonium → sodium', '→ <b>リン酸アンモニウム二ナトリウム</b> ammonium disodium phosphate']],
+    NaHCO3: ['en', ['HCO₃⁻ = 炭酸水素イオン hydrogencarbonate(酸性塩)', '→ <b>炭酸水素ナトリウム</b> sodium hydrogencarbonate(慣用: 重曹、bicarbonate)']],
+    CaCO3: ['en', ['CO₃²⁻ = 炭酸イオン carbonate', '→ <b>炭酸カルシウム</b> calcium carbonate']],
+    AgNO3: ['en', ['NO₃⁻ = 硝酸イオン nitrate。Ag は +1 だけ', '→ <b>硝酸銀</b> silver nitrate']],
+    KSCN: ['en', ['SCN⁻ = チオシアン酸イオン thiocyanate(チオ = O を S にかえたもの)', '→ <b>チオシアン酸カリウム</b> potassium thiocyanate']],
+    NaOCl: ['en', ['OCl⁻(ClO⁻) = 次亜塩素酸イオン hypochlorite(HClO の H が取れたもの)', '→ <b>次亜塩素酸ナトリウム</b> sodium hypochlorite']],
+    'MgCl(OH)': ['en', ['陰性の成分が2つ: Cl⁻ と OH⁻ → 英語のアルファベット順 chloride → hydroxide', 'OH が残る → 塩基性塩', '→ <b>塩化水酸化マグネシウム</b> magnesium chloride hydroxide']],
+    'Cu2CO3(OH)2': ['en', ['陰性: CO₃²⁻(−2)+ OH⁻ 2個(−2)= −4 → Cu 2個で +4 → Cu は <b>+2</b>', '陰性はアルファベット順 carbonate → hydroxide。数も言う: OH 2個 → 二水酸化、Cu 2個 → 二銅', '→ <b>炭酸二水酸化二銅</b> dicopper carbonate dihydroxide', '酸化数で言う方式: 炭酸水酸化銅(II)。慣用: 塩基性炭酸銅・緑青']],
+    'Cu2Cl(OH)3': ['en', ['陰性: Cl⁻(−1)+ OH⁻ 3個(−3)= −4 → Cu 2個で +4 → Cu は +2', 'アルファベット順 chloride → hydroxide。OH 3個 → 三水酸化、Cu 2個 → 二銅', '→ <b>塩化三水酸化二銅</b> dicopper chloride trihydroxide']],
+    'LiCl·H2O': ['en', ['「·H₂O」= 水和物 hydrate。水 1個 → 一水和物 monohydrate', 'LiCl = 塩化リチウム', '→ <b>塩化リチウム一水和物</b> lithium chloride monohydrate']],
+    // ---- イオン ----
+    'F^-': ['ion', ['単原子の陰イオン → -ide → 「〜化物イオン」', '→ <b>フッ化物イオン</b> fluoride ion(「フッ素イオン」は×)']],
+    'O2^2-': ['ion', ['O が2個で −2 → 過酸化物イオン peroxide', '→ <b>過酸化物イオン</b> peroxide ion(数で言うと 二酸化物(2−)イオン dioxide(2−))']],
+    // ---- 錯体 ----
+    '[Co(NH3)6]Cl3': ['sakutai', ['外の Cl⁻ 3個 → 錯イオンは <b>+3</b>', 'NH₃ は電荷なし → Co は <b>+3</b>', '配位子: NH₃ = アンミン ammine が 6個 → ヘキサアンミン', '錯イオンが陽イオン → 後ろに「塩化物」', '→ <b>ヘキサアンミンコバルト(III)塩化物</b> hexaamminecobalt(III) chloride']],
+    'Fe(CO)5': ['sakutai', ['外にイオンなし・CO は電荷なし → Fe は <b>0</b>', 'CO = カルボニル carbonyl が 5個 → ペンタカルボニル', '→ <b>ペンタカルボニル鉄(0)</b> pentacarbonyliron(0)']],
+    'K3[Fe(CN)6]': ['sakutai', ['外の K⁺ 3個 → 錯イオンは <b>−3</b>', 'CN⁻ 6個で −6 → Fe は −3 + 6 = <b>+3</b>', '配位子: CN⁻ = シアニド cyanido(旧: シアノ)が 6個 → ヘキサシアニド', '錯イオンが<b>陰イオン</b> → 「鉄<b>酸</b>」ferr<b>ate</b>', '→ <b>ヘキサシアニド鉄(III)酸カリウム</b> potassium hexacyanidoferrate(III)(赤血塩)']],
+    'K4[Fe(CN)6]': ['sakutai', ['外の K⁺ 4個 → 錯イオンは <b>−4</b>', 'CN⁻ 6個で −6 → Fe は <b>+2</b>', '陰イオンの錯体 → 鉄酸 ferrate', '→ <b>ヘキサシアニド鉄(II)酸カリウム</b> potassium hexacyanidoferrate(II)(黄血塩)', '電荷で: ヘキサシアニド鉄酸(4−)カリウム/倍数で: ヘキサシアニド鉄酸四カリウム']],
+    'K2[PdCl4]': ['sakutai', ['外の K⁺ 2個 → 錯イオンは <b>−2</b>', 'Cl⁻ 4個で −4 → Pd は <b>+2</b>', 'Cl⁻ = クロリド chlorido(旧: クロロ)が 4個 → テトラクロリド', '陰イオン → パラジウム酸 palladate', '→ <b>テトラクロリドパラジウム(II)酸カリウム</b> potassium tetrachloridopalladate(II)']],
+    '[Cr(H2O)6]^3+': ['sakutai', ['全体 +3、H₂O は電荷なし → Cr は <b>+3</b>', 'H₂O = アクア aqua が 6個 → ヘキサアクア', '→ <b>ヘキサアクアクロム(III)イオン</b> hexaaquachromium(III) ion']],
+    '[Cr(H2O)6]Cl3': ['sakutai', ['外の Cl⁻ 3個 → 錯イオン +3 → Cr は <b>+3</b>', 'ヘキサアクアクロム(III) + 陰イオンの「塩化物」', '→ <b>ヘキサアクアクロム(III)塩化物</b> hexaaquachromium(III) chloride']],
+    NaPF6: ['sakutai', ['Na⁺ 1個 → [PF₆] は <b>−1</b>', 'F⁻ 6個で −6 → P は <b>+5</b>', 'F⁻ = フルオリド fluorido(旧: フルオロ)6個 → ヘキサフルオリド', '陰イオン → リン酸 phosphate', '→ <b>ヘキサフルオリドリン(V)酸ナトリウム</b> sodium hexafluoridophosphate(V)']],
+    NaPCl6: ['sakutai', ['Na⁺ 1個 → [PCl₆] は <b>−1</b>', 'Cl⁻ 6個で −6 → P は <b>+5</b>', 'クロリド(授業の読み: クロロ)6個 → ヘキサクロリド、陰イオン → リン酸', '→ <b>ヘキサクロリドリン(V)酸ナトリウム</b>(ヘキサクロロリン酸ナトリウム)']],
+    '[Co(NH3)5N3]SO4': ['sakutai', ['外の SO₄²⁻ → 錯イオンは <b>+2</b>', 'N₃⁻(アジド)−1、NH₃ は0 → Co は +2 + 1 = <b>+3</b>', '配位子を名前のアルファベット順: <b>a-m</b>mine → <b>a-z</b>ido(2文字目 m < z)', 'ペンタアンミン + アジド + コバルト(III) + 硫酸塩', '→ <b>ペンタアンミンアジドコバルト(III)硫酸塩</b> pentaammineazidocobalt(III) sulfate']],
+    '[CoCl(NH3)5]Cl2': ['sakutai', ['外の Cl⁻ 2個 → 錯イオンは <b>+2</b>', '中の Cl⁻ −1、NH₃ は0 → Co は <b>+3</b>', 'アルファベット順: ammine → chlorido(ペンタは無視)', '→ <b>ペンタアンミンクロリドコバルト(III)塩化物</b> pentaamminechloridocobalt(III) chloride', '電荷で書く方式: ペンタアンミンクロリドコバルト(2+)塩化物']],
+    '[CoCl(NH3)5]SO4': ['sakutai', ['外の SO₄²⁻ → 錯イオンは <b>+2</b> → Co は <b>+3</b>', '→ <b>ペンタアンミンクロリドコバルト(III)硫酸塩</b> pentaamminechloridocobalt(III) sulfate']],
+    '[Pt(py)4][PtCl4]': ['sakutai', ['陽イオン [Pt(py)₄]²⁺ と陰イオン [PtCl₄]²⁻ の組み合わせ', '陽イオン: py(ピリジン)は電荷なし → Pt は +2。py のように名前が長い配位子は 4個 = <b>テトラキス(…)</b>', '陰イオン: Cl⁻ 4個で −4 → Pt は +2 → テトラクロリド白金(II)酸 platinate', '→ <b>テトラキス(ピリジン)白金(II)テトラクロリド白金(II)酸塩</b>']],
+    'K2[Ni(CN)4]': ['sakutai', ['外の K⁺ 2個 → 錯イオンは <b>−2</b>', 'CN⁻ 4個で −4 → Ni は <b>+2</b>', 'テトラシアニド + 陰イオンなので ニッケル酸 nickelate', '→ <b>テトラシアニドニッケル(II)酸カリウム</b> potassium tetracyanidonickelate(II)']],
+    'K[Au(OH)4]': ['sakutai', ['外の K⁺ 1個 → 錯イオンは <b>−1</b>', 'OH⁻ 4個で −4 → Au は <b>+3</b>', 'OH⁻ = ヒドロキシド hydroxido(旧: ヒドロキソ)4個 → テトラヒドロキシド', '陰イオン → 金酸 <b>aurate</b>(ラテン語 aurum)', '→ <b>テトラヒドロキシド金(III)酸カリウム</b> potassium tetrahydroxidoaurate(III)']],
+    'Li[AlH4]': ['sakutai', ['外の Li⁺ 1個 → 錯イオンは <b>−1</b>', 'H⁻(ヒドリド hydrido)4個で −4 → Al は <b>+3</b>', '陰イオン → アルミン酸 aluminate', '→ <b>テトラヒドリドアルミン酸リチウム</b> lithium tetrahydridoaluminate(III)(水素化アルミニウムリチウム)']],
+    '[Fe(bpy)3]Cl2': ['sakutai', ['外の Cl⁻ 2個 → 錯イオンは <b>+2</b>', 'bpy(2,2\'-ビピリジン)は電荷なし → Fe は <b>+2</b>', '名前に数字が入る配位子は 3個 = <b>トリス(…)</b>', '→ <b>トリス(2,2\'-ビピリジン)鉄(II)塩化物</b> tris(2,2\'-bipyridine)iron(II) chloride']],
+    '[Co(H2O)2(NH3)4]Cl3': ['sakutai', ['外の Cl⁻ 3個 → 錯イオン +3。H₂O・NH₃ は電荷なし → Co は <b>+3</b>', '配位子を名前のアルファベット順: a<b>m</b>mine → a<b>q</b>ua(2文字目 m < q)。テトラ・ジは無視して並べる', 'NH₃ 4個 → テトラアンミン、H₂O 2個 → ジアクア', '→ <b>テトラアンミンジアクアコバルト(III)塩化物</b> tetraamminediaquacobalt(III) chloride']],
+    '[Co(en)3]2(SO4)3': ['sakutai', ['SO₄²⁻ 3個で −6 を錯イオン 2個で分ける → 1個 <b>+3</b>', 'en(エタン-1,2-ジアミン)は電荷なし → Co は <b>+3</b>', '名前に数字が入る配位子 3個 → トリス(…)', '→ <b>トリス(エタン-1,2-ジアミン)コバルト(III)硫酸塩</b> tris(ethane-1,2-diamine)cobalt(III) sulfate']],
+    'Na3[Co(NO2)6]': ['sakutai', ['外の Na⁺ 3個 → 錯イオンは <b>−3</b>', 'NO₂⁻ 6個で −6 → Co は <b>+3</b>', 'NO₂⁻ = ニトリト nitrito(授業の読み: ニトロ)6個 → ヘキサニトリト', '陰イオン → コバルト酸 cobaltate', '→ <b>ヘキサニトリトコバルト(III)酸ナトリウム</b>(ヘキサニトロコバルト(III)酸ナトリウム)']],
+    '[Cu(NH3)4](NO3)2': ['sakutai', ['外の NO₃⁻ 2個 → 錯イオンは <b>+2</b> → Cu は <b>+2</b>', 'NH₃ 4個 → テトラアンミン、外の陰イオンは「硝酸塩」nitrate', '→ <b>テトラアンミン銅(II)硝酸塩</b> tetraamminecopper(II) nitrate']],
+    '[Cu(NH3)4]^2+': ['sakutai', ['全体 +2、NH₃ は電荷なし → Cu は <b>+2</b>', '→ <b>テトラアンミン銅(II)イオン</b> tetraamminecopper(II) ion(深青色)']],
+    '[PtBrCl(NH3)2]': ['sakutai', ['外にイオンなし(電荷0の錯体)。Br⁻ −1・Cl⁻ −1 → Pt は <b>+2</b>', '名前のアルファベット順: <b>a</b>mmine → <b>b</b>romido → <b>c</b>hlorido', 'NH₃ 2個 → ジアンミン', '→ <b>ジアンミンブロミドクロリド白金(II)</b> diamminebromidochloridoplatinum(II)']],
+    // ---- 有機 ----
+    CH3OH: ['yuki', ['C 1個 → メタン methane', '−OH → 語尾 -オール(-ol)。e を取って ol', '→ <b>メタノール</b> methanol']],
+    HCHO: ['yuki', ['C 1個 → メタン', '−CHO(アルデヒド)→ 語尾 -アール(-al)', '→ <b>メタナール</b> methanal(慣用: ホルムアルデヒド formaldehyde)']],
+    CH3COCH3: ['yuki', ['C 3個 → プロパン propane', 'C=O(ケトン)→ 語尾 -オン(-one)、真ん中の 2番の C', '→ <b>2-プロパノン</b> propan-2-one(プロパノン。慣用: アセトン acetone)']],
+    HCOOC2H5: ['yuki', ['エステル = 酸の部分 + アルコールの部分', '酸 HCOOH = メタン酸(ギ酸)、アルコールの部分 C₂H₅ = エチル', '英語は ethyl methanoate → 日本語は「酸 + アルキル」の順', '→ <b>メタン酸エチル</b>(慣用: ギ酸エチル ethyl formate)']],
+    CH3OC2H5: ['yuki', ['エーテル(C−O−C)', '置換命名法: 長い方 C₂H₅ を主鎖(エタン)、CH₃O− = メトキシ → <b>メトキシエタン</b> methoxyethane', '基官能命名法: 基をアルファベット順(ethyl → methyl)+エーテル → <b>エチルメチルエーテル</b>']],
+    'CH2=CHCH2CH=CHCH3': ['yuki', ['C 6個 → ヘキサン hexane', '二重結合 2つ → -ジエン(hexa + diene、a を足す)', '番号: 左から 1,4/右から 2,5 → 小さい 1,4', '→ <b>1,4-ヘキサジエン</b> hexa-1,4-diene']],
+    'CH≡CCH=CHCH3': ['yuki', ['C 5個 → ペンタン', '二重と三重 → -エンイン', '番号: 左から 三重1・二重3 = {1,3}/右から 二重2・三重4 = {2,4} → 左から', '書き方: (二重の番号)-ペンテン-(三重の番号)-イン', '→ <b>3-ペンテン-1-イン</b> pent-3-en-1-yne']],
+  };
+
+  // 有機の練習用(授業プリントの課題から)
+  const ORG = [
+    ['CH3CH2CH2CH2CH3', 'ペンタン', 'pentane', ['C 5個の直鎖 → <b>ペンタン</b>']],
+    ['CH3CH(CH3)CH2CH3', '2-メチルブタン(イソペンタン)', '2-methylbutane', ['一番長い鎖は C 4個 → ブタン', '枝 CH₃(メチル)が 2番(番号が小さくなる向き)', '→ <b>2-メチルブタン</b>']],
+    ['C(CH3)4', '2,2-ジメチルプロパン(ネオペンタン)', '2,2-dimethylpropane', ['一番長い鎖は C 3個 → プロパン', '真ん中の C にメチル 2個 → 2,2-ジメチル', '→ <b>2,2-ジメチルプロパン</b>']],
+    ['CH3CH(CH3)CH2CH(CH3)CH2CH3', '2,4-ジメチルヘキサン', '2,4-dimethylhexane', ['一番長い鎖は C 6個 → ヘキサン', 'メチルの位置: 左から 2,4/右から 3,5 → 2,4', 'メチル 2個 → ジメチル', '→ <b>2,4-ジメチルヘキサン</b>']],
+    ['CH3CH(CH3)CH2CH(CH2CH3)CH2CH3', '4-エチル-2-メチルヘキサン', '4-ethyl-2-methylhexane', ['一番長い鎖は C 6個(エチルの枝の方へのばす)→ ヘキサン', '左から: メチル 2・エチル 4 → 最初の数が小さい', '枝はアルファベット順: ethyl → methyl', '→ <b>4-エチル-2-メチルヘキサン</b>']],
+    ['CH3CH2CH(CH3)CH(CH3)CH2CH2CH(CH3)CH3', '2,5,6-トリメチルオクタン', '2,5,6-trimethyloctane', ['一番長い鎖は C 8個 → オクタン', 'メチルの位置: 左から 3,4,7/右から 2,5,6 → 最初の数が小さい 2,5,6', '→ <b>2,5,6-トリメチルオクタン</b>']],
+    ['CH2=CH2', 'エテン(エチレン)', 'ethene (ethylene)', ['C 2個 → エタン、二重結合 → エン', '→ <b>エテン</b>、許される慣用名 エチレン']],
+    ['CH2=CHCH3', 'プロペン(プロピレン)', 'propene (propylene)', ['C 3個 + 二重結合 → <b>プロペン</b>(1番にしかなれないので番号は省略)', '慣用名 プロピレン']],
+    ['CH≡CH', 'エチン(アセチレン)', 'ethyne (acetylene)', ['C 2個 + 三重結合 → イン', '→ <b>エチン</b>、慣用名 アセチレン']],
+    ['CH3CH=CHCH3', '2-ブテン', 'but-2-ene', ['C 4個 + 二重結合(2番と3番の間)', '→ <b>2-ブテン</b>']],
+    ['CH2=CHCH=CH2', '1,3-ブタジエン', 'buta-1,3-diene', ['C 4個 + 二重結合 2つ(1番・3番)', '→ <b>1,3-ブタジエン</b>']],
+    ['CH3C≡CCH=CHCH3', '2-ヘキセン-4-イン', 'hex-2-en-4-yne', ['C 6個、二重と三重 → エンイン', '番号: どちらから数えても {2,4} → 同じなら<b>二重結合を小さく</b>(右から: 二重2・三重4)', '→ <b>2-ヘキセン-4-イン</b>']],
+    ['CH2=CHCH=CHC≡CH', '1,3-ヘキサジエン-5-イン', 'hexa-1,3-dien-5-yne', ['C 6個、二重 2つ + 三重 1つ → ジエンイン', 'どちらからも {1,3,5} → 二重結合を小さく(左から: 二重1,3・三重5)', '→ <b>1,3-ヘキサジエン-5-イン</b>']],
+    ['CH3CH2OH', 'エタノール', 'ethanol', ['C 2個 → エタン、−OH → -オール', '→ <b>エタノール</b>(基官能命名法: エチルアルコール)']],
+    ['CH3CHO', 'エタナール(アセトアルデヒド)', 'ethanal', ['C 2個、−CHO → -アール', '→ <b>エタナール</b>(慣用: アセトアルデヒド)']],
+    ['CH3COOH', 'エタン酸(酢酸)', 'ethanoic acid', ['C 2個(COOH の C も数える)、−COOH → 〜酸 -oic acid', '→ <b>エタン酸</b>(慣用: 酢酸 acetic acid)']],
+    ['CH3COC2H5', '2-ブタノン(エチルメチルケトン)', 'butan-2-one', ['C 4個(CH₃・CO・C₂H₅ を合わせる)→ ブタン、ケトン → -オン、2番', '→ <b>2-ブタノン</b>(基官能命名法: エチルメチルケトン)']],
+    ['CH3COOC2H5', 'エタン酸エチル(酢酸エチル)', 'ethyl ethanoate', ['エステル: 酸の部分 CH₃COO− = エタン酸、アルコールの部分 C₂H₅ = エチル', '→ <b>エタン酸エチル</b>(慣用: 酢酸エチル ethyl acetate)']],
+    ['C2H5OC2H5', 'エトキシエタン(ジエチルエーテル)', 'ethoxyethane', ['置換命名法: C₂H₅O− = エトキシ + エタン → <b>エトキシエタン</b>', '基官能命名法: エチル 2つ + エーテル → <b>ジエチルエーテル</b>']],
+    ['CH3CHClCH3', '2-クロロプロパン(イソプロピルクロリド)', '2-chloropropane', ['C 3個 → プロパン、Cl は接頭語 クロロ、2番', '→ <b>2-クロロプロパン</b>(基官能命名法: イソプロピルクロリド)']],
+    ['BrCH2CH2Br', '1,2-ジブロモエタン(エチレンジブロミド)', '1,2-dibromoethane', ['C 2個 → エタン、Br(ブロモ)が 1番と 2番 → 1,2-ジブロモ', '→ <b>1,2-ジブロモエタン</b>(基官能命名法: エチレンジブロミド)']],
+    ['CH3CH(OH)CH3', '2-プロパノール(イソプロピルアルコール)', 'propan-2-ol', ['C 3個、−OH が 2番', '→ <b>2-プロパノール</b>(基官能命名法: イソプロピルアルコール)']],
+    ['CH3CH(CH3)−', '1-メチルエチル(イソプロピル)', '1-methylethyl', ['手のある C を<b>1番</b>にする', '1番からの一番長い鎖は C 2個 → エチル、1番にメチル', '→ <b>1-メチルエチル</b>(慣用: イソプロピル)']],
+    ['CH3CH(CH3)CH2−', '2-メチルプロピル(イソブチル)', '2-methylpropyl', ['手のある CH₂ が 1番 → 鎖 C 3個 → プロピル、2番にメチル', '→ <b>2-メチルプロピル</b>(慣用: イソブチル)']],
+    ['CH3CH2CH(CH3)−', '1-メチルプロピル(第二ブチル)', '1-methylpropyl', ['手のある C が 1番 → 鎖 C 3個 → プロピル、1番にメチル', '→ <b>1-メチルプロピル</b>(慣用: 第二ブチル s-ブチル)']],
+    ['(CH3)3C−', '1,1-ジメチルエチル(第三ブチル)', '1,1-dimethylethyl', ['手のある C が 1番 → 鎖 C 2個 → エチル、1番にメチル 2個', '→ <b>1,1-ジメチルエチル</b>(慣用: 第三ブチル t-ブチル)']],
+    ['CH3CH(CH3)CH2CH2−', '3-メチルブチル(イソペンチル)', '3-methylbutyl', ['手のある CH₂ が 1番 → 鎖 C 4個 → ブチル、3番にメチル', '→ <b>3-メチルブチル</b>(慣用: イソペンチル)']],
+    ['(CH3)3CCH2−', '2,2-ジメチルプロピル(ネオペンチル)', '2,2-dimethylpropyl', ['手のある CH₂ が 1番 → 鎖 C 3個 → プロピル、2番にメチル 2個', '→ <b>2,2-ジメチルプロピル</b>(慣用: ネオペンチル)']],
+    ['CH3CH2C(CH3)2−', '1,1-ジメチルプロピル(第三ペンチル)', '1,1-dimethylpropyl', ['手のある C が 1番 → 鎖 C 3個 → プロピル、1番にメチル 2個', '→ <b>1,1-ジメチルプロピル</b>(慣用: 第三ペンチル)']],
+    ['CH3CH2CH2CH(CH3)−', '1-メチルブチル', '1-methylbutyl', ['手のある C が 1番 → 鎖 C 4個 → ブチル、1番にメチル', '→ <b>1-メチルブチル</b>']],
+  ];
+  for (const [f, ja, en, how] of ORG) {
+    if (CMP[f]) continue;
+    const c = { f, ja, en, cat: 'yuki', how, drillOnly: true };
+    COMPOUNDS.push(c);
+    CMP[f] = c;
+  }
+
+  // イオンの練習用
+  const IONS = [
+    ['Cl^-', '塩化物イオン', 'chloride ion', ['単原子の陰イオン → -ide → 「〜化物イオン」', '→ <b>塩化物イオン</b>(「塩素イオン」は×)']],
+    ['H^-', '水素化物イオン', 'hydride ion', ['H が電子をもらって −1 → hydride', '→ <b>水素化物イオン</b>(錯体の配位子ではヒドリド)']],
+    ['O2^-', '超酸化物イオン', 'superoxide ion', ['O 2個で −1 → superoxide', '→ <b>超酸化物イオン</b>']],
+    ['N3^-', 'アジ化物イオン / 三窒化物(1−)イオン', 'azide ion', ['N 3個で −1 → azide', '→ <b>アジ化物イオン</b>(数で言うと 三窒化物(1−)イオン)']],
+    ['CN^-', 'シアン化物イオン', 'cyanide ion', ['-ide なので「〜化物イオン」', '→ <b>シアン化物イオン</b>(配位子ではシアニド・シアノ)']],
+    ['OH^-', '水酸化物イオン', 'hydroxide ion', ['-ide → <b>水酸化物イオン</b>', 'OH の呼び名: ヒドロキシ(有機)・ヒドロキシル(ラジカル)・ヒドロキシド(配位子)']],
+    ['SCN^-', 'チオシアン酸イオン', 'thiocyanate ion', ['-ate → 「〜酸イオン」', '→ <b>チオシアン酸イオン</b>']],
+    ['NO3^-', '硝酸イオン', 'nitrate ion', ['HNO₃ 硝酸(-ic)の H が取れた → -ate → <b>硝酸イオン</b>']],
+    ['NO2^-', '亜硝酸イオン', 'nitrite ion', ['HNO₂ 亜硝酸(-ous)→ -ite → <b>亜硝酸イオン</b>']],
+    ['SO4^2-', '硫酸イオン', 'sulfate ion', ['H₂SO₄ 硫酸 → -ate → <b>硫酸イオン</b>']],
+    ['SO3^2-', '亜硫酸イオン', 'sulfite ion', ['H₂SO₃ 亜硫酸 → -ite → <b>亜硫酸イオン</b>']],
+    ['CO3^2-', '炭酸イオン', 'carbonate ion', ['H₂CO₃ 炭酸 → -ate → <b>炭酸イオン</b>']],
+    ['HCO3^-', '炭酸水素イオン', 'hydrogencarbonate ion', ['H が1つ残った炭酸イオン → <b>炭酸水素イオン</b>']],
+    ['PO4^3-', 'リン酸イオン', 'phosphate ion', ['H₃PO₄ の H が全部取れた → <b>リン酸イオン</b>']],
+    ['HPO4^2-', 'リン酸水素イオン', 'hydrogenphosphate ion', ['H が1つ残る → <b>リン酸水素イオン</b>']],
+    ['H2PO4^-', 'リン酸二水素イオン', 'dihydrogenphosphate ion', ['H が2つ残る → <b>リン酸二水素イオン</b>']],
+    ['ClO^-', '次亜塩素酸イオン', 'hypochlorite ion', ['HClO 次亜塩素酸(hypo-ous)→ hypo-ite → <b>次亜塩素酸イオン</b>']],
+    ['ClO2^-', '亜塩素酸イオン', 'chlorite ion', ['HClO₂ 亜塩素酸(-ous)→ -ite → <b>亜塩素酸イオン</b>']],
+    ['ClO3^-', '塩素酸イオン', 'chlorate ion', ['HClO₃ 塩素酸(-ic)→ -ate → <b>塩素酸イオン</b>']],
+    ['ClO4^-', '過塩素酸イオン', 'perchlorate ion', ['HClO₄ 過塩素酸(per-ic)→ per-ate → <b>過塩素酸イオン</b>']],
+    ['Cu^2+', '銅(II)イオン / 銅(2+)イオン', 'copper(II) ion', ['陽イオンは 元素名+イオン。価数が何通りかある金属は(ローマ数字)か(電荷)', '→ <b>銅(II)イオン</b> = 銅(2+)イオン']],
+    ['Cu^+', '銅(I)イオン', 'copper(I) ion', ['→ <b>銅(I)イオン</b>']],
+    ['Fe^3+', '鉄(III)イオン', 'iron(III) ion', ['→ <b>鉄(III)イオン</b>(Fe²⁺ は 鉄(II)イオン)']],
+    ['NH4^+', 'アンモニウムイオン / アザニウム', 'ammonium ion', ['NH₃ に H⁺ がついた → <b>アンモニウムイオン</b>(新しい名前: アザニウム)']],
+    ['H3O^+', 'オキソニウムイオン / オキシダニウム', 'oxonium ion', ['H₂O に H⁺ がついた → <b>オキソニウムイオン</b>(新しい名前: オキシダニウム)']],
+  ];
+  for (const [f, ja, en, how] of IONS) {
+    if (CMP[f]) continue;
+    const c = { f, ja, en, cat: 'ion', how, drillOnly: true };
+    COMPOUNDS.push(c);
+    CMP[f] = c;
+  }
+  for (const c of COMPOUNDS) {
+    const h = H[c.f];
+    if (h) { c.cat = h[0]; c.how = h[1]; }
+  }
+})();
