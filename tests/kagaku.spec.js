@@ -122,3 +122,35 @@ test('全部の単元が開けて、過去問の答えが全部出せる', async
   await expect(page.locator('details.card')).toHaveCount(16);
   expect(errs).toEqual([]);
 });
+
+test('名前ドリル: 全部の化合物に作り方があり、答えると⭕❌が記録され、❌は復習に出る', async ({ page }) => {
+  const errs = await open(page);
+  const missing = await page.evaluate(() => window.KAGAKU.COMPOUNDS.filter((c) => !c.how || !c.cat).map((c) => c.f));
+  expect(missing).toEqual([]);
+  await page.locator('.tabbar [data-tab="units"]').click();
+  await page.getByRole('button', { name: '名前ドリルへ' }).click();
+  await page.locator('.unit-row', { hasText: '錯体' }).click();
+  await expect(page.locator('.drill')).toContainText('1/23');
+  await page.getByRole('button', { name: '答えを見る' }).click();
+  await expect(page.locator('.drill ol.how-steps li').first()).toBeVisible();
+  await page.getByRole('button', { name: '❌ できなかった' }).click();
+  await page.getByRole('button', { name: '答えを見る' }).click();
+  await page.getByRole('button', { name: '⭕ できた' }).click();
+  await expect(page.locator('.drill')).toContainText('3/23');
+  const st = await page.evaluate(() => Object.values(window.__kagaku.state.name));
+  expect(st.sort()).toEqual(['ng', 'ok']);
+  // 名前 → 化学式 の向き
+  await page.getByRole('button', { name: '← 名前ドリル' }).click();
+  await page.locator('.chip', { hasText: '名前 → 化学式' }).click();
+  await page.locator('.unit-row', { hasText: '全部まぜる' }).click();
+  await page.getByRole('button', { name: '答えを見る' }).click();
+  await expect(page.locator('.drill .model .drill-f')).toBeVisible();
+  await page.locator('.tabbar [data-tab="review"]').click();
+  await expect(page.locator('.card', { hasText: '名前ドリルで❌ 1問' })).toBeVisible();
+  // 過去問の名前の表にも作り方が出る
+  await page.locator('.tabbar [data-tab="past"]').click();
+  await page.locator('.past', { hasText: '次の物質の日本語の名称' }).getByRole('button', { name: '答えを見る' }).click();
+  await page.getByRole('button', { name: '全部表示' }).click();
+  await expect(page.locator('details.how').first()).toBeVisible();
+  expect(errs).toEqual([]);
+});

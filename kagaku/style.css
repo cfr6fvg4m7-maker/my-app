@@ -73,3 +73,9 @@ ol.cols { columns: 2; }
 .tabbar button { flex: 1; background: none; border: 0; padding: 6px 0 8px; font-family: inherit; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; align-items: center; cursor: pointer; }
 .tabbar button span { font-size: 20px; }
 .tabbar button.on { color: var(--primary); font-weight: 700; }
+.drill-f { font-size: 26px; font-weight: 700; text-align: center; margin: 10px 0; }
+ol.how-steps { margin: 4px 0; padding-left: 1.4em; font-size: 14px; }
+ol.how-steps li { margin: 4px 0; }
+details.how summary { font-size: 13px; color: var(--primary); font-weight: 600; margin-top: 4px; }
+.card h3 { font-size: 15px; margin: 12px 0 4px; }
+.unit-row:disabled { opacity: .5; }

@@ -1,17 +1,17 @@
 // 化学テスト対策(kagaku/): 単元ごとに 解説 → 理解チェック → 基礎問題、過去問、復習、直前まとめ。
 // 中身は data.js(window.KAGAKU)。記録は localStorage 'kagaku' のこの端末の中だけ。
 (() => {
-  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE } = window.KAGAKU;
+  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE, NAME_CATS, NAME_GUIDE } = window.KAGAKU;
   const KEY = 'kagaku';
   const $ = (s, el = document) => el.querySelector(s);
   const main = $('#main');
 
   // ---- 記録 ----
-  // read: {単元: 読み終えた解説の数}, checked: {単元: true}, res: {問題id: 'ok'|'ng'}, past: {過去問id: 'ok'|'ng'}
+  // read: {単元: 読み終えた解説の数}, checked: {単元: true}, res: {問題id: 'ok'|'ng'}, past: {過去問id: 'ok'|'ng'}, name: {化学式: 'ok'|'ng'}
   let S = load();
   function load() {
-    try { return Object.assign({ read: {}, checked: {}, res: {}, past: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
-    catch { return { read: {}, checked: {}, res: {}, past: {} }; }
+    try { return Object.assign({ read: {}, checked: {}, res: {}, past: {}, name: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
+    catch { return { read: {}, checked: {}, res: {}, past: {}, name: {} }; }
   }
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
@@ -50,7 +50,7 @@
     document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t.split(':')[0]));
     main.innerHTML = '';
     window.scrollTo(0, 0);
-    ({ today: viewToday, units: viewUnits, unit: viewUnit, quiz: viewQuiz, past: viewPast, review: viewReview, cram: viewCram })[t](...args);
+    ({ today: viewToday, units: viewUnits, unit: viewUnit, quiz: viewQuiz, past: viewPast, review: viewReview, cram: viewCram, names: viewNames, drill: viewDrill })[t](...args);
   }
   document.querySelector('.tabbar').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-tab]');
@@ -73,6 +73,7 @@
       if (plan.note) list.append(el(`<p class="muted">${plan.note}</p>`));
     } else list.append(el('<p class="muted">予定はありません</p>'));
     main.append(c);
+    main.append(namesCard());
     if (late.length) {
       const c2 = el('<div class="card"><h2>前の日の残り</h2><div class="list"></div></div>');
       for (const id of [...new Set(late)]) $('.list', c2).append(unitRow(unitOf(id)));
@@ -101,7 +102,7 @@
   function viewUnits() {
     const c = el('<div class="card"><h2>基礎から(単元)</h2><p class="muted small">上から順に。試験によく出る順・分かりやすい順に並んでいます。</p><div class="list"></div></div>');
     for (const u of UNITS) $('.list', c).append(unitRow(u));
-    main.append(c);
+    main.append(namesCard(), c);
   }
 
   // ---- 単元: 解説 → 理解チェック → 基礎問題 ----
@@ -287,7 +288,7 @@
         const t = el('<table class="tbl names"><tr><th>式</th><th>名前(タップで表示)</th></tr></table>');
         for (const f of it.list) {
           const cp = CMP[f];
-          const tr = el(`<tr><td class="f">${chem(f)}</td><td class="hide"><span class="tap">タップ</span><span class="nm">${cp.ja}<br><i>${cp.en}</i>${cp.note ? `<br><span class="muted small">${fmt(cp.note)}</span>` : ''}</span></td></tr>`);
+          const tr = el(`<tr><td class="f">${chem(f)}</td><td class="hide"><span class="tap">タップ</span><span class="nm">${cp.ja}<br><i>${cp.en}</i>${cp.note ? `<br><span class="muted small">${fmt(cp.note)}</span>` : ''}${cp.how ? `<details class="how"><summary>名前の作り方</summary>${howList(cp)}</details>` : ''}</span></td></tr>`);
           tr.onclick = () => tr.children[1].classList.remove('hide');
           t.append(tr);
         }
@@ -340,6 +341,100 @@
       c2.append(pastItem(p, it, +i));
     }
     main.append(c2);
+    const nk = COMPOUNDS.filter((cp) => S.name[cp.f] === 'ng');
+    const c3 = el(`<div class="card"><h2>名前ドリルで❌ ${nk.length}問</h2></div>`);
+    if (nk.length) {
+      const b = el('<button class="btn primary" type="button">❌だけ練習する</button>');
+      b.onclick = () => go('drill', { cat: 'ng', dir: 'f2n' });
+      c3.append(b);
+    } else c3.append(el('<p class="muted">ありません。</p>'));
+    main.append(c3);
+  }
+
+  // ---- 名前ドリル ----
+  const howList = (cp) => `<ol class="how-steps">${cp.how.map((h) => `<li>${fmt(h)}</li>`).join('')}</ol>`;
+  const drillPool = (cat) => COMPOUNDS.filter((cp) => cp.how && (cat === 'all' || (cat === 'ng' ? S.name[cp.f] === 'ng' : cp.cat === cat)));
+  function namesCard() {
+    const all = COMPOUNDS.filter((cp) => cp.how);
+    const ok = all.filter((cp) => S.name[cp.f] === 'ok').length;
+    const c = el(`<div class="card names-card"><h2>🏷️ 名前ドリル</h2><p class="muted small">化学式 → 名前を答えて、1問ずつ「名前の作り方」を確かめる。全 ${all.length} 問・⭕ ${ok} 問</p><button class="btn primary" type="button">名前ドリルへ</button></div>`);
+    $('button', c).onclick = () => go('names');
+    return c;
+  }
+  let drillDir = 'f2n';
+  function viewNames() {
+    const back = el('<button class="btn small back" type="button">← 基礎から</button>');
+    back.onclick = () => go('units');
+    main.append(back);
+    const g = el(`<details class="card guide"><summary>📘 名前の作り方(全体の流れ)</summary><div class="body">${fmt(NAME_GUIDE)}</div></details>`);
+    main.append(g);
+    const c = el(`<div class="card"><h2>🏷️ 名前ドリル</h2>
+      <p class="muted small">答えを頭の中(か紙)に書いてから「答えを見る」。名前の作り方を読んで、⭕/❌ を自分で付けます。❌は「復習」に集まります。</p>
+      <p><b>向き</b></p><div class="chips dir"></div>
+      <p><b>種類を選んで始める</b></p><div class="list cats"></div></div>`);
+    for (const [d, label] of [['f2n', '化学式 → 名前'], ['n2f', '名前 → 化学式']]) {
+      const b = el(`<button type="button" class="chip ${drillDir === d ? 'on' : ''}">${label}</button>`);
+      b.onclick = () => { drillDir = d; go('names'); };
+      $('.dir', c).append(b);
+    }
+    for (const cat of [...NAME_CATS, { id: 'all', label: '全部まぜる' }, { id: 'ng', label: '❌だった問題だけ' }]) {
+      const pool = drillPool(cat.id);
+      const ok = pool.filter((cp) => S.name[cp.f] === 'ok').length;
+      const b = el(`<button type="button" class="unit-row"><span class="t"><b>${cat.label}</b></span><span class="st ${pool.length && ok === pool.length ? 'done' : ok ? 'part' : ''}">⭕ ${ok}/${pool.length}</span></button>`);
+      b.disabled = !pool.length;
+      b.onclick = () => go('drill', { cat: cat.id, dir: drillDir });
+      $('.cats', c).append(b);
+    }
+    main.append(c);
+    const t = el('<details class="card"><summary>📋 一覧で見る(作り方つき)</summary></details>');
+    for (const cat of NAME_CATS) {
+      t.append(el(`<h3>${cat.label}</h3>`));
+      const tb = el('<table class="tbl names"></table>');
+      for (const cp of drillPool(cat.id)) tb.append(el(`<tr><td class="f">${chem(cp.f)}</td><td>${cp.ja}<br><i>${cp.en}</i><details class="how"><summary>名前の作り方</summary>${howList(cp)}</details></td></tr>`));
+      t.append(tb);
+    }
+    main.append(t);
+  }
+  function viewDrill(opt) {
+    const items = shuffle(drillPool(opt.cat));
+    const label = [...NAME_CATS, { id: 'all', label: '全部' }, { id: 'ng', label: '❌だった問題' }].find((c) => c.id === opt.cat).label;
+    let k = 0, score = 0;
+    const back = el('<button class="btn small back" type="button">← 名前ドリル</button>');
+    back.onclick = () => go('names');
+    main.append(back);
+    const box = el('<div></div>');
+    main.append(box);
+    function show() {
+      box.innerHTML = '';
+      if (k >= items.length) {
+        const c = el(`<div class="card center"><h2>結果</h2><p class="big"><b>${score}</b> / ${items.length} できた</p><div class="row center"></div></div>`);
+        const ng = items.filter((cp) => S.name[cp.f] === 'ng').length;
+        if (ng) { const b = el(`<button class="btn primary" type="button">❌の ${ng} 問をもう一度</button>`); b.onclick = () => go('drill', { cat: 'ng', dir: opt.dir }); $('.row', c).append(b); }
+        else c.append(el('<p class="good">全部できた! 🎉</p>'));
+        const b2 = el('<button class="btn" type="button">名前ドリルに戻る</button>');
+        b2.onclick = () => go('names');
+        $('.row', c).append(b2);
+        box.append(c);
+        return;
+      }
+      const cp = items[k];
+      const q = opt.dir === 'n2f' ? `<p class="qt">${cp.ja.split(' / ')[0]}</p><p class="muted small">${cp.en.split(' / ')[0]}</p><p class="muted small">→ 化学式は?</p>` : `<p class="drill-f">${chem(cp.f)}</p><p class="muted small">→ 日本語の名前と英語の名前は?</p>`;
+      const c = el(`<div class="card quiz drill"><p class="muted small">名前ドリル(${label}) ${k + 1}/${items.length}</p>${q}<div class="fb"></div></div>`);
+      const fb = $('.fb', c);
+      const b = el('<button class="btn primary" type="button">答えを見る</button>');
+      b.onclick = () => {
+        b.remove();
+        fb.append(el(`<div class="model">${opt.dir === 'n2f' ? `<p class="drill-f">${chem(cp.f)}</p>` : ''}<p><b>${cp.ja}</b><br><i>${cp.en}</i></p>${cp.note ? `<p class="muted small">${fmt(cp.note)}</p>` : ''}<p class="small"><b>名前の作り方</b></p>${howList(cp)}</div>`));
+        const row = el('<div class="row"><button class="btn ok" type="button">⭕ できた</button><button class="btn ng" type="button">❌ できなかった</button></div>');
+        const next = (ok) => { S.name[cp.f] = ok ? 'ok' : 'ng'; save(); if (ok) score++; k++; show(); window.scrollTo(0, 0); };
+        row.children[0].onclick = () => next(true);
+        row.children[1].onclick = () => next(false);
+        fb.append(row);
+      };
+      fb.append(b);
+      box.append(c);
+    }
+    show();
   }
 
   // ---- 直前まとめ ----
@@ -351,7 +446,7 @@
     }
     const n = el('<details class="card"><summary>🏷️ 化合物の名前(過去問に出たもの全部)</summary></details>');
     const t = el('<table class="tbl names"><tr><th>式</th><th>日本語 / 英語</th></tr></table>');
-    for (const cp of COMPOUNDS) t.append(el(`<tr><td class="f">${chem(cp.f)}</td><td>${cp.ja}<br><i>${cp.en}</i></td></tr>`));
+    for (const cp of COMPOUNDS.filter((x) => !x.drillOnly)) t.append(el(`<tr><td class="f">${chem(cp.f)}</td><td>${cp.ja}<br><i>${cp.en}</i></td></tr>`));
     n.append(t);
     main.append(n);
     const h = el('<details class="card"><summary>⚖️ 消防法・毒物・劇物の表</summary></details>');
