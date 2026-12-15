@@ -45,8 +45,10 @@
 
   // ---- 画面の切り替え ----
   let tab = 'today';
+  let onPastMark = null;
   function go(t, ...args) {
     tab = t;
+    onPastMark = null;
     document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t.split(':')[0]));
     main.innerHTML = '';
     window.scrollTo(0, 0);
@@ -62,43 +64,31 @@
     const t = today();
     const left = Math.round((new Date(EXAM_DATE + 'T00:00') - new Date(t + 'T00:00')) / 86400000);
     const plan = PLAN.find((p) => p.d === t) || (t < PLAN[0].d ? PLAN[0] : null);
-    const late = PLAN.filter((p) => p.d < t).flatMap((p) => p.units).filter((id) => status(unitOf(id)).step < 3);
     const ngCount = Object.values(S.res).filter((v) => v === 'ng').length + Object.values(S.past).filter((v) => v === 'ng').length;
     main.append(el(`<div class="card hero"><div class="count">${left > 0 ? `試験まで あと <b>${left}</b> 日` : left === 0 ? '<b>今日が試験</b>' : '試験は終わりました'}</div>
       <div class="muted small">教科教育法「理科I」化学 ${dayLabel(EXAM_DATE)}</div></div>`));
-    const c = el(`<div class="card"><h2>${plan && plan.d > t ? '明日から' : '今日やること'} ${plan ? dayLabel(plan.d) : ''}</h2><div class="list"></div></div>`);
+    const c = el(`<div class="card today-tasks"><h2>${plan && plan.d > t ? '明日から' : '今日やること'} ${plan ? dayLabel(plan.d) : ''}</h2><div class="list"></div></div>`);
     const list = $('.list', c);
     if (plan) {
-      if (plan.note) list.append(el(`<p class="muted">${plan.note}</p>`));
-      if (plan.units.length) list.append(el('<p class="small"><b>① 単元</b>(解説 → 理解チェック → 基礎問題)</p>'));
-      for (const id of plan.units) list.append(unitRow(unitOf(id)));
-      if (plan.drill) {
-        list.append(el('<p class="small"><b>② 名前ドリル</b></p>'));
-        for (const cat of plan.drill) {
-          const pool = drillPool(cat);
-          const ok = pool.filter((cp) => S.name[cp.f] === 'ok').length;
-          const lb = cat === 'all' ? '全部まぜる' : cat === 'ng' ? '❌だった問題だけ' : NAME_CATS.find((x) => x.id === cat).label;
-          const b = el(`<button type="button" class="unit-row"><span class="ic">🏷️</span><span class="t"><b>${lb}</b></span><span class="st ${pool.length && ok === pool.length ? 'done' : ok ? 'part' : ''}">⭕ ${ok}/${pool.length}</span></button>`);
-          b.onclick = () => go('drill', { cat, dir: 'f2n' });
-          list.append(b);
-        }
+      const tasks = dayTasks(plan);
+      const done = tasks.filter((x) => x.done).length;
+      if (tasks.length) {
+        c.insertBefore(el(`<div class="prog"><div class="bar"><i style="width:${Math.round((done / tasks.length) * 100)}%"></i></div><span class="small"><b>${done}</b> / ${tasks.length} 完了</span></div>`), list);
+        c.insertBefore(nextCard(plan.d > t), list);
       }
-      if (plan.past) {
-        list.append(el('<p class="small"><b>③ 過去問で確かめる</b></p>'));
-        const row = el('<div class="chips"></div>');
-        for (const y of plan.past) {
-          const b = el(`<button type="button" class="chip">${y}</button>`);
-          b.onclick = () => { pastYear = y; go('past'); };
-          row.append(b);
-        }
-        list.append(row);
+      if (plan.note) list.append(el(`<p class="muted small">${plan.note}</p>`));
+      for (const x of tasks) {
+        const r = el(`<button type="button" class="unit-row task ${x.done ? 'is-done' : ''}"><span class="ic">${x.done ? '✅' : x.icon}</span><span class="t"><b>${x.label}</b><span class="muted small">${x.sub}</span></span><span class="st ${x.done ? 'done' : x.part ? 'part' : ''}">${x.prog}</span></button>`);
+        r.onclick = () => runTask(x);
+        list.append(r);
       }
     } else list.append(el('<p class="muted">予定はありません</p>'));
     main.append(c);
     main.append(namesCard());
-    if (late.length) {
+    const left2 = PLAN.filter((p) => p.d < t).flatMap(dayTasks).filter((x) => !x.done);
+    if (left2.length) {
       const c2 = el('<div class="card"><h2>前の日の残り</h2><div class="list"></div></div>');
-      for (const id of [...new Set(late)]) $('.list', c2).append(unitRow(unitOf(id)));
+      for (const x of left2) { const r = el(`<button type="button" class="unit-row task"><span class="ic">${x.icon}</span><span class="t"><b>${x.label}</b><span class="muted small">${dayLabel(x.d)}の分</span></span><span class="st part">${x.prog}</span></button>`); r.onclick = () => runTask(x); $('.list', c2).append(r); }
       main.append(c2);
     }
     const p = el(`<div class="card"><h2>試験までの予定</h2><table class="tbl plan"></table>
@@ -112,6 +102,49 @@
       $('button', r).onclick = () => go('review');
       main.append(r);
     }
+  }
+  // ---- その日のタスク(単元 → 名前ドリル → 過去問)を順番に進める ----
+  const catLabel = (cat) => (cat === 'all' ? '全部まぜる' : cat === 'ng' ? '❌だった問題だけ' : NAME_CATS.find((x) => x.id === cat).label);
+  function dayTasks(plan) {
+    const out = [];
+    for (const id of plan.units) {
+      const u = unitOf(id), st = status(u);
+      out.push({ d: plan.d, kind: 'unit', id, icon: u.icon, label: u.title, sub: '単元: 解説 → 理解チェック → 基礎問題', done: st.step === 3, part: st.step > 0 || (S.read[id] || 0) > 0, prog: st.text });
+    }
+    for (const cat of plan.drill || []) {
+      const pool = drillPool(cat);
+      const ans = pool.filter((cp) => S.name[cp.f]).length;
+      const done = cat === 'ng' ? pool.length === 0 : ans === pool.length;
+      out.push({ d: plan.d, kind: 'drill', cat, icon: '🏷️', label: `名前ドリル: ${catLabel(cat)}`, sub: cat === 'ng' ? '❌がなくなるまで' : '全部の問題に⭕か❌を付ける', done, part: ans > 0, prog: cat === 'ng' ? `残り ${pool.length}` : `${ans}/${pool.length}` });
+    }
+    for (const y of plan.past || []) {
+      const p = PAST.find((x) => x.year === y);
+      const ans = p.items.filter((it, i) => S.past[`${y}-${i}`]).length;
+      out.push({ d: plan.d, kind: 'past', year: y, icon: '📝', label: `過去問 ${y}`, sub: '答えを考えてから「答えを見る」→ ⭕/❌', done: ans === p.items.length, part: ans > 0, prog: `${ans}/${p.items.length}` });
+    }
+    return out;
+  }
+  function nextTask() {
+    for (const p of PLAN) for (const x of dayTasks(p)) if (!x.done) return x;
+    return null;
+  }
+  function runTask(x) {
+    if (x.kind === 'unit') {
+      const u = unitOf(x.id);
+      if (S.checked[u.id]) go('quiz', { unit: u.id, rest: true });
+      else go('unit', x.id);
+    } else if (x.kind === 'drill') go('drill', { cat: x.cat, dir: 'f2n', rest: true });
+    else { pastYear = x.year; go('past', { rest: true }); }
+  }
+  // 「次のタスクへ」のカード(今日・各画面の終わりに出す)
+  function nextCard(ahead) {
+    const x = nextTask();
+    const t = today();
+    if (!x) return el('<div class="card next-task done"><p class="good"><b>🎉 予定のタスクは全部終わりました!</b></p><p class="small">「復習」で❌を解き直し、「直前」タブを読み返しましょう。</p></div>');
+    const when = x.d < t ? `${dayLabel(x.d)}の残り` : x.d > t && !ahead ? `🎉 今日の分は完了! ${dayLabel(x.d)}の分を先に進める` : '';
+    const c = el(`<div class="next-task">${when ? `<p class="small">${when}</p>` : ''}<button type="button" class="btn primary big-next">▶ 次: ${x.label}</button></div>`);
+    $('button', c).onclick = () => runTask(x);
+    return c;
   }
   function unitRow(u) {
     const s = status(u);
@@ -166,6 +199,7 @@
         const b = el(`<div class="card"><h2>③ 基礎問題(${u.quiz.length}問)</h2><p class="muted small">間違えたら、関係する解説にすぐ戻れます。</p><button class="btn primary" type="button">基礎問題を解く</button></div>`);
         $('button', b).onclick = () => go('quiz', { unit: u.id });
         go3.append(b);
+        if (status(u).step === 3) go3.append(nextCard());
       } else {
         go3.append(el('<div class="card locked"><h2>🔒 ③ 基礎問題</h2><p class="muted small">解説を最後まで読んで、理解チェックに全部正解すると解けます。</p></div>'));
       }
@@ -218,7 +252,7 @@
   function viewQuiz(opt) {
     const items = opt.ids
       ? opt.ids.map((id) => { const [uid, i] = id.split(/-(?=\d+$)/); const u = unitOf(uid); return { u, q: u.quiz[+i], id }; })
-      : unitOf(opt.unit).quiz.map((q, i) => ({ u: unitOf(opt.unit), q, id: qid(unitOf(opt.unit), i) }));
+      : unitOf(opt.unit).quiz.map((q, i) => ({ u: unitOf(opt.unit), q, id: qid(unitOf(opt.unit), i) })).filter((it, _, a) => !opt.rest || !S.res[it.id] || a.every((x) => S.res[x.id]));
     let k = 0, score = 0;
     const back = el(`<button class="btn small back" type="button">← ${opt.unit ? '単元に戻る' : '復習に戻る'}</button>`);
     back.onclick = () => (opt.unit ? go('unit', opt.unit) : go('review'));
@@ -279,13 +313,14 @@
       b2.onclick = () => (opt.unit ? go('unit', opt.unit) : go('today'));
       $('.row', c).append(b2);
       box.append(c);
+      if (opt.unit) box.append(nextCard());
     }
     show();
   }
 
   // ---- 過去問 ----
   let pastYear = PAST[0].year;
-  function viewPast() {
+  function viewPast(opt) {
     const head = el('<div class="card"><h2>過去問</h2><p class="muted small">自分で答えを考えてから「答えを見る」。できたか自分で採点します(×は「復習」に入る)。</p><div class="chips"></div></div>');
     for (const p of PAST) {
       const b = el(`<button type="button" class="chip ${p.year === pastYear ? 'on' : ''}">${p.year}</button>`);
@@ -296,6 +331,14 @@
     const p = PAST.find((x) => x.year === pastYear);
     main.append(el(`<p class="muted small">${p.label}</p>`));
     p.items.forEach((it, i) => main.append(pastItem(p, it, i)));
+    const nx = el('<div></div>');
+    main.append(nx);
+    onPastMark = () => {
+      nx.innerHTML = '';
+      if (p.items.every((it, i) => S.past[`${p.year}-${i}`])) { nx.append(el(`<p class="good center">✅ ${p.year} は全部採点しました</p>`)); nx.append(nextCard()); }
+    };
+    onPastMark();
+    if (opt && opt.rest) { const i = p.items.findIndex((it, i) => !S.past[`${p.year}-${i}`]); if (i > 0) document.getElementById(`past-${p.year}-${i}`)?.scrollIntoView(); }
   }
   function pastItem(p, it, i) {
     const id = `${p.year}-${i}`;
@@ -321,8 +364,8 @@
       else if (it.ans) ans.append(el(`<div class="model">${fmt(it.ans)}</div>`));
       else ans.append(el(`<div class="model">${fmt(u.lesson[it.sec ?? 0].html)}</div>`));
       const row = el('<div class="row"><button class="btn ok" type="button">⭕ できた</button><button class="btn ng" type="button">❌ できなかった</button></div>');
-      row.children[0].onclick = () => { S.past[id] = 'ok'; save(); c.replaceWith(pastItem(p, it, i)); };
-      row.children[1].onclick = () => { S.past[id] = 'ng'; save(); c.replaceWith(pastItem(p, it, i)); };
+      row.children[0].onclick = () => { S.past[id] = 'ok'; save(); c.replaceWith(pastItem(p, it, i)); onPastMark?.(); };
+      row.children[1].onclick = () => { S.past[id] = 'ng'; save(); c.replaceWith(pastItem(p, it, i)); onPastMark?.(); };
       ans.append(row, reread(u, it.sec ?? 0));
     };
     ans.append(b);
@@ -418,7 +461,9 @@
     main.append(t);
   }
   function viewDrill(opt) {
-    const items = shuffle(drillPool(opt.cat));
+    const pool0 = drillPool(opt.cat);
+    const fresh = pool0.filter((cp) => !S.name[cp.f]);
+    const items = shuffle(opt.rest && opt.cat !== 'ng' && fresh.length ? fresh : pool0);
     const label = [...NAME_CATS, { id: 'all', label: '全部' }, { id: 'ng', label: '❌だった問題' }].find((c) => c.id === opt.cat).label;
     let k = 0, score = 0;
     const back = el('<button class="btn small back" type="button">← 名前ドリル</button>');
@@ -437,6 +482,7 @@
         b2.onclick = () => go('names');
         $('.row', c).append(b2);
         box.append(c);
+        box.append(nextCard());
         return;
       }
       const cp = items[k];
