@@ -191,3 +191,15 @@ test('今日のタスク: 「次」ボタンで単元 → 名前ドリル → �
   await expect(page.locator('.today-tasks .prog')).toContainText('5 / 5');
   expect(errs).toEqual([]);
 });
+
+test('わからなかったときの YouTube: 単元・名前ドリルに検索リンクが出る', async ({ page }) => {
+  const errs = await open(page);
+  await page.evaluate(() => window.__kagaku.go('unit', 'sakutai'));
+  const a = page.locator('a.yt-link').first();
+  await expect(a).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\/results\?search_query=/);
+  await expect(a).toHaveAttribute('target', '_blank');
+  await page.evaluate(() => window.__kagaku.go('drill', { cat: 'yuki', dir: 'f2n' }));
+  await page.getByRole('button', { name: '答えを見る' }).click();
+  await expect(page.locator('.drill a.yt-link').first()).toBeVisible();
+  expect(errs).toEqual([]);
+});

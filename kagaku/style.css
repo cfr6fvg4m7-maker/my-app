@@ -86,3 +86,7 @@ details.how summary { font-size: 13px; color: var(--primary); font-weight: 600; 
 .next-task.done { padding: 14px; }
 .big-next { width: 100%; font-size: 17px; font-weight: 700; padding: 14px; }
 .unit-row.task.is-done { opacity: .65; }
+a.chip { text-decoration: none; display: inline-block; }
+.yt { margin-top: 8px; }
+.yt-link { background: #fdecec; border-color: #f3b6b6; color: #b42318; }
+@media (prefers-color-scheme: dark) { .yt-link { background: #3a1a1a; border-color: #6b2a2a; color: #ff9b9b; } }
