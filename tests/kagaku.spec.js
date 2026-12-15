@@ -16,7 +16,7 @@ test('今日: 試験までの日数と今日の単元', async ({ page }) => {
   await expect(tomorrow).toContainText('「科学的」とは');
   await expect(tomorrow).toContainText('実験の安全と応急処置');
   await expect(tomorrow).toContainText('酸化物・二元化合物');
-  await tomorrow.locator('.chip', { hasText: '2024' }).click();
+  await tomorrow.locator('.unit-row', { hasText: '過去問 2024' }).click();
   await expect(page.locator('.chip.on')).toHaveText('2024');
   expect(errs).toEqual([]);
 });
@@ -156,5 +156,38 @@ test('名前ドリル: 全部の化合物に作り方があり、答えると⭕
   await page.locator('.past', { hasText: '次の物質の日本語の名称' }).getByRole('button', { name: '答えを見る' }).click();
   await page.getByRole('button', { name: '全部表示' }).click();
   await expect(page.locator('details.how').first()).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('今日のタスク: 「次」ボタンで単元 → 名前ドリル → 過去問の順に進み、終わると明日の分を先に進められる', async ({ page }) => {
+  const errs = await open(page);
+  const nextBtn = page.locator('.big-next').first();
+  await expect(nextBtn).toContainText('「科学的」とは');
+  await expect(page.locator('.today-tasks .prog')).toContainText('0 / 5');
+  // 12/16 の単元3つを終わらせたことにする
+  await page.evaluate(() => {
+    const K = window.KAGAKU, s = { read: {}, checked: {}, res: {}, past: {}, name: {} };
+    for (const id of ['kagakuteki', 'shidou', 'anzen']) { const u = K.UNITS.find((x) => x.id === id); s.read[id] = u.lesson.length; s.checked[id] = true; u.quiz.forEach((q, i) => { s.res[`${id}-${i}`] = 'ok'; }); }
+    localStorage.setItem('kagaku', JSON.stringify(s)); window.__kagaku.reset(); window.__kagaku.go('today');
+  });
+  await expect(page.locator('.today-tasks .prog')).toContainText('3 / 5');
+  await nextBtn.click();
+  await expect(page.locator('.drill')).toContainText('名前ドリル(酸化物・二元化合物) 1/35');
+  // 名前ドリルを全部採点 → 次は過去問2024
+  const n = 35;
+  for (let i = 0; i < n; i++) { await page.getByRole('button', { name: '答えを見る' }).click(); await page.getByRole('button', { name: '⭕ できた' }).click(); }
+  await expect(page.locator('.big-next')).toContainText('過去問 2024');
+  await page.locator('.big-next').click();
+  await expect(page.locator('.chip.on')).toHaveText('2024');
+  const cnt = await page.locator('.past').count();
+  for (let i = 0; i < cnt; i++) {
+    const c = page.locator('.past').nth(i);
+    await c.getByRole('button', { name: '答えを見る' }).click();
+    await c.getByRole('button', { name: '⭕ できた' }).click();
+  }
+  await expect(page.locator('.next-task')).toContainText('今日の分は完了');
+  await expect(page.locator('.big-next')).toContainText('薬品の購入');
+  await page.locator('.tabbar [data-tab="today"]').click();
+  await expect(page.locator('.today-tasks .prog')).toContainText('5 / 5');
   expect(errs).toEqual([]);
 });
