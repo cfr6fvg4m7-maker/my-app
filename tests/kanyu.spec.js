@@ -553,3 +553,17 @@ test('名簿: まとめて選んで状況を変える・削除(名簿シート�
   await page.click('[data-act="sel-mode"] >> nth=0');
   await expect(page.locator('#selbar')).toBeHidden();
 });
+
+test('申込フォーム: リンクに日付がなくても、アプリで入れた最新の練習日が出る', async ({ page }) => {
+  const g = fakeGas('kd');
+  const data = { people: [{ id: 'a', name: '秘密 太郎' }], visits: [], tpls: [], removed: [], set: { dates: '2026-12-01 9:00\n2026-12-19 9:00〜11:30\n2026-12-26 時間未定', lastRecv: 0 } };
+  g.post(JSON.stringify({ key: 'kd', rev: 0, data }));
+  const r = g.get({ dates: '1' });
+  expect(r).toEqual({ ok: true, dates: data.set.dates });
+  expect(JSON.stringify(r)).not.toContain('秘密');
+  await page.clock.install({ time: NOW });
+  await page.route(GAS + '*', async (rt) => rt.fulfill({ json: g.get(Object.fromEntries(new URL(rt.request().url()).searchParams)), headers: { 'access-control-allow-origin': '*' } }));
+  await page.goto('/kanyu/apply.html?u=' + encodeURIComponent(GAS));
+  await expect(page.locator('#dates label')).toHaveText(['2026/12/19(土) 9:00〜11:30', '2026/12/26(土) 時間未定']);
+  await expect(page.locator('#free-wrap')).toBeHidden();
+});
