@@ -16,8 +16,9 @@ test('今日: 試験までの日数と今日の単元', async ({ page }) => {
   await expect(tomorrow).toContainText('「科学的」とは');
   await expect(tomorrow).toContainText('実験の安全と応急処置');
   await expect(tomorrow).toContainText('酸化物・二元化合物');
-  await tomorrow.locator('.unit-row', { hasText: '過去問 2024' }).click();
-  await expect(page.locator('.chip.on')).toHaveText('2024');
+  await tomorrow.locator('.unit-row', { hasText: '過去問(今日の範囲) 42問' }).click();
+  await expect(page.locator('.set-head')).toContainText('今日の範囲の過去問(42問)');
+  await expect(page.locator('.set-year').first()).toContainText('2024');
   expect(errs).toEqual([]);
 });
 
@@ -173,13 +174,13 @@ test('今日のタスク: 「次」ボタンで単元 → 名前ドリル → �
   await expect(page.locator('.today-tasks .prog')).toContainText('3 / 5');
   await nextBtn.click();
   await expect(page.locator('.drill')).toContainText('名前ドリル(酸化物・二元化合物) 1/35');
-  // 名前ドリルを全部採点 → 次は過去問2024
+  // 名前ドリルを全部採点 → 次は今日の範囲の過去問
   const n = 35;
   for (let i = 0; i < n; i++) { await page.getByRole('button', { name: '答えを見る' }).click(); await page.getByRole('button', { name: '⭕ できた' }).click(); }
-  await expect(page.locator('.big-next')).toContainText('過去問 2024');
+  await expect(page.locator('.big-next')).toContainText('過去問(今日の範囲) 42問');
   await page.locator('.big-next').click();
-  await expect(page.locator('.chip.on')).toHaveText('2024');
   const cnt = await page.locator('.past').count();
+  expect(cnt).toBe(42);
   for (let i = 0; i < cnt; i++) {
     const c = page.locator('.past').nth(i);
     await c.getByRole('button', { name: '答えを見る' }).click();
@@ -201,5 +202,27 @@ test('わからなかったときの YouTube: 単元・名前ドリルに検索�
   await page.evaluate(() => window.__kagaku.go('drill', { cat: 'yuki', dir: 'f2n' }));
   await page.getByRole('button', { name: '答えを見る' }).click();
   await expect(page.locator('.drill a.yt-link').first()).toBeVisible();
+  expect(errs).toEqual([]);
+});
+
+test('まとめ問題: 最後の日に年ごと通しで解け、毎日の採点とは別に記録される', async ({ page }) => {
+  const errs = await open(page);
+  await page.locator('.card', { hasText: '試験までの予定' }).first().waitFor();
+  await expect(page.locator('main')).toContainText('まとめ① 2024年を通しで');
+  // 2024 を毎日の範囲で全部⭕にしても、まとめ①は未完了のまま
+  await page.evaluate(() => {
+    const K = window.KAGAKU, s = { read: {}, checked: {}, res: {}, past: {}, name: {} };
+    K.PAST.find((p) => p.year === '2024').items.forEach((it, i) => { s.past['2024-' + i] = 'ok'; });
+    localStorage.setItem('kagaku', JSON.stringify(s)); window.__kagaku.reset();
+    window.__kagaku.go('past', { set: { mock: 'm1', years: ['2024'], label: 'まとめ① 2024年を通しで' } });
+  });
+  await expect(page.locator('.set-head')).toContainText('まとめ① 2024年を通しで(28問)');
+  await expect(page.locator('.past .good')).toHaveCount(0);
+  const c = page.locator('.past').first();
+  await c.getByRole('button', { name: '答えを見る' }).click();
+  await c.getByRole('button', { name: '❌ できなかった' }).click();
+  const st = await page.evaluate(() => window.__kagaku.state);
+  expect(st.mock['m1|2024-0']).toBe('ng');
+  expect(st.past['2024-0']).toBe('ng');
   expect(errs).toEqual([]);
 });

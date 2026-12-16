@@ -90,3 +90,4 @@ a.chip { text-decoration: none; display: inline-block; }
 .yt { margin-top: 8px; }
 .yt-link { background: #fdecec; border-color: #f3b6b6; color: #b42318; }
 @media (prefers-color-scheme: dark) { .yt-link { background: #3a1a1a; border-color: #6b2a2a; color: #ff9b9b; } }
+.set-year { margin: 18px 4px 6px; font-size: 15px; }
