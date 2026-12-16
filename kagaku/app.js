@@ -10,8 +10,8 @@
   // read: {単元: 読み終えた解説の数}, checked: {単元: true}, res: {問題id: 'ok'|'ng'}, past: {過去問id: 'ok'|'ng'}, name: {化学式: 'ok'|'ng'}
   let S = load();
   function load() {
-    try { return Object.assign({ read: {}, checked: {}, res: {}, past: {}, name: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
-    catch { return { read: {}, checked: {}, res: {}, past: {}, name: {} }; }
+    try { return Object.assign({ read: {}, checked: {}, res: {}, past: {}, name: {}, mock: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
+    catch { return { read: {}, checked: {}, res: {}, past: {}, name: {}, mock: {} }; }
   }
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
@@ -94,7 +94,7 @@
     const p = el(`<div class="card"><h2>試験までの予定</h2><table class="tbl plan"></table>
       <p class="muted small">各単元: ① 解説をしっかり読む → ② 理解チェック(全部正解で次へ) → ③ 基礎問題</p></div>`);
     for (const d of PLAN) {
-      p.querySelector('table').append(el(`<tr class="${d.d === t ? 'now' : ''}"><td>${dayLabel(d.d)}</td><td>${[...d.units.map((id) => unitOf(id).title), d.past ? `過去問 ${d.past.join('・')}` : ''].filter(Boolean).join('・') || d.note}</td></tr>`));
+      p.querySelector('table').append(el(`<tr class="${d.d === t ? 'now' : ''}"><td>${dayLabel(d.d)}</td><td>${[...d.units.map((id) => unitOf(id).title), ...(d.mock || []).map((m) => m.label)].filter(Boolean).join('・') || d.note}</td></tr>`));
     }
     main.append(p);
     if (ngCount) {
@@ -117,11 +117,33 @@
       const done = cat === 'ng' ? pool.length === 0 : ans === pool.length;
       out.push({ d: plan.d, kind: 'drill', cat, icon: '🏷️', label: `名前ドリル: ${catLabel(cat)}`, sub: cat === 'ng' ? '❌がなくなるまで' : '全部の問題に⭕か❌を付ける', done, part: ans > 0, prog: cat === 'ng' ? `残り ${pool.length}` : `${ans}/${pool.length}` });
     }
+    // その日の単元の過去問(全部の年から集める)
+    const rng = rangeItems(plan.units);
+    if (rng.length) {
+      const ans = rng.filter(([p, it, i]) => S.past[`${p.year}-${i}`]).length;
+      out.push({ d: plan.d, kind: 'set', set: { units: plan.units, label: '今日の範囲の過去問' }, icon: '📝', label: `過去問(今日の範囲) ${rng.length}問`, sub: '今日やった単元の問題を全部の年から。答えを考えてから「答えを見る」→ ⭕/❌', done: ans === rng.length, part: ans > 0, prog: `${ans}/${rng.length}` });
+    }
+    // まとめ問題(年ごとに本番と同じ形で通す。毎日の採点とは別に記録)
+    for (const m of plan.mock || []) {
+      const its = mockItems(m);
+      const ans = its.filter(([p, it, i]) => S.mock[`${m.id}|${p.year}-${i}`]).length;
+      out.push({ d: plan.d, kind: 'set', set: { mock: m.id, years: m.years, label: m.label }, icon: '🏁', label: m.label, sub: `まとめ問題 ${its.length}問(${m.years.join('・')})。時間を計って通しで`, done: ans === its.length, part: ans > 0, prog: `${ans}/${its.length}` });
+    }
     for (const y of plan.past || []) {
       const p = PAST.find((x) => x.year === y);
       const ans = p.items.filter((it, i) => S.past[`${y}-${i}`]).length;
       out.push({ d: plan.d, kind: 'past', year: y, icon: '📝', label: `過去問 ${y}`, sub: '答えを考えてから「答えを見る」→ ⭕/❌', done: ans === p.items.length, part: ans > 0, prog: `${ans}/${p.items.length}` });
     }
+    return out;
+  }
+  function rangeItems(units) {
+    const out = [];
+    for (const p of PAST) p.items.forEach((it, i) => { if (units.includes(it.unit)) out.push([p, it, i]); });
+    return out;
+  }
+  function mockItems(m) {
+    const out = [];
+    for (const y of m.years) { const p = PAST.find((x) => x.year === y); p.items.forEach((it, i) => out.push([p, it, i])); }
     return out;
   }
   function nextTask() {
@@ -134,6 +156,7 @@
       if (S.checked[u.id]) go('quiz', { unit: u.id, rest: true });
       else go('unit', x.id);
     } else if (x.kind === 'drill') go('drill', { cat: x.cat, dir: 'f2n', rest: true });
+    else if (x.kind === 'set') go('past', { set: x.set, rest: true });
     else { pastYear = x.year; go('past', { rest: true }); }
   }
   // 「次のタスクへ」のカード(今日・各画面の終わりに出す)
@@ -336,6 +359,7 @@
       $('.chips', head).append(b);
     }
     main.append(head);
+    if (opt && opt.set) return viewPastSet(opt);
     const p = PAST.find((x) => x.year === pastYear);
     main.append(el(`<p class="muted small">${p.label}</p>`));
     p.items.forEach((it, i) => main.append(pastItem(p, it, i)));
@@ -348,10 +372,32 @@
     onPastMark();
     if (opt && opt.rest) { const i = p.items.findIndex((it, i) => !S.past[`${p.year}-${i}`]); if (i > 0) document.getElementById(`past-${p.year}-${i}`)?.scrollIntoView(); }
   }
-  function pastItem(p, it, i) {
+  // 今日の範囲 / まとめ問題: 年ごとの見出しを付けて並べる
+  function viewPastSet(opt) {
+    const st = opt.set;
+    const its = st.mock ? mockItems({ years: st.years }) : rangeItems(st.units);
+    const mk = st.mock;
+    const isDone = ([p, it, i]) => (mk ? S.mock[`${mk}|${p.year}-${i}`] : S.past[`${p.year}-${i}`]);
+    main.append(el(`<div class="card set-head"><h2>${mk ? '🏁 ' : '📝 '}${st.label}(${its.length}問)</h2><p class="muted small">${mk ? '本番と同じ形で年ごとに通して解く。ここの⭕/❌は毎日の採点とは別に記録します(❌は「復習」に入る)。' : '今日の単元(' + st.units.map((id) => unitOf(id).title).join('・') + ')の問題を、全部の年から集めました。'}</p></div>`));
+    let last = '';
+    for (const [p, it, i] of its) {
+      if (p.year !== last) { last = p.year; main.append(el(`<h3 class="set-year">${p.year}: ${p.label}</h3>`)); }
+      main.append(pastItem(p, it, i, mk));
+    }
+    const nx = el('<div></div>');
+    main.append(nx);
+    onPastMark = () => {
+      nx.innerHTML = '';
+      if (its.every(isDone)) { nx.append(el(`<p class="good center">✅ ${st.label}は全部採点しました</p>`)); nx.append(nextCard()); }
+    };
+    onPastMark();
+    if (opt.rest) { const f = its.findIndex((x) => !isDone(x)); if (f > 0) { const [p, , i] = its[f]; document.getElementById(`past-${p.year}-${i}`)?.scrollIntoView(); } }
+  }
+  function pastItem(p, it, i, mk) {
     const id = `${p.year}-${i}`;
     const u = unitOf(it.unit);
-    const mark = S.past[id] === 'ok' ? '<span class="good">⭕</span>' : S.past[id] === 'ng' ? '<span class="bad">❌</span>' : '';
+    const cur = mk ? S.mock[`${mk}|${id}`] : S.past[id];
+    const mark = cur === 'ok' ? '<span class="good">⭕</span>' : cur === 'ng' ? '<span class="bad">❌</span>' : '';
     const c = el(`<div class="card past" id="past-${id}"><p class="qt">${i + 1}. ${fmt(it.q)} ${mark}</p><div class="ans"></div></div>`);
     const ans = $('.ans', c);
     const b = el('<button class="btn" type="button">答えを見る</button>');
@@ -372,8 +418,10 @@
       else if (it.ans) ans.append(el(`<div class="model">${fmt(it.ans)}</div>`));
       else ans.append(el(`<div class="model">${fmt(u.lesson[it.sec ?? 0].html)}</div>`));
       const row = el('<div class="row"><button class="btn ok" type="button">⭕ できた</button><button class="btn ng" type="button">❌ できなかった</button></div>');
-      row.children[0].onclick = () => { S.past[id] = 'ok'; save(); c.replaceWith(pastItem(p, it, i)); onPastMark?.(); };
-      row.children[1].onclick = () => { S.past[id] = 'ng'; save(); c.replaceWith(pastItem(p, it, i)); onPastMark?.(); };
+      // まとめ問題の採点は S.mock にも記録し、S.past(復習)も最新の結果にする
+      const markIt = (v) => { if (mk) S.mock[`${mk}|${id}`] = v; S.past[id] = v; save(); c.replaceWith(pastItem(p, it, i, mk)); onPastMark?.(); };
+      row.children[0].onclick = () => markIt('ok');
+      row.children[1].onclick = () => markIt('ng');
       ans.append(row, reread(u, it.sec ?? 0));
     };
     ans.append(b);
