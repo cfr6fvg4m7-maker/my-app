@@ -628,3 +628,39 @@ test('入部予定の人用フォーム: 名前・高校・参加したい日だ
   expect(saved.people[0].status).toBe('join');
   expect(saved.visits[0]).toMatchObject({ pid: 'j1', date: '2026-12-19' });
 });
+
+test('Excel → スプレッドシート: マクロに URL と合言葉が入り、送ると同じ氏名は書き換え・新しい人は足す', async ({ page }) => {
+  const g = fakeGas('kx');
+  g.ctx.setup();
+  g.sheets['名簿'].appendRow([1, '濱田 空輝', 'はまだ そら', 'A高校', 'MF', '', '', '', 'メモ']);
+  g.sheets['名簿'].appendRow([2, '申込だけの人', '', 'B高校', '', '', '', '', '']);
+  const send = (roster, key = 'kx') => g.post(JSON.stringify({ key, roster }));
+  expect(send([['x']], 'ng')).toEqual({ ok: false, error: 'key' });
+  expect(send([['No.', 'なまえ']])).toEqual({ ok: false, error: 'head' });
+  const res = send([
+    ['名簿(12月)'],
+    ['No.', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考'],
+    ['1', '濱田　空輝', 'はまだ そら', 'A高校', 'FW', '経営学部', '合格', '', 'メモ'],
+    ['2', '新しい 人', 'あたらしい ひと', 'C高校', 'GK', '', '', '', '=1+1'],
+    ['', '', '', '', '', '', '', '', ''],
+  ]);
+  expect(res).toEqual({ ok: true, updated: 1, added: 1 });
+  const r = g.sheets['名簿'].rows;
+  expect(r).toHaveLength(4);
+  expect(r[1].slice(1, 7)).toEqual(['濱田　空輝', 'はまだ そら', 'A高校', 'FW', '経営学部', '合格']);
+  expect(r[2][1]).toBe('申込だけの人'); // 消さない
+  expect(r[3]).toEqual([3, '新しい 人', 'あたらしい ひと', 'C高校', 'GK', '', '', '', "'=1+1"]);
+  expect(send(r.map((x) => x.map(String)))).toMatchObject({ ok: true, updated: 0, added: 0 }); // 2回送っても増えない
+  // 申込の文章や同期とは混ざらない
+  expect(g.post(JSON.stringify({ key: 'kx', rev: 0, data: { people: [] } }))).toMatchObject({ ok: true, rev: 1 });
+
+  await open(page, { set: { ...SET, gas: GAS, key: 'kx' } });
+  await page.route(GAS + '*', (rt) => rt.fulfill({ json: g.get(Object.fromEntries(new URL(rt.request().url()).searchParams)), headers: { 'access-control-allow-origin': '*' } }));
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await page.locator('summary', { hasText: 'Excelで直した名簿' }).click();
+  await page.click('[data-act="excel-macro"]');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(`Const GAS_URL As String = "${GAS}"`);
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain('Const GAS_KEY As String = "kx"');
+  expect(text).toContain('Sub スプレッドシートへ送る()');
+});

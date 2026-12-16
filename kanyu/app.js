@@ -364,6 +364,10 @@ async function gasCode() {
   const res = await fetch('gas.js', { cache: 'no-cache' });
   return (await res.text()).replace('__KEY__', S.set.key);
 }
+async function excelMacro() {
+  const res = await fetch('excel.bas', { cache: 'no-cache' });
+  return (await res.text()).replace('__URL__', S.set.gas.trim()).replace('__KEY__', S.set.key);
+}
 async function pasteApply() {
   let text = '';
   try { text = await navigator.clipboard.readText(); } catch (e) { /* 読めないときは貼り付けてもらう */ }
@@ -814,6 +818,10 @@ document.addEventListener('click', async (e) => {
       copy(u.toString()); break;
     }
     case 'join-line': if (gasOk(S.set.gas)) openLine('勧誘ノートで申込を受け取るためのリンクです(部のスタッフ用。高校生には送らないでください)\n' + joinLink()); else toast('先に上の手順でつないでください'); break;
+    case 'excel-macro':
+      if (!gasOk(S.set.gas)) { toast('先に上の手順でつないでください'); break; }
+      try { await copy(await excelMacro()); } catch (err) { alert('マクロを読み込めませんでした。ネットにつながっているか確かめてください。'); }
+      break;
     case 'gas-copy': try { await copy(await gasCode()); } catch (err) { alert('コードを読み込めませんでした。ネットにつながっているか確かめてください。'); } break;
     case 'gas-test': {
       const msg = $('#gas-msg');

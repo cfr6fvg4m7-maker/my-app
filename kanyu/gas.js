@@ -118,7 +118,10 @@ function addRoster_(f) {
 // 申込ページから(誰でも送れる)
 function doPost(e) {
   const raw = String((e && e.postData && e.postData.contents) || '');
-  if (raw.charAt(0) === '{') return syncPost_(raw);
+  if (raw.charAt(0) === '{') {
+    if (/^\{"key":"[^"]*","roster":/.test(raw)) return rosterPut_(raw);
+    return syncPost_(raw);
+  }
   const text = raw.slice(0, 5000);
   if (!/申込】/.test(text) || !field_(text, '名前')) return out_({ ok: false, error: 'form' });
   const lock = LockService.getScriptLock();
@@ -159,6 +162,48 @@ function rosterRows_() {
     name: String(r[1] || '').trim(), kana: String(r[2] || '').trim(), team: String(r[3] || '').trim(), pos: String(r[4] || '').trim(),
     faculty: String(r[5] || '').trim(), result: String(r[6] || '').trim(), note: String(r[8] || '').trim(),
   })).filter((x) => x.name);
+}
+
+// Excel のマクロ(excel.bas)から: Excel の名簿で「名簿」シートを更新する(合言葉が合うときだけ)
+// 同じ氏名の人は書き換え、いない人は足す。名簿シートにだけいる人は消さない
+function rosterPut_(raw) {
+  let j;
+  try { j = JSON.parse(raw); } catch (err) { return out_({ ok: false, error: 'json' }); }
+  if (j.key !== KEY) return out_({ ok: false, error: 'key' });
+  const rows = Array.isArray(j.roster) ? j.roster : [];
+  const ALIAS = { '名前': '氏名', 'フリガナ': 'ふりがな', '出身高校': '出身チーム', '希望ポジション': 'ポジション', '希望学部': '志望学部' };
+  const name = (v) => { const s = String(v || '').replace(/[\s　]/g, ''); return ALIAS[s] || s; };
+  const h = rows.slice(0, 20).findIndex((r) => Array.isArray(r) && r.some((v) => name(v) === '氏名'));
+  if (h < 0) return out_({ ok: false, error: 'head' });
+  const head = rows[h].map(name);
+  const map = []; // [Excel の列, 名簿シートの列]
+  MAIN.forEach((m, k) => { const i = head.indexOf(m); if (k > 0 && i >= 0) map.push([i, k]); });
+  const ni = head.indexOf('氏名');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = roster_();
+    const have = sh.getDataRange().getValues();
+    let updated = 0, added = 0;
+    rows.slice(h + 1).forEach((r) => {
+      if (!Array.isArray(r) || !String(r[ni] || '').trim()) return;
+      const i = have.findIndex((x, k) => k > 0 && key_(x[1]) === key_(r[ni]));
+      const row = i > 0 ? have[i].slice(0, MAIN.length) : [have.length];
+      while (row.length < MAIN.length) row.push('');
+      let diff = false;
+      map.forEach(([e, k]) => { const v = safe_(String(r[e] == null ? '' : r[e]).trim()); if (String(row[k]) !== v) { row[k] = v; diff = true; } });
+      if (i > 0) {
+        if (diff) { sh.getRange(i + 1, 1, 1, MAIN.length).setValues([row]); have[i] = row; updated++; }
+      } else {
+        sh.appendRow(row);
+        sh.getRange(have.length + 1, 1, 1, MAIN.length).setBorder(true, true, true, true, true, true);
+        have.push(row); added++;
+      }
+    });
+    return out_({ ok: true, updated: updated, added: added });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ---------- 勧誘ノートの中身をパソコン・スマホで同じにする(合言葉が合うときだけ) ----------

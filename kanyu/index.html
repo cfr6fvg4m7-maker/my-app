@@ -172,13 +172,23 @@
           <button class="btn" type="button" data-act="join-line">LINEで送る</button>
         </div>
         <h3>Excel</h3>
-        <p class="muted small">Excelの「データ → すべて更新」で、スプレッドシートの「名簿」が最新になります。合否は名簿シートに書いてください。</p>
+        <p class="muted small">Excelの「データ → すべて更新」で、スプレッドシートの「名簿」が最新になります。Excelで直したときは、下のマクロで先にスプレッドシートへ送ってください(送らずに更新すると、直したところが消えます)。</p>
         <details>
           <summary>Excelのつなぎ方</summary>
           <ol class="steps small">
             <li><button class="btn small" type="button" data-act="excel-copy">Excel用のURLをコピー</button></li>
             <li>Excelの「データ」→「Webから」に貼り付けて「OK」(「匿名」で「接続」)→「読み込み」</li>
             <li>表を右クリック →「テーブル」→「外部データのプロパティ」→ ⚙ で「ファイルを開くときにデータを更新する」にチェック</li>
+          </ol>
+        </details>
+        <details>
+          <summary>Excelで直した名簿をスプレッドシートに送る(Windows)</summary>
+          <p class="muted small">同じ氏名の人は書き換え、いない人は足します。スプレッドシートにだけいる人は消しません。内容はExcelからGoogleに直接送られます。</p>
+          <ol class="steps small">
+            <li><button class="btn small" type="button" data-act="excel-macro">送るマクロをコピー</button></li>
+            <li>Excelで <b>Alt + F11</b> →「挿入」→「標準モジュール」に貼り付けて閉じる</li>
+            <li>「名前を付けて保存」で <b>Excelマクロ有効ブック(.xlsm)</b> にする</li>
+            <li>名簿のシートを開いて <b>Alt + F8</b> →「スプレッドシートへ送る」→「実行」</li>
           </ol>
         </details>
       </div>
