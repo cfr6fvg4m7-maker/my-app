@@ -57,20 +57,21 @@
     <span class="ball">⚽</span>
     <div class="en">BUNKYO UNIVERSITY FOOTBALL CLUB</div>
     <h1 id="club">文教大学 体育会サッカー部</h1>
-    <div class="pill">練習体験・入部 申込フォーム</div>
+    <div class="pill" id="pill">練習体験・入部 申込フォーム</div>
   </div>
   <main>
     <form id="f" class="card">
       <p class="small muted" id="lead">入力して「LINEで送る」を押すと、申込の文章ができます。<span id="to"></span></p>
-      <h3 class="sec">申込の種類</h3>
-      <div class="field">
+      <h3 class="sec full">申込の種類</h3>
+      <div class="field full">
         <div class="kind"><label><input type="radio" name="kind" value="練習体験" checked>練習体験</label><label><input type="radio" name="kind" value="入部希望">入部希望</label></div>
       </div>
       <h3 class="sec">あなたについて</h3>
       <label class="field">名前 <span class="req">必須</span><input type="text" name="name" required autocomplete="name"></label>
-      <label class="field">フリガナ <span class="req">必須</span><input type="text" name="kana" required></label>
+      <label class="field full">フリガナ <span class="req">必須</span><input type="text" name="kana" required></label>
       <label class="field">出身高校 <span class="req">必須</span><input type="text" name="school" required></label>
-      <label class="field">出身中学<input type="text" name="jhs"></label>
+      <label class="field full">出身中学<input type="text" name="jhs"></label>
+      <div class="full">
       <h3 class="sec">サッカー</h3>
       <label class="field">3種所属 <span class="hint">中学年代のチーム(中学校の部活・クラブ)</span><input type="text" name="team3"></label>
       <label class="field">2種所属 <span class="hint">高校年代のチーム(高校の部活・クラブ)</span><input type="text" name="team2"></label>
@@ -89,11 +90,18 @@
       <label class="field">入試方法
         <select name="route"><option value="">未定</option><option>スポーツ推薦</option><option>指定校推薦</option><option>学校推薦型選抜</option><option>総合型選抜</option><option>一般入試</option><option>合格済み</option></select>
       </label>
-      <h3 class="sec">練習体験</h3>
+      </div>
+      <h3 class="sec" id="sec-dates">練習体験</h3>
       <div class="field" id="dates-wrap">参加したい日(いくつでも)
         <div class="dates" id="dates"></div>
       </div>
       <label class="field" id="free-wrap" hidden>参加したい日<input type="date" name="free"></label>
+      <div class="jo" hidden>
+        <label class="field">練習の日にない日で来たい日<input type="text" name="other" placeholder="例: 1/16(土)の午後"></label>
+        <label class="field">来られる時間・遅刻・早退<input type="text" name="come" placeholder="例: 10時ごろ着きます / 11時に帰ります"></label>
+        <label class="field">来られない日・都合<input type="text" name="ng" placeholder="例: 1月は土曜が学校行事"></label>
+        <p id="info" class="small muted"></p>
+      </div>
       <label class="field">ひとこと・質問<textarea name="note" rows="3" placeholder="例: 寮はありますか?"></textarea></label>
       <p id="place" class="small muted"></p>
       <div class="row">
@@ -106,7 +114,7 @@
       <p class="small muted" id="note-auto" hidden>入力した内容は、部の担当者(申込の受付)だけに届きます。</p>
     </form>
     <div class="card" id="done" hidden>
-      <h2>申し込みました ✅</h2>
+      <h2 id="done-h">申し込みました ✅</h2>
       <p>ありがとうございます!担当者から連絡します。</p>
       <p class="small muted">しばらく連絡がないときは、部の担当者にLINEなどで知らせてください。</p>
     </div>
@@ -124,6 +132,19 @@
     document.getElementById('club').textContent = club;
     document.getElementById('foot').textContent = club;
     document.title = club + ' 練習体験・入部の申込';
+    // t=join: 入部予定の人用(名前・高校・参加したい日だけ)
+    var join = q.get('t') === 'join';
+    function f0() { return document.getElementById('f'); }
+    if (join) {
+      [].forEach.call(document.querySelectorAll('.full'), function (el) { el.hidden = true; [].forEach.call(el.querySelectorAll('[required]'), function (i) { i.required = false; }); if (el.matches('[required]')) el.required = false; });
+      document.querySelector('.jo').hidden = false;
+      document.getElementById('pill').textContent = '入部予定の人 練習参加フォーム';
+      document.getElementById('sec-dates').textContent = '練習参加';
+      f0().note.placeholder = '例: 練習着を持っていません';
+      document.title = club + ' 入部予定の人 練習参加';
+      var info = [q.get('g') && '集合: ' + q.get('g'), q.get('b') && '持ち物: ' + q.get('b')].filter(Boolean).join(' / ');
+      document.getElementById('info').textContent = info;
+    }
     if (from) document.getElementById('to').textContent = '送り先は「' + from + '」です。';
     if (place) document.getElementById('place').textContent = '練習場所: ' + place;
     var ds = [];
@@ -157,6 +178,11 @@
       function v(n) { return (f[n].value || '').trim(); }
       var pos = [].map.call(document.querySelectorAll('#pos input:checked'), function (c) { return c.value; }).join('・');
       var kind = f.querySelector('[name=kind]:checked').value;
+      if (join) {
+        var extra = [v('other') && 'ほかの希望日 ' + v('other'), v('come') && '時間 ' + v('come'), v('ng') && '都合 ' + v('ng'), v('note').replace(/\n/g, ' ')].filter(Boolean).join(' / ');
+        return ['【入部予定 練習参加申込】' + club, '申込: 入部予定', '名前: ' + v('name'), '出身高校: ' + v('school'),
+          '希望日: ' + (picked.join('、') || 'なし'), 'ひとこと: ' + extra, '', 'よろしくお願いします!'].join('\n');
+      }
       return ['【練習体験・入部申込】' + club, '申込: ' + kind, '名前: ' + v('name'), 'フリガナ: ' + v('kana'),
         '3種所属: ' + v('team3'), '2種所属: ' + v('team2'), '出身高校: ' + v('school'), '出身中学: ' + v('jhs'),
         '身長: ' + (v('height') ? v('height') + 'cm' : ''), '体重: ' + (v('weight') ? v('weight') + 'kg' : ''),
@@ -176,8 +202,14 @@
       document.getElementById('lead').textContent = '入力して「申し込む」を押してください。';
     }
     document.getElementById('line').addEventListener('click', function () { if (f.reportValidity()) line(); });
+    function needDate() {
+      if (!join || box.querySelector('input:checked') || (!ds.length && f.free.value) || (f.other.value || '').trim()) return false;
+      msg.className = 'msg err'; msg.textContent = '参加したい日を選んでください(練習の日にない日は「練習の日にない日で来たい日」に書いてください)';
+      return true;
+    }
     f.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (needDate()) return;
       if (!auto) { line(); return; }
       btn.disabled = true; btn.textContent = '送っています…'; msg.textContent = ''; msg.className = 'msg';
       fetch(auto, { method: 'POST', body: text() })
@@ -186,6 +218,7 @@
           if (!j.ok) throw new Error(j.error || 'error');
           f.hidden = true; document.getElementById('out').hidden = true;
           document.getElementById('done').hidden = false; window.scrollTo(0, 0);
+          if (join) document.getElementById('done-h').textContent = '送りました ✅';
         })
         .catch(function () {
           btn.disabled = false; btn.textContent = 'もう一度 申し込む';

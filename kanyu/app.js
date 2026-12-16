@@ -108,6 +108,15 @@ function applyUrl() {
   u.search = p.toString();
   return u.toString();
 }
+// 入部予定の人用の練習参加フォーム(名前・高校・参加したい日だけ。集合・持ち物も出す)
+function joinUrl() {
+  const u = new URL(applyUrl());
+  u.searchParams.set('t', 'join');
+  u.searchParams.delete('f');
+  if (S.set.meet) u.searchParams.set('g', S.set.meet);
+  if (S.set.bring) u.searchParams.set('b', S.set.bring);
+  return u.toString();
+}
 
 // 高校生から届いた「【練習参加申込】」の文章を読む
 function parseApply(text) {
@@ -143,7 +152,8 @@ function importApply(text, quiet, gid) {
     added.push(md(d.date));
   }
   addLog(p, (a.kind ? `${a.kind}の` : '') + '申込が届いた' + (added.length ? `(${added.join('、')})` : '') + (a.note ? `\n「${a.note}」` : ''));
-  advance(p, a.dates.length ? 'visit' : 'contact');
+  if (a.kind === '入部予定' && p.status !== 'no') p.status = 'join';
+  else advance(p, a.dates.length ? 'visit' : 'contact');
   if (!p.next) p.next = today();
   save(); render();
   if (quiet) return p;
@@ -692,13 +702,13 @@ $('#tpl-list').addEventListener('focusout', () => setTimeout(() => { renderMsgSe
 
 // ---------- 設定 ----------
 const SET_FIELDS = { club: 's-club', me: 's-me', place: 's-place', time: 's-time', meet: 's-meet', bring: 's-bring', staff: 's-staff', dates: 's-dates', gas: 's-gas' };
-function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) if (document.activeElement !== $('#' + id)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); renderDates(); }
+function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) if (document.activeElement !== $('#' + id)) $('#' + id).value = S.set[k] || ''; $('#share-open').href = applyUrl(); $('#jshare-open').href = joinUrl(); renderDates(); }
 // 練習日: 日にちと時間を選んで「追加」。中身は今までどおり1行1日の文字で持つ
 function setDates(list) {
   const seen = new Set();
   list = list.filter((d) => { const k = d.date + ' ' + d.time; return seen.has(k) ? false : seen.add(k); }).sort((a, b) => (a.date + pad5(a.time)).localeCompare(b.date + pad5(b.time)));
   S.set.dates = list.map((d) => `${d.date} ${d.time}`.trim()).join('\n');
-  $('#s-dates').value = S.set.dates; save(); $('#share-open').href = applyUrl(); renderDates(); render();
+  $('#s-dates').value = S.set.dates; save(); $('#share-open').href = applyUrl(); $('#jshare-open').href = joinUrl(); renderDates(); render();
 }
 function pad5(t) { return /^\d:/.test(t) ? '0' + t : t; }
 function renderDates() {
@@ -712,7 +722,7 @@ function renderDates() {
 }
 $('#d-tbd').addEventListener('change', (e) => { $('#d-time').disabled = $('#d-end').disabled = e.target.checked; });
 for (const [k, id] of Object.entries(SET_FIELDS)) {
-  $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); });
+  $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); $('#jshare-open').href = joinUrl(); });
   $('#' + id).addEventListener('change', () => render());
 }
 
@@ -823,6 +833,8 @@ document.addEventListener('click', async (e) => {
     }
     case 'date-del': { const list = parseDates(S.set.dates); list.splice(+el.dataset.i, 1); setDates(list); break; }
     case 'share-copy': copy(applyUrl()); break;
+    case 'jshare-copy': copy(joinUrl()); break;
+    case 'jshare-line': openLine(`入部予定のみなさんへ\n${S.set.club || 'サッカー部'}の練習に参加できる日を教えてください👇\n${joinUrl()}`); break;
     case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
     case 'day-share': copy(daySummary(el.dataset.date)); break;
     case 'share-summary': copy(fullSummary()); break;
@@ -841,4 +853,4 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
 if (S.people.length === 0 && !S.set.club) toast('まず「⚙ 設定」で部名・自分の名前・練習場所を入れてください');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-window.__kanyu = { parseApply, applyUrl, fullSummary, receive, joinLink, sync, mergeData };
+window.__kanyu = { parseApply, applyUrl, joinUrl, fullSummary, receive, joinLink, sync, mergeData };

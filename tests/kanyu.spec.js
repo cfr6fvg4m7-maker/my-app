@@ -585,3 +585,46 @@ test('練習日ごとの人数: ホームと練習タブに、これからの練
   await expect(page.locator('#prac-count .cnt')).toHaveText(['12/12(土)1人', '12/19(土)2人', '12/26(土)0人']);
   await expect(page.locator('#prac-up .day h3').nth(1)).toContainText('12/19(土) 2人');
 });
+
+test('入部予定の人用フォーム: 名前・高校・参加したい日だけ → 名簿シートは行を増やさず備考に足し、アプリでは入部確定のまま予定が入る', async ({ page }) => {
+  await open(page, {
+    set: { ...SET, gas: GAS, key: 'k9' },
+    people: [{ id: 'j1', name: '濱田 空輝', status: 'join', created: '2026-11-01', log: [] }],
+  });
+  const g = fakeGas('k9');
+  g.ctx.setup();
+  g.sheets['名簿'].appendRow([1, '濱田 空輝', 'はまだ そら', 'A高校', 'MF', '', '入部', '', 'スポーツ推薦']);
+  await page.route(GAS + '*', async (r) => {
+    const req = r.request();
+    const u = new URL(req.url());
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(u.searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await expect(page.locator('#jshare-open')).toHaveAttribute('href', /t=join/);
+  const url = await page.evaluate(() => window.__kanyu.joinUrl());
+  await page.goto(url);
+  await expect(page.locator('#pill')).toHaveText('入部予定の人 練習参加フォーム');
+  await expect(page.locator('[name=kana]')).toBeHidden();
+  await expect(page.locator('[name=emergency]')).toBeHidden();
+  await expect(page.locator('#info')).toHaveText('集合: 8:40に正門前 / 持ち物: スパイク');
+  await page.fill('[name=name]', '濱田 空輝');
+  await page.fill('[name=school]', 'A高校');
+  await page.click('#submit'); // 日を選んでいない
+  await expect(page.locator('#send-msg')).toContainText('参加したい日を選んでください');
+  expect(g.rows).toHaveLength(1);
+  await page.locator('#dates label', { hasText: '12/19(土)' }).click();
+  await page.fill('[name=come]', '10時に着きます');
+  await page.click('#submit');
+  await expect(page.locator('#done-h')).toHaveText('送りました ✅');
+  const roster = g.sheets['名簿'].rows;
+  expect(roster).toHaveLength(2); // 行は増えない
+  expect(roster[1][8]).toBe('スポーツ推薦、12/19参加希望、時間 10時に着きます');
+
+  await page.goto('/kanyu/');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).visits.length)).toBe(1);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(saved.people).toHaveLength(1);
+  expect(saved.people[0].status).toBe('join');
+  expect(saved.visits[0]).toMatchObject({ pid: 'j1', date: '2026-12-19' });
+});
