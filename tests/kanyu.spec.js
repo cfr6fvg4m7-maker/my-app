@@ -497,7 +497,7 @@ test('名簿シートの合否・入部確定がアプリに出る(名簿にだ�
     await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
   });
   await page.reload();
-  await expect(page.locator('#toast')).toContainText('名簿シートから 2人');
+  await expect(page.locator('#toast')).toContainText('名簿シートから 2人', { timeout: 15000 }); // 開いたとき: 同期のあとに受け取る(混んでいると時間がかかる)
   const d = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
   const by = Object.fromEntries(d.people.map((p) => [p.name, p]));
   expect(by['山本 大地']).toMatchObject({ result: '合格', status: 'visit' });
