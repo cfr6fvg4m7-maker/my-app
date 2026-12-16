@@ -170,7 +170,7 @@ test('ホーム: 今日の練習参加・前日連絡・連絡する人・出欠
 
   // 部内向けまとめ
   const sum = await page.evaluate(() => window.__kanyu.fullSummary());
-  expect(sum).toContain('12/11(金) 明日来る人');
+  expect(sum).toContain('12/11(金) 1人: 明日来る人');
   expect(sum).toContain('入部確定 1人: 入部確定(MF)');
 });
 
@@ -566,4 +566,22 @@ test('申込フォーム: リンクに日付がなくても、アプリで入れ
   await page.goto('/kanyu/apply.html?u=' + encodeURIComponent(GAS));
   await expect(page.locator('#dates label')).toHaveText(['2026/12/19(土) 9:00〜11:30', '2026/12/26(土) 時間未定']);
   await expect(page.locator('#free-wrap')).toBeHidden();
+});
+
+test('練習日ごとの人数: ホームと練習タブに、これからの練習日ごとの人数が出る(0人の日も)', async ({ page }) => {
+  const P = (id, name) => ({ id, name, school: 'X高校', status: 'visit', created: '2026-11-01', log: [] });
+  await open(page, {
+    set: SET, // 練習日 12/19・12/26(12/1は終わり)
+    people: [P('a', 'A'), P('b', 'B'), P('c', 'C')],
+    visits: [
+      { id: 'v1', pid: 'a', date: '2026-12-19', state: 'plan' },
+      { id: 'v2', pid: 'b', date: '2026-12-19', state: 'plan' },
+      { id: 'v3', pid: 'c', date: '2026-12-12', state: 'plan' },
+      { id: 'v4', pid: 'c', date: '2026-12-05', state: 'done' },
+    ],
+  });
+  await expect(page.locator('#home-count .cnt')).toHaveText(['12/12(土)1人', '12/19(土)2人', '12/26(土)0人']);
+  await page.locator('.tabbar [data-tab="prac"]').click();
+  await expect(page.locator('#prac-count .cnt')).toHaveText(['12/12(土)1人', '12/19(土)2人', '12/26(土)0人']);
+  await expect(page.locator('#prac-up .day h3').nth(1)).toContainText('12/19(土) 2人');
 });

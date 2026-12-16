@@ -105,3 +105,9 @@ details.small { margin-top: 10px; }
 #selbar { position: fixed; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 6; background: var(--card); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgba(0,0,0,.12); padding: 10px 14px; max-width: 760px; margin: 0 auto; }
 body.selecting main { padding-bottom: 150px; }
 .person .pick { width: 22px; height: 22px; accent-color: var(--primary); flex: none; pointer-events: none; }
+
+.counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.cnt { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.cnt b { font-size: 1.15em; color: var(--primary); }
+.cnt.zero b { color: inherit; opacity: .5; }
+.cnt-n { font-weight: 700; color: var(--primary); margin-right: auto; }
