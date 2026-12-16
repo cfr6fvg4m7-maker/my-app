@@ -94,6 +94,16 @@ function shortDates_(s) {
 }
 function addRoster_(f) {
   const sh = roster_();
+  // 入部予定の人の練習参加: 名簿にもういる人は、備考に参加希望日を足すだけ(行は増やさない)
+  if (f['申込'] === '入部予定') {
+    const names = sh.getRange(1, 2, Math.max(sh.getLastRow(), 1), 1).getValues();
+    const i = names.findIndex((r, k) => k > 0 && key_(r[0]) === key_(f['名前']));
+    if (i > 0) {
+      const add = [shortDates_(f['希望日']), f['ひとこと']].filter(String).join('、');
+      if (add) { const c = sh.getRange(i + 1, 9); const old = String(c.getValues()[0][0] || ''); c.setValue(safe_(old ? old + '、' + add : add)); }
+      return;
+    }
+  }
   const r = sh.getLastRow() + 1;
   const pos = f['希望ポジション'].replace(/・/g, ', ');
   const route = f['入試方法'] && f['入試方法'] !== '未定' ? f['入試方法'] : '';
