@@ -387,8 +387,21 @@ function visitRow(v, opts = {}) {
     ${right}<button class="btn small" data-act="edit-visit" data-id="${v.id}" aria-label="予定を直す">✎</button></div>`;
 }
 
+// これからの練習日(設定の練習日+予定のある日)ごとの人数
+function dayCounts() {
+  const t = today();
+  const ds = new Set(parseDates(S.set.dates).map((d) => d.date).filter((d) => d >= t));
+  const n = {};
+  for (const v of S.visits) if (v.date >= t && person(v.pid)) { ds.add(v.date); n[v.date] = (n[v.date] || 0) + 1; }
+  return [...ds].sort().map((d) => [d, n[d] || 0]);
+}
+const countsHtml = (cs) => cs.map(([d, n]) => `<div class="cnt${n ? '' : ' zero'}"><span>${md(d)}</span><b>${n}人</b></div>`).join('');
+
 function renderHome() {
   const t = today(), tm = addDays(t, 1);
+  const cs = dayCounts();
+  $('#home-count-card').hidden = !cs.length;
+  $('#home-count').innerHTML = countsHtml(cs);
   const up = S.visits.filter((v) => v.date >= t && person(v.pid));
   const dates = [...new Set(up.map((v) => v.date))].sort();
   const show = [t, tm, ...dates.filter((d) => d > tm && d <= addDays(t, 7)).slice(0, 2)];
@@ -471,11 +484,12 @@ function renderPrac() {
     const ds = [...new Set(vs.map((v) => v.date))].sort(); if (desc) ds.reverse();
     return ds.map((d) => {
       const dv = vs.filter((v) => v.date === d);
-      return `<div class="day"><h3>${md(d)} <span class="muted small">${dv.length}人</span><button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button></h3>${dv.map((v) => visitRow(v, { remind: d === addDays(t, 1) && v.state === 'plan' })).join('')}</div>`;
+      return `<div class="day"><h3>${md(d)} <span class="cnt-n">${dv.length}人</span><button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button></h3>${dv.map((v) => visitRow(v, { remind: d === addDays(t, 1) && v.state === 'plan' })).join('')}</div>`;
     }).join('');
   };
   const vs = S.visits.filter((v) => person(v.pid));
   const up = vs.filter((v) => v.date >= t);
+  $('#prac-count').innerHTML = countsHtml(dayCounts());
   $('#prac-up').innerHTML = up.length ? group(up) : '<p class="muted small">予定はありません。申込を取り込むか「＋ 予定」で追加します。</p>';
   const past = vs.filter((v) => v.date < t);
   $('#prac-past').innerHTML = past.length ? group(past, true) : '<p class="muted small">まだありません</p>';
@@ -589,7 +603,7 @@ function fullSummary() {
   const up = S.visits.filter((v) => v.date >= t && person(v.pid));
   const ds = [...new Set(up.map((v) => v.date))].sort();
   let s = `【勧誘まとめ】${md(t)}時点\n\n■ 練習参加の予定\n`;
-  s += ds.length ? ds.map((d) => `${md(d)} ` + up.filter((v) => v.date === d).map((v) => person(v.pid).name).join('、')).join('\n') : 'なし';
+  s += ds.length ? ds.map((d) => `${md(d)} ${up.filter((v) => v.date === d).length}人: ` + up.filter((v) => v.date === d).map((v) => person(v.pid).name).join('、')).join('\n') : 'なし';
   s += '\n\n■ 状況\n';
   for (const [k, n] of ST) {
     const ps = S.people.filter((p) => p.status === k);

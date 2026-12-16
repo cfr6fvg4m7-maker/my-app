@@ -22,6 +22,10 @@
   <main>
     <!-- ホーム -->
     <section id="tab-home" class="tab">
+      <div class="card" id="home-count-card" hidden>
+        <h2>練習日ごとの人数</h2>
+        <div id="home-count" class="counts"></div>
+      </div>
       <div id="home-days"></div>
       <div class="card">
         <h2>連絡する人</h2>
@@ -57,6 +61,7 @@
           <h2>練習参加の予定</h2>
           <button class="btn small" type="button" data-act="add-visit">＋ 予定</button>
         </div>
+        <div id="prac-count" class="counts"></div>
         <div id="prac-up"></div>
       </div>
       <details class="card">
