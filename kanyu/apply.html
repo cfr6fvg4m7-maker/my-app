@@ -99,8 +99,6 @@
       <div class="jo" hidden>
         <div class="kind field"><label><input type="checkbox" name="tbd">日程はまだ決まっていない(決まったら連絡します)</label></div>
         <label class="field">練習の日にない日で来たい日<input type="text" name="other" placeholder="例: 1/16(土)の午後"></label>
-        <label class="field">来られる時間・遅刻・早退<input type="text" name="come" placeholder="例: 10時ごろ着きます / 11時に帰ります"></label>
-        <label class="field">来られない日・都合<input type="text" name="ng" placeholder="例: 1月は土曜が学校行事"></label>
         <p id="info" class="small muted"></p>
       </div>
       <label class="field">ひとこと・質問<textarea name="note" rows="3" placeholder="例: 寮はありますか?"></textarea></label>
@@ -189,7 +187,7 @@
       var pos = [].map.call(document.querySelectorAll('#pos input:checked'), function (c) { return c.value; }).join('・');
       var kind = f.querySelector('[name=kind]:checked').value;
       if (join) {
-        var extra = [v('other') && 'ほかの希望日 ' + v('other'), v('come') && '時間 ' + v('come'), v('ng') && '都合 ' + v('ng'), v('note').replace(/\n/g, ' ')].filter(Boolean).join(' / ');
+        var extra = [v('other') && 'ほかの希望日 ' + v('other'), v('note').replace(/\n/g, ' ')].filter(Boolean).join(' / ');
         return ['【入部予定 練習参加申込】' + club, '申込: 入部予定', '名前: ' + v('name'), '出身高校: ' + v('school'),
           '希望日: ' + (picked.join('、') || (f.tbd.checked ? '未定(決まったら連絡)' : 'なし')), 'ひとこと: ' + extra, '', 'よろしくお願いします!'].join('\n');
       }

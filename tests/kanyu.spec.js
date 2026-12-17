@@ -633,12 +633,12 @@ test('入部予定の人用フォーム: 名前・高校・参加したい日だ
   await expect(page.locator('#send-msg')).toContainText('参加したい日を選んでください');
   expect(g.rows).toHaveLength(1);
   await page.locator('#dates label', { hasText: '12/19(土)' }).click();
-  await page.fill('[name=come]', '10時に着きます');
+  await page.fill('[name=note]', '10時に着きます');
   await page.click('#submit');
   await expect(page.locator('#done-h')).toHaveText('送りました ✅');
   const roster = g.sheets['名簿'].rows;
   expect(roster).toHaveLength(2); // 行は増えない
-  expect(roster[1][8]).toBe('スポーツ推薦、12/19参加希望、時間 10時に着きます');
+  expect(roster[1][8]).toBe('スポーツ推薦、12/19参加希望、10時に着きます');
 
   await page.goto('/kanyu/');
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).visits.length)).toBe(1);
