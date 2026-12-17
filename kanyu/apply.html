@@ -157,19 +157,28 @@
       box.innerHTML = '';
       ds.forEach(function (x) {
         var l = document.createElement('label');
-        var c = document.createElement('input'); c.type = 'checkbox'; c.value = label(x.date) + (x.time ? ' ' + x.time : '');
+        var info = [x.time, x.kind && x.kind !== '練習' ? '【' + x.kind + '】' : '', x.place ? '@' + x.place : ''].filter(Boolean).join(' ');
+        var c = document.createElement('input'); c.type = 'checkbox'; c.value = label(x.date) + (info ? ' ' + info : '');
         c.checked = was.indexOf(c.value) >= 0;
         l.append(c, document.createTextNode(c.value)); box.append(l);
       });
       document.getElementById('dates-wrap').hidden = !ds.length;
+      // 日ごとに会場があるときは、全体の練習場所は出さない
+      if (ds.some(function (x) { return x.place; })) document.getElementById('place').textContent = '';
       document.getElementById('free-wrap').hidden = !!ds.length;
     }
-    showDates((q.get('d') || '').split(',').map(function (s) { var p = s.split('_'); return { date: p[0], time: p[1] || '' }; }));
+    // d=日付_時間|種類|会場,…
+    showDates((q.get('d') || '').split(',').map(function (s) { var i = s.indexOf('_'), a = (i < 0 ? '' : s.slice(i + 1)).split('|'); return { date: i < 0 ? s : s.slice(0, i), time: a[0] || '', kind: a[1] || '', place: a[2] || '' }; }));
     var gu = q.get('u');
     if (gu && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gu)) {
       fetch(gu + '?dates=1').then(function (r) { return r.json(); }).then(function (j) {
         if (!j || !j.ok || typeof j.dates !== 'string' || !j.dates.trim()) return; // 古いコード・まだ同期していないときはリンクの日付のまま
-        showDates(j.dates.split('\n').map(function (l) { var m = l.trim().match(/^(\d{4})-(\d{2})-(\d{2})\s*(.*)$/); return m && { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] }; }));
+        showDates(j.dates.split('\n').map(function (l) {
+          var m = l.trim().match(/^(\d{4})-(\d{2})-(\d{2})\s*(.*)$/);
+          if (!m) return null;
+          var a = m[4].split(/\s+\/\s+|^\/\s+/); // 時間 / 種類 / 会場
+          return { date: m[1] + '-' + m[2] + '-' + m[3], time: (a[0] || '').trim(), kind: (a[1] || '').trim(), place: (a[2] || '').trim() };
+        }));
       }).catch(function () {});
     }
     var f = document.getElementById('f');

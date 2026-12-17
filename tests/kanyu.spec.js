@@ -18,7 +18,7 @@ async function open(page, data) {
   page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? (page.__answers || []).shift() || '' : undefined));
   await page.goto('/kanyu/');
 }
-const SET = { club: '〇〇大学サッカー部', me: '営業部長の山田', place: '人工芝グラウンド', time: '9:00〜11:30', meet: '8:40に正門前', bring: 'スパイク', staff: '山田、佐藤', dates: '2026-12-19 9:00\n2026-12-26 9:00\n2026-12-01 9:00' };
+const SET = { club: '〇〇大学サッカー部', me: '営業部長の山田', place: '人工芝グラウンド', time: '9:00〜11:30', meet: '8:40に正門前', bring: 'スパイク', staff: '山田、佐藤', dates: '2026-12-19 9:00\n2026-12-26 9:00\n2026-12-01 9:00', placeV: 1 };
 
 test('申込ページで入力 → LINEの文章 → アプリに取り込むと名簿と練習の予定に入る', async ({ page }) => {
   await open(page, { set: SET });
@@ -406,14 +406,30 @@ test('設定: 練習日はカレンダーで選んで追加・✕で消せる', 
   await page.fill('#d-date', '2027-01-09');
   await page.check('#d-tbd');
   await expect(page.locator('#d-time')).toBeDisabled();
+  // 練習試合・ほかの会場
+  await expect(page.locator('#d-vs')).toBeHidden();
+  await page.selectOption('#d-kind', '練習試合');
+  await page.fill('#d-vs', '〇〇大学');
+  await page.fill('#d-place', '〇〇大学グラウンド');
   await page.click('[data-act="date-add"]');
-  await expect(page.locator('#d-list .chip')).toHaveText(['12/1(火) 9:00(終了) ✕', '12/19(土) 13:30 ✕', '12/26(土) 9:00〜11:30 ✕', '1/9(土) 時間未定 ✕']);
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set.dates)).toBe('2026-12-01 9:00\n2026-12-19 13:30\n2026-12-26 9:00〜11:30\n2027-01-09 時間未定');
+  await expect(page.locator('#d-list .chip')).toHaveText(['12/1(火) 9:00(終了) ✕', '12/19(土) 13:30 @文教大学第3グラウンド ✕', '12/26(土) 9:00〜11:30 @文教大学第3グラウンド ✕', '1/9(土) 時間未定 【練習試合 vs 〇〇大学】 @〇〇大学グラウンド ✕']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set.dates)).toBe('2026-12-01 9:00\n2026-12-19 13:30 / 練習 / 文教大学第3グラウンド\n2026-12-26 9:00〜11:30 / 練習 / 文教大学第3グラウンド\n2027-01-09 時間未定 / 練習試合 vs 〇〇大学 / 〇〇大学グラウンド');
   await page.locator('#d-list .chip', { hasText: '12/1(' }).click();
   await expect(page.locator('#d-list .chip')).toHaveCount(3);
   const url = await page.evaluate(() => window.__kanyu.applyUrl());
   await page.goto(url);
-  await expect(page.locator('#dates label')).toHaveText(['2026/12/19(土) 13:30', '2026/12/26(土) 9:00〜11:30', '2027/1/9(土) 時間未定']);
+  await expect(page.locator('#dates label')).toHaveText(['2026/12/19(土) 13:30 @文教大学第3グラウンド', '2026/12/26(土) 9:00〜11:30 @文教大学第3グラウンド', '2027/1/9(土) 時間未定 【練習試合 vs 〇〇大学】 @〇〇大学グラウンド']);
+  await expect(page.locator('#place')).toHaveText(''); // 日ごとに会場があるので全体の練習場所は出さない
+  // 申し込むと、練習の予定に会場・練習試合が入る
+  const label = await page.locator('#dates input').nth(2).getAttribute('value');
+  const text = `【練習体験・入部申込】A\n申込: 練習体験\n名前: 試合 太郎\n希望日: ${label}`;
+  await page.goto('/kanyu/');
+  await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await page.locator('summary', { hasText: 'その他' }).click();
+  await page.click('[data-act="paste-apply"]');
+  const v = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).visits[0]);
+  expect(v).toMatchObject({ date: '2027-01-09', time: '時間未定', place: '〇〇大学グラウンド', note: '練習試合 vs 〇〇大学' });
 });
 
 test('申込の文章: 時間の幅・時間未定も読む', async ({ page }) => {
@@ -757,4 +773,13 @@ test('入部予定の人用フォーム: 日程がまだ決まっていなくて
   await page.click('#submit');
   await expect(page.locator('#done-h')).toHaveText('送りました ✅');
   expect(g.rows[1].join('|')).toContain('未定(決まったら連絡)');
+});
+
+test('設定: 会場を入れる前の練習日は、会場を文教大学第3グラウンドにする', async ({ page }) => {
+  await open(page, { set: { ...SET, placeV: 0, dates: '2026-12-18 18:00〜20:00\n2027-01-30 13:00〜15:00 / 練習試合 / X' } });
+  await page.locator('.tabbar [data-tab="set"]').click();
+  await expect(page.locator('#d-list .chip')).toHaveText(['12/18(金) 18:00〜20:00 @文教大学第3グラウンド ✕', '1/30(土) 13:00〜15:00 【練習試合】 @X ✕']);
+  const set = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set);
+  expect(set.dates).toBe('2026-12-18 18:00〜20:00 / 練習 / 文教大学第3グラウンド\n2027-01-30 13:00〜15:00 / 練習試合 / X');
+  expect(set.placeV).toBe(1);
 });
