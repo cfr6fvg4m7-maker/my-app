@@ -124,3 +124,11 @@ a.chip { text-decoration: none; display: inline-block; }
   .resume h2, .resume h3 { break-after: avoid; }
   .r-sum, .r-y { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* メモ */
+.memo { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.memo textarea { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font: inherit; font-size: 16px; color: var(--text); background: var(--keybg); border: 1px solid var(--border); border-radius: 10px; resize: vertical; }
+.r-memo { margin: 6px 0 4px; font-size: 12px; break-inside: avoid; }
+.r-mine { border-left: 3px solid var(--primary); padding: 2px 8px; margin: 2px 0; }
+.r-lines { height: 66px; background: repeating-linear-gradient(to bottom, transparent 0 21px, var(--border) 21px 22px); }
+@media print { .r-lines { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

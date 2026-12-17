@@ -245,3 +245,19 @@ test('日ごとのレジュメ: 今日の画面から開けて、PDFファイル
   }
   expect(errs).toEqual([]);
 });
+
+test('メモ: 解説の見出しごとに書けて、開き直しても残り、レジュメにも出る', async ({ page }) => {
+  const errs = await open(page);
+  await page.evaluate(() => window.__kagaku.go('unit', 'kagakuteki'));
+  const ta = page.locator('.sec .memo textarea').first();
+  await ta.fill('先生: じつ・さい・きゃく は毎年出る');
+  await expect(page.locator('.memo-st').first()).toContainText('保存しました');
+  await page.reload();
+  await page.evaluate(() => window.__kagaku.go('unit', 'kagakuteki'));
+  await expect(page.locator('.sec .memo textarea').first()).toHaveValue('先生: じつ・さい・きゃく は毎年出る');
+  await expect(page.locator('details.card', { hasText: 'この単元のメモ(1)' })).toBeVisible();
+  await page.evaluate(() => window.__kagaku.go('print', '2026-12-16'));
+  await expect(page.locator('.r-mine').first()).toContainText('じつ・さい・きゃく');
+  await expect(page.locator('.r-lines').first()).toBeVisible();
+  expect(errs).toEqual([]);
+});
