@@ -1,7 +1,7 @@
 // 化学テスト対策(kagaku/): 単元ごとに 解説 → 理解チェック → 基礎問題、過去問、復習、直前まとめ。
 // 中身は data.js(window.KAGAKU)。記録は localStorage 'kagaku' のこの端末の中だけ。
 (() => {
-  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE, NAME_CATS, NAME_GUIDE, YT, YT_UNIT } = window.KAGAKU;
+  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE, NAME_CATS, NAME_GUIDE, NAME_RULES, RULE_OF, YT, YT_UNIT } = window.KAGAKU;
   const KEY = 'kagaku';
   const $ = (s, el = document) => el.querySelector(s);
   const main = $('#main');
@@ -540,16 +540,23 @@
     const t = el('<details class="card"><summary>📋 一覧で見る(作り方つき)</summary></details>');
     for (const cat of NAME_CATS) {
       t.append(el(`<h3>${cat.label}</h3>`));
-      const tb = el('<table class="tbl names"></table>');
-      for (const cp of drillPool(cat.id)) tb.append(el(`<tr><td class="f">${chem(cp.f)}</td><td>${cp.ja}<br><i>${cp.en}</i><details class="how"><summary>名前の作り方</summary>${howList(cp)}</details></td></tr>`));
-      t.append(tb);
+      // ルールごとに: ルールの説明 → そのルールの化合物
+      for (const r of NAME_RULES[cat.id] || []) {
+        t.append(el(`<div class="rule-point small"><b>📘 ${r.title}</b><br>${fmt(r.point)}</div>`));
+        const tb = el('<table class="tbl names"></table>');
+        for (const cp of drillPool(cat.id).filter((x) => RULE_OF[x.f] === r)) tb.append(el(`<tr><td class="f">${chem(cp.f)}</td><td>${cp.ja}<br><i>${cp.en}</i><details class="how"><summary>名前の作り方</summary>${howList(cp)}</details></td></tr>`));
+        t.append(tb);
+      }
     }
     main.append(t);
   }
   function viewDrill(opt) {
     const pool0 = drillPool(opt.cat);
     const fresh = pool0.filter((cp) => !S.name[cp.f]);
-    const items = shuffle(opt.rest && opt.cat !== 'ng' && fresh.length ? fresh : pool0);
+    // ルールの順に並べる(同じルールの中はシャッフル)。ルールが変わるところで先に「ルールと例題」を出す
+    const ruleIdx = (cp) => { const r = RULE_OF[cp.f]; return r ? NAME_CATS.findIndex((c) => c.id === r.cat) * 100 + NAME_RULES[r.cat].indexOf(r) : 9999; };
+    const items = shuffle(opt.rest && opt.cat !== 'ng' && fresh.length ? fresh : pool0).sort((x, y) => ruleIdx(x) - ruleIdx(y));
+    const seen = new Set();
     const label = [...NAME_CATS, { id: 'all', label: '全部' }, { id: 'ng', label: '❌だった問題' }].find((c) => c.id === opt.cat).label;
     let k = 0, score = 0;
     const back = el('<button class="btn small back" type="button">← 名前ドリル</button>');
@@ -572,8 +579,22 @@
         return;
       }
       const cp = items[k];
+      const r = RULE_OF[cp.f];
+      if (r && !seen.has(r.id)) {
+        const n = items.filter((x) => RULE_OF[x.f] === r).length;
+        const rs = NAME_RULES[r.cat];
+        const rc = el(`<div class="card rule"><p class="muted small">名前ドリル(${label}) — 次の ${n} 問で使うルール(${NAME_CATS.find((c) => c.id === r.cat).label} ${rs.indexOf(r) + 1}/${rs.length})</p>
+          <h2>📘 ${r.title}</h2><div class="rule-point">${fmt(r.point)}</div>
+          <p class="small"><b>考える順番</b></p><ol class="hint-steps">${r.steps.map((s) => `<li>${fmt(s)}</li>`).join('')}</ol>
+          <div class="model"><p class="small"><b>例題</b></p><p class="drill-f">${chem(r.ex.f)}</p><ol class="how-steps">${r.ex.steps.map((s) => `<li>${fmt(s)}</li>`).join('')}</ol></div>
+          <button class="btn primary" type="button">このルールで問題を解く ▶</button></div>`);
+        $('button', rc).onclick = () => { seen.add(r.id); show(); window.scrollTo(0, 0); };
+        box.append(rc);
+        return;
+      }
       const q = opt.dir === 'n2f' ? `<p class="qt">${cp.ja.split(' / ')[0]}</p><p class="muted small">${cp.en.split(' / ')[0]}</p><p class="muted small">→ 化学式は?</p>` : `<p class="drill-f">${chem(cp.f)}</p><p class="muted small">→ 日本語の名前と英語の名前は?</p>`;
-      const c = el(`<div class="card quiz drill"><p class="muted small">名前ドリル(${label}) ${k + 1}/${items.length}</p>${q}<div class="fb"></div></div>`);
+      const hint = r ? `<details class="rule-hint" open><summary class="small">📘 ルール: ${r.title}(この順番で考える)</summary><ol class="hint-steps">${r.steps.map((s) => `<li>${fmt(s)}</li>`).join('')}</ol></details>` : '';
+      const c = el(`<div class="card quiz drill"><p class="muted small">名前ドリル(${label}) ${k + 1}/${items.length}</p>${q}${hint}<div class="fb"></div></div>`);
       const fb = $('.fb', c);
       const b = el('<button class="btn primary" type="button">答えを見る</button>');
       b.onclick = () => {

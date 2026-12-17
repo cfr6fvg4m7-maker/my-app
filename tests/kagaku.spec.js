@@ -1,6 +1,13 @@
 // 化学テスト対策(kagaku/): 解説を読む → 理解チェックに全部正解 → 基礎問題が開く、間違いは復習へ、過去問・直前まとめ
 const { test, expect } = require('@playwright/test');
 
+// 名前ドリル: ルールのカードが出ていたら「このルールで問題を解く」を押してから答えを見る
+async function reveal(page) {
+  const rule = page.getByRole('button', { name: 'このルールで問題を解く ▶' });
+  if (await rule.isVisible()) await rule.click();
+  await page.getByRole('button', { name: '答えを見る' }).click();
+}
+
 async function open(page) {
   await page.clock.install({ time: new Date(2026, 11, 15, 9, 0) }); // 2026-12-15(火)
   const errs = [];
@@ -140,11 +147,16 @@ test('名前ドリル: 全部の化合物に作り方があり、答えると⭕
   await page.locator('.tabbar [data-tab="units"]').click();
   await page.getByRole('button', { name: '名前ドリルへ' }).click();
   await page.locator('.unit-row', { hasText: '錯体' }).click();
+  // 先にルールと例題 → そのルールの問題(考える順番のヒントつき)
+  await expect(page.locator('.rule h2')).toContainText('錯イオン・電荷0の錯体の名前');
+  await expect(page.locator('.rule .how-steps li').first()).toBeVisible();
+  await page.getByRole('button', { name: 'このルールで問題を解く ▶' }).click();
   await expect(page.locator('.drill')).toContainText('1/23');
+  await expect(page.locator('.drill .rule-hint')).toContainText('錯イオン・電荷0の錯体の名前');
   await page.getByRole('button', { name: '答えを見る' }).click();
   await expect(page.locator('.drill ol.how-steps li').first()).toBeVisible();
   await page.getByRole('button', { name: '❌ できなかった' }).click();
-  await page.getByRole('button', { name: '答えを見る' }).click();
+  await reveal(page);
   await page.getByRole('button', { name: '⭕ できた' }).click();
   await expect(page.locator('.drill')).toContainText('3/23');
   const st = await page.evaluate(() => Object.values(window.__kagaku.state.name));
@@ -153,7 +165,7 @@ test('名前ドリル: 全部の化合物に作り方があり、答えると⭕
   await page.getByRole('button', { name: '← 名前ドリル' }).click();
   await page.locator('.chip', { hasText: '名前 → 化学式' }).click();
   await page.locator('.unit-row', { hasText: '全部まぜる' }).click();
-  await page.getByRole('button', { name: '答えを見る' }).click();
+  await reveal(page);
   await expect(page.locator('.drill .model .drill-f')).toBeVisible();
   await page.locator('.tabbar [data-tab="review"]').click();
   await expect(page.locator('.card', { hasText: '名前ドリルで❌ 1問' })).toBeVisible();
@@ -178,10 +190,12 @@ test('今日のタスク: 「次」ボタンで単元 → 名前ドリル → �
   });
   await expect(page.locator('.today-tasks .prog')).toContainText('3 / 5');
   await nextBtn.click();
+  await expect(page.locator('.rule h2')).toContainText('金属+非金属');
+  await page.getByRole('button', { name: 'このルールで問題を解く ▶' }).click();
   await expect(page.locator('.drill')).toContainText('名前ドリル(酸化物・二元化合物) 1/35');
-  // 名前ドリルを全部採点 → 次は今日の範囲の過去問
+  // 名前ドリルを全部採点(ルールが変わるたびにルールのカード)→ 次は今日の範囲の過去問
   const n = 35;
-  for (let i = 0; i < n; i++) { await page.getByRole('button', { name: '答えを見る' }).click(); await page.getByRole('button', { name: '⭕ できた' }).click(); }
+  for (let i = 0; i < n; i++) { await reveal(page); await page.getByRole('button', { name: '⭕ できた' }).click(); }
   await expect(page.locator('.big-next')).toContainText('過去問(今日の範囲) 42問');
   await page.locator('.big-next').click();
   const cnt = await page.locator('.past').count();
@@ -205,7 +219,7 @@ test('わからなかったときの YouTube: 単元・名前ドリルに検索�
   await expect(a).toHaveAttribute('href', /^https:\/\/www\.youtube\.com\/results\?search_query=/);
   await expect(a).toHaveAttribute('target', '_blank');
   await page.evaluate(() => window.__kagaku.go('drill', { cat: 'yuki', dir: 'f2n' }));
-  await page.getByRole('button', { name: '答えを見る' }).click();
+  await reveal(page);
   await expect(page.locator('.drill a.yt-link').first()).toBeVisible();
   expect(errs).toEqual([]);
 });
@@ -267,4 +281,13 @@ test('メモ: 解説の見出しごとに書けて、開き直しても残り、
   await expect(page.locator('.r-mine').first()).toContainText('じつ・さい・きゃく');
   await expect(page.locator('.r-lines').first()).toBeVisible();
   expect(errs).toEqual([]);
+});
+
+test('自動翻訳で化学式・英語名が書きかわらないようにしてある', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('html')).toHaveAttribute('translate', 'no');
+  await expect(page.locator('meta[name="google"]')).toHaveAttribute('content', 'notranslate');
+  // 全部の化合物にルールがある
+  const miss = await page.evaluate(() => window.KAGAKU.COMPOUNDS.filter((c) => c.how && !window.KAGAKU.RULE_OF[c.f]).map((c) => c.f));
+  expect(miss).toEqual([]);
 });
