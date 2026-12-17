@@ -111,3 +111,6 @@ body.selecting main { padding-bottom: 150px; }
 .cnt b { font-size: 1.15em; color: var(--primary); }
 .cnt.zero b { color: inherit; opacity: .5; }
 .cnt-n { font-weight: 700; color: var(--primary); margin-right: auto; }
+
+.chip.match { border-color: #d97706; color: #b45309; }
+#d-kind, #d-place, #d-vs { font: inherit; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; background: var(--card); color: var(--text); }

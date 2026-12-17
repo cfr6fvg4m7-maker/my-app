@@ -89,12 +89,22 @@ function advance(p, to) {
 }
 
 // ---------- 申込ページ ----------
+// 練習日: 1行に1つ「2026-12-18 18:00〜20:00 / 練習試合 vs 〇〇 / 会場」(種類・会場はないこともある)
 function parseDates(text) {
   return String(text || '').split(/\n/).map((l) => l.trim()).map((l) => {
     const m = l.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*(.*)$/);
-    return m ? { date: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, time: m[4].trim() } : null;
+    if (!m) return null;
+    const [time = '', kind = '', place = ''] = m[4].split(/\s+\/\s+|^\/\s+/).map((x) => x.trim());
+    return { date: `${m[1]}-${pad(m[2])}-${pad(m[3])}`, time, kind, place };
   }).filter(Boolean);
 }
+const fmtDate = (d) => [`${d.date} ${d.time || ''}`.trim()].concat(d.kind || d.place ? [d.kind || '練習', d.place || ''] : []).join(' / ').trim();
+const isMatch = (d) => !!d.kind && d.kind !== '練習';
+// 「18:00〜20:00 【練習試合 vs 〇〇】 @会場」
+const dateInfo = (d) => [d.time, isMatch(d) ? `【${d.kind}】` : '', d.place ? '@' + d.place : ''].filter(Boolean).join(' ');
+const dateOf = (date) => parseDates(S.set.dates).find((x) => x.date === date);
+const DEFAULT_PLACE = '文教大学第3グラウンド';
+const clean = (s) => String(s || '').replace(/[,|_]/g, ' ').replace(/\s+\/\s+/g, ' ').trim();
 function applyUrl() {
   const u = new URL('apply.html', location.href);
   u.search = '';
@@ -104,7 +114,7 @@ function applyUrl() {
   if (S.set.place) p.set('p', S.set.place);
   if (gasOk(S.set.gas)) p.set('u', S.set.gas.trim());
   const ds = parseDates(S.set.dates).filter((d) => d.date >= today());
-  if (ds.length) p.set('d', ds.map((d) => d.date + (d.time ? '_' + d.time : '')).join(','));
+  if (ds.length) p.set('d', ds.map((d) => d.date + '_' + clean(d.time) + (d.kind || d.place ? '|' + clean(d.kind) + '|' + clean(d.place) : '')).join(','));
   u.search = p.toString();
   return u.toString();
 }
@@ -148,7 +158,8 @@ function importApply(text, quiet, gid) {
   const added = [];
   for (const d of a.dates) {
     if (S.visits.some((v) => v.pid === p.id && v.date === d.date)) continue;
-    S.visits.push({ id: gid ? `g${gid}_${d.date}` : uid(), pid: p.id, date: d.date, time: d.time, place: '', note: '', state: 'plan' });
+    const sd = dateOf(d.date) || {}; // 練習日の会場・種類(練習試合など)も入れる
+    S.visits.push({ id: gid ? `g${gid}_${d.date}` : uid(), pid: p.id, date: d.date, time: d.time || sd.time || '', place: sd.place || '', note: isMatch(sd) ? sd.kind : '', state: 'plan' });
     added.push(md(d.date));
   }
   addLog(p, (a.kind ? `${a.kind}の` : '') + '申込が届いた' + (added.length ? `(${added.join('、')})` : '') + (a.note ? `\n「${a.note}」` : ''));
@@ -644,7 +655,7 @@ function renderVisitSelect(vid) {
   const pid = $('#m-person').value, t = today();
   const vs = pid ? visitsOf(pid) : [];
   const opts = vs.filter((v) => v.date >= addDays(t, -7)).map((v) => [v.id, `${md(v.date)} ${v.time || ''}(${v.state === 'plan' ? '予定' : v.state === 'done' ? '来た' : '来なかった'})`]);
-  for (const d of parseDates(S.set.dates).filter((x) => x.date >= t)) if (!vs.some((v) => v.date === d.date)) opts.push(['d:' + d.date + '_' + d.time, `${md(d.date)} ${d.time}(練習日)`]);
+  for (const d of parseDates(S.set.dates).filter((x) => x.date >= t)) if (!vs.some((v) => v.date === d.date)) opts.push(['d:' + d.date + '_' + d.time, `${md(d.date)} ${dateInfo(d)}(${isMatch(d) ? '練習試合' : '練習日'})`]);
   const sel = $('#m-visit'), cur = vid || sel.value;
   sel.innerHTML = '<option value="">(日付なし)</option>' + opts.map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join('');
   sel.value = opts.some(([v]) => v === cur) ? cur : (opts.find(([v]) => !v.startsWith('d:')) || opts[0] || [''])[0];
@@ -710,14 +721,18 @@ function fillSettings() { for (const [k, id] of Object.entries(SET_FIELDS)) if (
 // 練習日: 日にちと時間を選んで「追加」。中身は今までどおり1行1日の文字で持つ
 function setDates(list) {
   const seen = new Set();
-  list = list.filter((d) => { const k = d.date + ' ' + d.time; return seen.has(k) ? false : seen.add(k); }).sort((a, b) => (a.date + pad5(a.time)).localeCompare(b.date + pad5(b.time)));
-  S.set.dates = list.map((d) => `${d.date} ${d.time}`.trim()).join('\n');
+  list = list.filter((d) => { const k = fmtDate(d); return seen.has(k) ? false : seen.add(k); }).sort((a, b) => (a.date + pad5(a.time)).localeCompare(b.date + pad5(b.time)));
+  S.set.dates = list.map(fmtDate).join('\n');
   $('#s-dates').value = S.set.dates; save(); $('#share-open').href = applyUrl(); $('#jshare-open').href = joinUrl(); renderDates(); render();
 }
 function pad5(t) { return /^\d:/.test(t) ? '0' + t : t; }
 function renderDates() {
   const t = today(), list = parseDates(S.set.dates);
-  $('#d-list').innerHTML = list.length ? list.map((d, i) => `<button class="chip${d.date < t ? ' past' : ''}" type="button" data-act="date-del" data-i="${i}" title="消す">${md(d.date)} ${esc(d.time)}${d.date < t ? '(終了)' : ''} ✕</button>`).join('') : '<span class="muted small">まだありません。日にちと時間を選んで「追加」を押してください。</span>';
+  $('#d-list').innerHTML = list.length ? list.map((d, i) => `<button class="chip${d.date < t ? ' past' : ''}${isMatch(d) ? ' match' : ''}" type="button" data-act="date-del" data-i="${i}" title="消す">${md(d.date)} ${esc(dateInfo(d))}${d.date < t ? '(終了)' : ''} ✕</button>`).join('') : '<span class="muted small">まだありません。日にちと時間を選んで「追加」を押してください。</span>';
+  const places = [...new Set([DEFAULT_PLACE, ...list.map((d) => d.place).filter(Boolean)])];
+  $('#d-places').innerHTML = places.map((x) => `<option value="${esc(x)}">`).join('');
+  if (!$('#d-place').value) $('#d-place').value = DEFAULT_PLACE;
+  $('#d-vs-wrap').hidden = $('#d-kind').value !== '練習試合';
   if (!$('#d-time').value) {
     const m = [...String(S.set.time || '').matchAll(/(\d{1,2}):(\d{2})/g)];
     $('#d-time').value = m[0] ? `${pad(m[0][1])}:${m[0][2]}` : '09:00';
@@ -725,6 +740,15 @@ function renderDates() {
   }
 }
 $('#d-tbd').addEventListener('change', (e) => { $('#d-time').disabled = $('#d-end').disabled = e.target.checked; });
+$('#d-kind').addEventListener('change', (e) => { $('#d-vs-wrap').hidden = e.target.value !== '練習試合'; });
+// 会場を入れる前に入れた練習日は、会場を「文教大学第3グラウンド」にする(この端末で1回だけ)
+function migrateDates() {
+  if (S.set.placeV) return;
+  S.set.placeV = 1;
+  if (!S.set.dates) return;
+  S.set.dates = parseDates(S.set.dates).map((d) => fmtDate(d.place ? d : { ...d, kind: d.kind || '練習', place: DEFAULT_PLACE })).join('\n');
+  save();
+}
 for (const [k, id] of Object.entries(SET_FIELDS)) {
   $('#' + id).addEventListener('input', (e) => { S.set[k] = e.target.value; save(); $('#share-open').href = applyUrl(); $('#jshare-open').href = joinUrl(); });
   $('#' + id).addEventListener('change', () => render());
@@ -836,8 +860,9 @@ document.addEventListener('click', async (e) => {
       if (!d) { toast('日にちを選んでください'); break; }
       const st = hm($('#d-time').value), en = hm($('#d-end').value);
       const time = $('#d-tbd').checked ? '時間未定' : st && en ? `${st}〜${en}` : st || (en ? `〜${en}` : '');
-      setDates([...parseDates(S.set.dates), { date: d, time }]);
-      $('#d-date').value = ''; toast(`${md(d)}を追加しました`); break;
+      const kind = $('#d-kind').value === '練習試合' ? ('練習試合' + ($('#d-vs').value.trim() ? ' vs ' + $('#d-vs').value.trim() : '')) : '練習';
+      setDates([...parseDates(S.set.dates), { date: d, time, kind: clean(kind), place: clean($('#d-place').value) }]);
+      $('#d-date').value = ''; $('#d-vs').value = ''; toast(`${md(d)}を追加しました`); break;
     }
     case 'date-del': { const list = parseDates(S.set.dates); list.splice(+el.dataset.i, 1); setDates(list); break; }
     case 'share-copy': copy(applyUrl()); break;
@@ -851,6 +876,7 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+migrateDates();
 fillSettings();
 render();
 renderRecv();

@@ -114,13 +114,19 @@
       <div class="card" id="share">
         <h2>申込フォーム</h2>
         <p class="muted small">高校生に送る申込フォームです。申込は自動でこのアプリとスプレッドシートに入ります。</p>
-        <div class="field">参加できる日(高校生はこの中から選びます)
+        <div class="field">参加できる日・練習試合(高校生はこの中から選びます)
           <div class="row"><input type="date" id="d-date" aria-label="日にち"></div>
           <div class="row">
             <input type="time" id="d-time" aria-label="始まる時間" style="flex:1;min-width:0">
             <span>〜</span>
             <input type="time" id="d-end" aria-label="終わる時間" style="flex:1;min-width:0">
           </div>
+          <div class="row">
+            <select id="d-kind" aria-label="種類" style="flex:1;min-width:0"><option>練習</option><option>練習試合</option></select>
+            <input type="text" id="d-place" list="d-places" aria-label="会場" placeholder="会場" style="flex:2;min-width:0">
+            <datalist id="d-places"></datalist>
+          </div>
+          <div class="row" id="d-vs-wrap" hidden><input type="text" id="d-vs" aria-label="対戦相手" placeholder="対戦相手(例: 〇〇大学)" style="flex:1;min-width:0"></div>
           <div class="row">
             <label class="check"><input type="checkbox" id="d-tbd"> 時間未定</label>
             <button class="btn primary" type="button" data-act="date-add" style="margin-left:auto">追加</button>
