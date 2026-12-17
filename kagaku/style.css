@@ -157,3 +157,9 @@ a.chip { text-decoration: none; display: inline-block; }
   .resume.short .r-lines.big { height: 160px; }
   .resume.short .r-free { break-inside: avoid; }
 }
+
+/* 過去問: 模範解答と解説 */
+.ans-h { margin: 12px 0 4px; font-size: 14px; }
+.exp { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--keybg); font-size: 14px; }
+.exp .ans-h { margin-top: 0; }
+.r-e { font-size: 12px; color: var(--muted); margin-top: 2px; }

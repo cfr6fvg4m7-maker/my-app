@@ -414,6 +414,10 @@
     onPastMark();
     if (opt.rest) { const f = its.findIndex((x) => !isDone(x)); if (f > 0) { const [p, , i] = its[f]; document.getElementById(`past-${p.year}-${i}`)?.scrollIntoView(); } }
   }
+  // 過去問の答え: 模範解答(書く答え)と解説(なぜ・覚え方)
+  const modelOf = (it) => it.model || it.ans || unitOf(it.unit).lesson[it.sec ?? 0].html;
+  const LIST_EXP = '名前をタップすると、その化合物の「名前の作り方」(手順)が出ます。基本の流れ: ① 陽性の元素(陽イオン)を前、陰性の元素(陰イオン)を後ろに書く ② 日本語名は後ろから読む(陰性の部分「〜化」「〜酸」→ 陽性の部分)③ 数は倍数接頭語(一・二・三…/mono・di・tri…)か、酸化数(ローマ数字)で表す。くわしくは「名前ドリル」の「名前の作り方(全体の流れ)」へ。';
+  const expOf = (it) => it.exp || (it.list ? LIST_EXP : `くわしくは単元「${unitOf(it.unit).title}」の解説「${unitOf(it.unit).lesson[it.sec ?? 0].h}」を読み直す。`);
   function pastItem(p, it, i, mk) {
     const id = `${p.year}-${i}`;
     const u = unitOf(it.unit);
@@ -434,10 +438,13 @@
         }
         const all = el('<button class="btn small" type="button">全部表示</button>');
         all.onclick = () => t.querySelectorAll('.hide').forEach((x) => x.classList.remove('hide'));
-        ans.append(all, t);
-      } else if (it.haz) ans.append(hazTable());
-      else if (it.ans) ans.append(el(`<div class="model">${fmt(it.ans)}</div>`));
-      else ans.append(el(`<div class="model">${fmt(u.lesson[it.sec ?? 0].html)}</div>`));
+        ans.append(el('<h4 class="ans-h">✍️ 模範解答</h4>'), all, t);
+      } else {
+        ans.append(el('<h4 class="ans-h">✍️ 模範解答<span class="muted small">(試験ではこう書く)</span></h4>'));
+        if (it.haz) ans.append(hazTable());
+        else ans.append(el(`<div class="model">${fmt(modelOf(it))}</div>`));
+      }
+      ans.append(el(`<div class="exp"><h4 class="ans-h">💡 解説</h4><div>${fmt(expOf(it))}</div></div>`));
       const row = el('<div class="row"><button class="btn ok" type="button">⭕ できた</button><button class="btn ng" type="button">❌ できなかった</button></div>');
       // まとめ問題の採点は S.mock にも記録し、S.past(復習)も最新の結果にする
       const markIt = (v) => { if (mk) S.mock[`${mk}|${id}`] = v; S.past[id] = v; save(); c.replaceWith(pastItem(p, it, i, mk)); onPastMark?.(); };
@@ -634,13 +641,13 @@
     const pastShort = (list) => {
       const g = new Map();
       for (const [p, it] of list) {
-        const k = it.list ? 'list' : it.haz ? 'haz' : it.ans ? it.q.replace(/[\s、。,.「」()()]/g, '').slice(0, 24) : `${it.unit}-${it.sec ?? 0}`;
+        const k = it.list ? 'list' : it.haz ? 'haz' : it.ans ? it.q.replace(/[\s、。,.「」()()]/g, '').slice(0, 24) : it.model ? it.model.slice(0, 60) : `${it.unit}-${it.sec ?? 0}`;
         if (!g.has(k)) g.set(k, { it, years: [] });
         if (!g.get(k).years.includes(p.year)) g.get(k).years.push(p.year);
       }
       return [...g.values()].map(({ it, years }) => {
         const u = unitOf(it.unit);
-        const ans = it.list ? '→ 下の「名前」の表' : it.haz ? '→ 下の「消防法・毒物・劇物の表」' : it.ans ? fmt(it.ans) : `→ くわしい版「${fmt(u.lesson[it.sec ?? 0].h)}」`;
+        const ans = it.list ? '→ 下の「名前」の表' : it.haz ? '→ 下の「消防法・毒物・劇物の表」' : it.model || it.ans ? fmt(it.model || it.ans) : `→ くわしい版「${fmt(u.lesson[it.sec ?? 0].h)}」`;
         return `<li><span class="r-y">${years.join('・')}</span> ${it.list ? '化学式の名前を答える問題' : fmt(it.q)}<div class="r-a">${ans}</div></li>`;
       }).join('');
     };
@@ -685,8 +692,8 @@
         const s = el(`<section class="r-unit"><h2>📝 今日の範囲の過去問と答え(${rng.length}問)</h2></section>`);
         for (const [p, it] of rng) {
           const u = unitOf(it.unit);
-          const ans = it.list ? namesTbl(it.list.map((f) => CMP[f]).filter(Boolean)) : it.haz ? '<p>→ 下の「消防法・毒物・劇物の表」</p>' : it.ans ? fmt(it.ans) : `→ 上の「${u.title}」${(it.sec ?? 0) + 1}. ${fmt(u.lesson[it.sec ?? 0].h)}`;
-          s.append(el(`<div class="r-past"><p class="qt"><span class="r-y">${p.year}</span> ${fmt(it.q)}</p><div class="r-a"><b>答え:</b> ${ans}</div></div>`));
+          const ans = it.list ? namesTbl(it.list.map((f) => CMP[f]).filter(Boolean)) : it.haz ? '<p>→ 下の「消防法・毒物・劇物の表」</p>' : it.model || it.ans ? fmt(it.model || it.ans) : `→ 上の「${u.title}」${(it.sec ?? 0) + 1}. ${fmt(u.lesson[it.sec ?? 0].h)}`;
+          s.append(el(`<div class="r-past"><p class="qt"><span class="r-y">${p.year}</span> ${fmt(it.q)}</p><div class="r-a"><b>✍️ 模範解答:</b> ${ans}</div>${it.exp ? `<div class="r-e"><b>💡 解説:</b> ${fmt(it.exp)}</div>` : ''}</div>`));
         }
         if (rng.some(([, it]) => it.haz)) { const h = el('<div><h3>消防法・毒物・劇物の表</h3></div>'); h.append(hazTable()); s.append(h); }
         doc.append(s);
