@@ -100,6 +100,11 @@ test('過去問: 化合物の名前はタップで表示、できなかったも
   const k = page.locator('.past', { hasText: '「科学的」の意味すること' });
   await k.getByRole('button', { name: '答えを見る' }).click();
   await expect(k.locator('.model')).toContainText('再現性');
+  await expect(k.locator('.ans-h').first()).toContainText('模範解答');
+  await expect(k.locator('.exp')).toContainText('じつ・さい・きゃく');
+  // 全部の過去問に模範解答と解説がある
+  const miss = await page.evaluate(() => window.KAGAKU.PAST.flatMap((p) => p.items.map((it, i) => [p.year + '-' + i, it])).filter(([, it]) => !(it.model || it.ans || it.list || it.haz) || !(it.exp || it.list)).map(([k]) => k));
+  expect(miss).toEqual([]);
   expect(errs).toEqual([]);
 });
 
