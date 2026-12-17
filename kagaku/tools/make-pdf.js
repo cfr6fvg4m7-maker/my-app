@@ -1,4 +1,4 @@
-// 日ごとのレジュメを PDF にする(kagaku/pdf/<日付>.pdf)。data.js などを変えたら作り直す。
+// 日ごとのレジュメを PDF にする(kagaku/pdf/<日付>.pdf = まとめ版、<日付>-full.pdf = くわしい版)。data.js などを変えたら作り直す。
 //   npm i --prefix /tmp/fnt @fontsource/noto-sans-jp@5
 //   node kagaku/tools/make-pdf.js /tmp/fnt/node_modules/@fontsource/noto-sans-jp
 // 引数のフォント(Noto Sans JP)がないと、PCに入っている日本語フォントで作る。
@@ -27,12 +27,13 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   }
   const days = await page.evaluate(() => window.KAGAKU.PLAN.map((p) => p.d));
   await page.emulateMedia({ media: 'print' });
-  for (const d of days) {
-    await page.evaluate((d) => window.__kagaku.go('print', d), d);
+  for (const d of days) for (const full of [false, true]) {
+    await page.evaluate(([d, full]) => window.__kagaku.go('print', d, full), [d, full]);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(300);
-    await page.pdf({ path: path.join(ROOT, 'pdf', `${d}.pdf`), format: 'A4', printBackground: true, margin: { top: '14mm', bottom: '14mm', left: '12mm', right: '12mm' } });
-    console.log(d);
+    const file = `${d}${full ? '-full' : ''}.pdf`;
+    await page.pdf({ path: path.join(ROOT, 'pdf', file), format: 'A4', printBackground: true, margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' } });
+    console.log(file);
   }
   await browser.close();
 })();

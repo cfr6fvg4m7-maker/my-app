@@ -232,6 +232,9 @@ test('日ごとのレジュメ: 今日の画面から開けて、PDFファイル
   await page.getByRole('button', { name: '📄 この日のレジュメ(印刷・PDF)' }).click();
   const r = page.locator('.resume');
   await expect(r.locator('h1')).toContainText('1日目 12/16');
+  await expect(r).toContainText('過去問に出た問題');
+  await expect(r).toContainText('名前(');
+  await page.getByRole('button', { name: '📚 くわしい版(解説全部・枚数が多い)' }).click();
   await expect(r).toContainText('要点まとめ(「科学的」とは)');
   await expect(r).toContainText('確認問題(答えは下)');
   await expect(r).toContainText('今日の範囲の過去問と答え(42問)');
@@ -240,8 +243,7 @@ test('日ごとのレジュメ: 今日の画面から開けて、PDFファイル
   await page.locator('.print-bar .chip').getByText('12/21(月)').click();
   await expect(r.locator('h1')).toContainText('総まとめノート');
   for (const p of await page.evaluate(() => window.KAGAKU.PLAN.map((x) => x.d))) {
-    const res = await page.request.get(`/kagaku/pdf/${p}.pdf`);
-    expect(res.status(), p).toBe(200);
+    for (const f of [`${p}.pdf`, `${p}-full.pdf`]) expect((await page.request.get(`/kagaku/pdf/${f}`)).status(), f).toBe(200);
   }
   expect(errs).toEqual([]);
 });
