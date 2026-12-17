@@ -115,7 +115,7 @@ a.chip { text-decoration: none; display: inline-block; }
 .r-names ol.how-steps { margin: 0; padding-left: 18px; font-size: 12px; }
 @media print {
   :root { --bg: #fff; --card: #fff; --text: #000; --muted: #555; --border: #bbb; --primary: #333; --chip: #eee; --keybg: #fff7e0; --modelbg: #f2f4ff; }
-  @page { size: A4; margin: 14mm 12mm; }
+  @page { size: A4; margin: 10mm; }
   body { background: #fff; font-size: 12px; }
   .topbar, .tabbar, .no-print { display: none !important; }
   main, #main { padding: 0 !important; margin: 0 !important; max-width: none !important; }
@@ -132,3 +132,28 @@ a.chip { text-decoration: none; display: inline-block; }
 .r-mine { border-left: 3px solid var(--primary); padding: 2px 8px; margin: 2px 0; }
 .r-lines { height: 66px; background: repeating-linear-gradient(to bottom, transparent 0 21px, var(--border) 21px 22px); }
 @media print { .r-lines { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* まとめ版(枚数を少なく) */
+.resume.short { font-size: 13px; line-height: 1.55; }
+.resume.short h2 { font-size: 15px; margin: 14px 0 6px; }
+.resume.short h3 { font-size: 13px; margin: 8px 0 2px; }
+.resume.short .r-exams { font-weight: normal; }
+.r-pts, .r-pl { margin: 2px 0; padding-left: 18px; }
+.r-pl li { margin-bottom: 3px; }
+.r-pl .r-a { color: var(--muted); }
+.r-nm { border-collapse: collapse; width: 100%; font-size: 12px; }
+.r-nm td { border-bottom: 1px solid var(--border); padding: 1px 4px; vertical-align: top; }
+.r-lines.big { height: 220px; }
+@media print {
+  .resume.short { font-size: 9.5px; line-height: 1.45; columns: 2; column-gap: 7mm; }
+  .resume.short .r-head { column-span: all; }
+  .resume.short .r-head h1 { font-size: 14px; }
+  .resume.short .r-todo { font-size: 9.5px; margin: 2px 0; columns: 3; }
+  .resume.short h2 { font-size: 11px; margin: 6px 0 3px; break-after: avoid; }
+  .resume.short h3 { font-size: 10px; margin: 4px 0 1px; }
+  .resume.short .r-u2 { break-before: auto; }
+  .resume.short .tbl td, .resume.short .tbl th { font-size: 9px; padding: 1px 3px; }
+  .resume.short .r-nm { font-size: 9px; }
+  .resume.short .r-lines.big { height: 160px; }
+  .resume.short .r-free { break-inside: avoid; }
+}
