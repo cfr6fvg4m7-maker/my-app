@@ -97,6 +97,7 @@
       </div>
       <label class="field" id="free-wrap" hidden>参加したい日<input type="date" name="free"></label>
       <div class="jo" hidden>
+        <div class="kind field"><label><input type="checkbox" name="tbd">日程はまだ決まっていない(決まったら連絡します)</label></div>
         <label class="field">練習の日にない日で来たい日<input type="text" name="other" placeholder="例: 1/16(土)の午後"></label>
         <label class="field">来られる時間・遅刻・早退<input type="text" name="come" placeholder="例: 10時ごろ着きます / 11時に帰ります"></label>
         <label class="field">来られない日・都合<input type="text" name="ng" placeholder="例: 1月は土曜が学校行事"></label>
@@ -181,7 +182,7 @@
       if (join) {
         var extra = [v('other') && 'ほかの希望日 ' + v('other'), v('come') && '時間 ' + v('come'), v('ng') && '都合 ' + v('ng'), v('note').replace(/\n/g, ' ')].filter(Boolean).join(' / ');
         return ['【入部予定 練習参加申込】' + club, '申込: 入部予定', '名前: ' + v('name'), '出身高校: ' + v('school'),
-          '希望日: ' + (picked.join('、') || 'なし'), 'ひとこと: ' + extra, '', 'よろしくお願いします!'].join('\n');
+          '希望日: ' + (picked.join('、') || (f.tbd.checked ? '未定(決まったら連絡)' : 'なし')), 'ひとこと: ' + extra, '', 'よろしくお願いします!'].join('\n');
       }
       return ['【練習体験・入部申込】' + club, '申込: ' + kind, '名前: ' + v('name'), 'フリガナ: ' + v('kana'),
         '3種所属: ' + v('team3'), '2種所属: ' + v('team2'), '出身高校: ' + v('school'), '出身中学: ' + v('jhs'),
@@ -203,8 +204,10 @@
     }
     document.getElementById('line').addEventListener('click', function () { if (f.reportValidity()) line(); });
     function needDate() {
-      if (!join || box.querySelector('input:checked') || (!ds.length && f.free.value) || (f.other.value || '').trim()) return false;
-      msg.className = 'msg err'; msg.textContent = '参加したい日を選んでください(練習の日にない日は「練習の日にない日で来たい日」に書いてください)';
+      if (!join || f.tbd.checked || box.querySelector('input:checked') || (!ds.length && f.free.value) || (f.other.value || '').trim()) return false;
+      msg.className = 'msg err'; msg.textContent = '参加したい日を選んでください。まだ決まっていないときは「日程はまだ決まっていない」にチェックしてください。';
+      msg.scrollIntoView({ block: 'center' });
+      alert(msg.textContent);
       return true;
     }
     f.addEventListener('submit', function (e) {
@@ -224,6 +227,7 @@
           btn.disabled = false; btn.textContent = 'もう一度 申し込む';
           msg.className = 'msg err';
           msg.textContent = '送れませんでした。電波のよいところでもう一度押すか、「LINEで送る」で担当者に送ってください。';
+          msg.scrollIntoView({ block: 'center' });
           document.getElementById('line').hidden = false;
         });
     });
