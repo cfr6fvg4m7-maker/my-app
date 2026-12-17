@@ -738,3 +738,23 @@ test('gas.js: 前の形の名簿シートは、部の Excel と同じ列の並�
   g.get({ key: 'kl' });
   expect(old.rows[1][8]).toBe('文教第一希望、同じ出身校: 吉村');
 });
+
+test('入部予定の人用フォーム: 日程がまだ決まっていなくても「まだ決まっていない」で送れる', async ({ page }) => {
+  await open(page, { set: { ...SET, gas: GAS, key: 'kt' } });
+  const g = fakeGas('kt');
+  g.ctx.setup();
+  await page.route(GAS + '*', async (r) => {
+    const req = r.request();
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(new URL(req.url()).searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.goto(await page.evaluate(() => window.__kanyu.joinUrl()));
+  await page.fill('[name=name]', '河原 太郎');
+  await page.fill('[name=school]', 'N高校');
+  await page.click('#submit');
+  await expect(page.locator('#send-msg')).toContainText('日程はまだ決まっていない');
+  await page.locator('label', { hasText: '日程はまだ決まっていない' }).click();
+  await page.click('#submit');
+  await expect(page.locator('#done-h')).toHaveText('送りました ✅');
+  expect(g.rows[1].join('|')).toContain('未定(決まったら連絡)');
+});
