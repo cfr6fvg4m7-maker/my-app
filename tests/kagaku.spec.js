@@ -226,3 +226,22 @@ test('まとめ問題: 最後の日に年ごと通しで解け、毎日の採点
   expect(st.past['2024-0']).toBe('ng');
   expect(errs).toEqual([]);
 });
+
+test('日ごとのレジュメ: 今日の画面から開けて、PDFファイルもある', async ({ page }) => {
+  const errs = await open(page);
+  await page.getByRole('button', { name: '📄 この日のレジュメ(印刷・PDF)' }).click();
+  const r = page.locator('.resume');
+  await expect(r.locator('h1')).toContainText('1日目 12/16');
+  await expect(r).toContainText('要点まとめ(「科学的」とは)');
+  await expect(r).toContainText('確認問題(答えは下)');
+  await expect(r).toContainText('今日の範囲の過去問と答え(42問)');
+  await expect(r).toContainText('名前: 酸化物・二元化合物');
+  await expect(page.getByRole('button', { name: '🖨️ 印刷 / PDFに保存' })).toBeVisible();
+  await page.locator('.print-bar .chip').getByText('12/21(月)').click();
+  await expect(r.locator('h1')).toContainText('総まとめノート');
+  for (const p of await page.evaluate(() => window.KAGAKU.PLAN.map((x) => x.d))) {
+    const res = await page.request.get(`/kagaku/pdf/${p}.pdf`);
+    expect(res.status(), p).toBe(200);
+  }
+  expect(errs).toEqual([]);
+});

@@ -52,7 +52,7 @@
     document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t.split(':')[0]));
     main.innerHTML = '';
     window.scrollTo(0, 0);
-    ({ today: viewToday, units: viewUnits, unit: viewUnit, quiz: viewQuiz, past: viewPast, review: viewReview, cram: viewCram, names: viewNames, drill: viewDrill })[t](...args);
+    ({ today: viewToday, units: viewUnits, unit: viewUnit, quiz: viewQuiz, past: viewPast, review: viewReview, cram: viewCram, names: viewNames, drill: viewDrill, print: viewPrint })[t](...args);
   }
   document.querySelector('.tabbar').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-tab]');
@@ -77,6 +77,9 @@
         c.insertBefore(nextCard(plan.d > t), list);
       }
       if (plan.note) list.append(el(`<p class="muted small">${plan.note}</p>`));
+      const pr = el(`<button type="button" class="btn small print-btn">📄 この日のレジュメ(印刷・PDF)</button>`);
+      pr.onclick = () => go('print', plan.d);
+      list.append(pr);
       for (const x of tasks) {
         const r = el(`<button type="button" class="unit-row task ${x.done ? 'is-done' : ''}"><span class="ic">${x.done ? '✅' : x.icon}</span><span class="t"><b>${x.label}</b><span class="muted small">${x.sub}</span></span><span class="st ${x.done ? 'done' : x.part ? 'part' : ''}">${x.prog}</span></button>`);
         r.onclick = () => runTask(x);
@@ -94,7 +97,8 @@
     const p = el(`<div class="card"><h2>試験までの予定</h2><table class="tbl plan"></table>
       <p class="muted small">各単元: ① 解説をしっかり読む → ② 理解チェック(全部正解で次へ) → ③ 基礎問題</p></div>`);
     for (const d of PLAN) {
-      p.querySelector('table').append(el(`<tr class="${d.d === t ? 'now' : ''}"><td>${dayLabel(d.d)}</td><td>${[...d.units.map((id) => unitOf(id).title), ...(d.mock || []).map((m) => m.label)].filter(Boolean).join('・') || d.note}</td></tr>`));
+      p.querySelector('table').append(el(`<tr class="${d.d === t ? 'now' : ''}"><td>${dayLabel(d.d)}</td><td>${[...d.units.map((id) => unitOf(id).title), ...(d.mock || []).map((m) => m.label)].filter(Boolean).join('・') || d.note}</td><td><button type="button" class="btn small" data-print="${d.d}">📄</button></td></tr>`));
+      p.querySelector(`[data-print="${d.d}"]`).onclick = () => go('print', d.d);
     }
     main.append(p);
     if (ngCount) {
@@ -579,6 +583,65 @@
     const h = el('<details class="card"><summary>⚖️ 消防法・毒物・劇物の表</summary></details>');
     h.append(hazTable());
     main.append(h);
+  }
+
+  // ---- 日ごとのレジュメ(授業ノート)。印刷 → 「PDFとして保存」でPDFにもできる ----
+  function viewPrint(d) {
+    const plan = PLAN.find((p) => p.d === d) || PLAN[0];
+    const i = PLAN.indexOf(plan);
+    const bar = el(`<div class="card no-print print-bar"><button class="btn small back" type="button">← 今日</button>
+      <button class="btn primary" type="button">🖨️ 印刷 / PDFに保存</button>
+      <a class="btn" href="pdf/${plan.d}.pdf" target="_blank" rel="noopener">📥 PDFファイルを開く</a>
+      <p class="muted small">iPhone: 「印刷 / PDFに保存」→ 共有ボタン →「ファイルに保存」でPDFになります。うまくいかないときは「PDFファイルを開く」。</p>
+      <div class="chips"></div></div>`);
+    const btns = bar.querySelectorAll('button');
+    btns[0].onclick = () => go('today');
+    btns[1].onclick = () => window.print();
+    PLAN.forEach((p) => { const b = el(`<button type="button" class="chip ${p === plan ? 'on' : ''}">${dayLabel(p.d)}</button>`); b.onclick = () => go('print', p.d); $('.chips', bar).append(b); });
+    main.append(bar);
+    const doc = el('<article class="resume"></article>');
+    const units = plan.units.map(unitOf);
+    const final = !units.length;
+    doc.append(el(`<header class="r-head"><div class="r-sub">教科教育法「理科I」化学 試験対策レジュメ(試験 ${dayLabel(EXAM_DATE)})</div>
+      <h1>${i + 1}日目 ${dayLabel(plan.d)} ${final ? (plan.d === EXAM_DATE ? '試験当日の朝チェック' : '総まとめノート') : units.map((u) => u.title).join('・')}</h1>
+      ${plan.note ? `<p class="r-note">${plan.note}</p>` : ''}
+      <ul class="r-todo">${dayTasks(plan).map((x) => `<li>☐ ${x.label}</li>`).join('')}</ul></header>`));
+    const sumBox = (u) => `<div class="r-sum"><b>✅ 要点まとめ(${u.title})</b><ul>${u.sum.map((s) => `<li>${fmt(s)}</li>`).join('')}</ul></div>`;
+    const namesTbl = (list, how) => `<table class="tbl names r-names"><tr><th>式</th><th>日本語 / 英語</th>${how ? '<th>名前の作り方</th>' : ''}</tr>${list.map((cp) => `<tr><td class="f">${chem(cp.f)}</td><td>${cp.ja}<br><i>${cp.en}</i></td>${how ? `<td>${cp.how ? howList(cp) : ''}</td>` : ''}</tr>`).join('')}</table>`;
+    if (!final) {
+      for (const u of units) {
+        const s = el(`<section class="r-unit"><h2>${u.icon} ${u.title}</h2><p class="r-exams">${u.exams}</p></section>`);
+        s.append(el(sumBox(u)));
+        u.lesson.forEach((l, k) => s.append(el(`<div class="r-lesson"><h3>${k + 1}. ${fmt(l.h)}</h3><div>${fmt(l.html)}</div></div>`)));
+        const qs = [...u.check, ...u.quiz];
+        s.append(el(`<div class="r-quiz"><h3>確認問題(答えは下)</h3><ol>${qs.map((q) => `<li>${fmt(q.q)}${q.c ? `<div class="r-ch">${q.c.map((c, j) => `(${'アイウエオカキク'[j]}) ${fmt(c)}`).join(' ')}</div>` : ''}</li>`).join('')}</ol>
+          <h4>答え</h4><ol class="r-ans">${qs.map((q) => `<li>${q.c ? `(${'アイウエオカキク'[q.a]}) ${fmt(q.c[q.a])}` : fmt(q.ans)}${q.why ? ` — ${fmt(q.why)}` : ''}</li>`).join('')}</ol></div>`));
+        doc.append(s);
+      }
+      const cats = (plan.drill || []).filter((c) => NAME_CATS.some((x) => x.id === c));
+      for (const c of cats) doc.append(el(`<section class="r-unit"><h2>🏷️ 名前: ${catLabel(c)}</h2>${namesTbl(drillPool(c), true)}</section>`));
+      const rng = rangeItems(plan.units);
+      if (rng.length) {
+        const s = el(`<section class="r-unit"><h2>📝 今日の範囲の過去問と答え(${rng.length}問)</h2></section>`);
+        for (const [p, it] of rng) {
+          const u = unitOf(it.unit);
+          const ans = it.list ? namesTbl(it.list.map((f) => CMP[f]).filter(Boolean)) : it.haz ? '<p>→ 下の「消防法・毒物・劇物の表」</p>' : it.ans ? fmt(it.ans) : `→ 上の「${u.title}」${(it.sec ?? 0) + 1}. ${fmt(u.lesson[it.sec ?? 0].h)}`;
+          s.append(el(`<div class="r-past"><p class="qt"><span class="r-y">${p.year}</span> ${fmt(it.q)}</p><div class="r-a"><b>答え:</b> ${ans}</div></div>`));
+        }
+        if (rng.some(([, it]) => it.haz)) { const h = el('<div><h3>消防法・毒物・劇物の表</h3></div>'); h.append(hazTable()); s.append(h); }
+        doc.append(s);
+      }
+    } else {
+      const s = el('<section class="r-unit"><h2>⚡ 全単元の要点まとめ</h2></section>');
+      for (const u of UNITS) s.append(el(sumBox(u)));
+      doc.append(s);
+      doc.append(el(`<section class="r-unit"><h2>🏷️ 化合物の名前(過去問に出たもの全部)</h2>${namesTbl(COMPOUNDS.filter((x) => !x.drillOnly))}</section>`));
+      const h = el('<section class="r-unit"><h2>⚖️ 消防法・毒物・劇物の表</h2></section>');
+      h.append(hazTable());
+      doc.append(h);
+    }
+    doc.querySelectorAll('details').forEach((x) => { x.open = true; });
+    main.append(doc);
   }
 
   window.__kagaku = { go, get state() { return S; }, reset() { S = load(); } };

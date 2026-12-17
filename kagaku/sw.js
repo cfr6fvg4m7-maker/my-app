@@ -1,6 +1,6 @@
 // 化学テスト対策を開きやすくする Service Worker(/kagaku/ の中だけ)。
 // アプリのファイルを変更したら CACHE の番号を上げる。
-const CACHE = 'kagaku-v12';
+const CACHE = 'kagaku-v13';
 const ASSETS = [
   './',
   'index.html',
