@@ -190,9 +190,9 @@ test('今日のタスク: 「次」ボタンで単元 → 名前ドリル → �
   });
   await expect(page.locator('.today-tasks .prog')).toContainText('3 / 5');
   await nextBtn.click();
-  await expect(page.locator('.rule h2')).toContainText('金属+非金属');
+  await expect(page.locator('.rule h2')).toContainText('化学式は陽性→陰性');
   await page.getByRole('button', { name: 'このルールで問題を解く ▶' }).click();
-  await expect(page.locator('.drill')).toContainText('名前ドリル(酸化物・二元化合物) 1/35');
+  await expect(page.locator('.drill')).toContainText('名前ドリル(酸化物・二元化合物(1-2)) 1/35');
   // 名前ドリルを全部採点(ルールが変わるたびにルールのカード)→ 次は今日の範囲の過去問
   const n = 35;
   for (let i = 0; i < n; i++) { await reveal(page); await page.getByRole('button', { name: '⭕ できた' }).click(); }
@@ -290,4 +290,19 @@ test('自動翻訳で化学式・英語名が書きかわらないようにし�
   // 全部の化合物にルールがある
   const miss = await page.evaluate(() => window.KAGAKU.COMPOUNDS.filter((c) => c.how && !window.KAGAKU.RULE_OF[c.f]).map((c) => c.f));
   expect(miss).toEqual([]);
+});
+
+test('名前ドリル: ゼロからでもわかるように用語の説明・やさしく言うと・元素の読み方が出る', async ({ page }) => {
+  const errs = await open(page);
+  await page.evaluate(() => window.__kagaku.go('drill', { cat: 'nibun', dir: 'f2n' }));
+  await expect(page.locator('.basics')).toContainText('化学式の読み方');
+  await expect(page.locator('.rule .easy')).toContainText('やさしく言うと');
+  await page.locator('.rule .elems summary').click();
+  await expect(page.locator('.rule .elems')).toContainText('ナトリウム sodium');
+  await page.getByRole('button', { name: 'このルールで問題を解く ▶' }).click();
+  await expect(page.locator('.drill .rule-hint')).toContainText('わからないとき');
+  // 全部のルールに「やさしく言うと」がある
+  const miss = await page.evaluate(() => Object.values(window.KAGAKU.NAME_RULES).flat().filter((r) => !r.easy).map((r) => r.id));
+  expect(miss).toEqual([]);
+  expect(errs).toEqual([]);
 });

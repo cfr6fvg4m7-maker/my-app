@@ -170,3 +170,10 @@ a.chip { text-decoration: none; display: inline-block; }
 .hint-steps { margin: 4px 0 8px; padding-left: 22px; font-size: 14px; }
 .rule-hint { background: var(--keybg); border-radius: 10px; padding: 6px 10px; margin: 8px 0; }
 .rule-hint summary { cursor: pointer; font-weight: bold; }
+
+/* ゼロからでもわかるように */
+.basics { background: var(--okbg); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 14px; }
+.basics summary, .rule-more summary, .elems summary { cursor: pointer; font-weight: bold; }
+.easy { background: var(--okbg); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.elems { margin: 6px 0; }
+.elems .tbl td { padding: 2px 8px; }

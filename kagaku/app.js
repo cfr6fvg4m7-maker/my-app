@@ -1,7 +1,7 @@
 // 化学テスト対策(kagaku/): 単元ごとに 解説 → 理解チェック → 基礎問題、過去問、復習、直前まとめ。
 // 中身は data.js(window.KAGAKU)。記録は localStorage 'kagaku' のこの端末の中だけ。
 (() => {
-  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE, NAME_CATS, NAME_GUIDE, NAME_RULES, RULE_OF, YT, YT_UNIT } = window.KAGAKU;
+  const { UNITS, COMPOUNDS, CMP, HAZ, PAST, PLAN, EXAM_DATE, NAME_CATS, NAME_GUIDE, NAME_RULES, RULE_OF, NAME_BASICS, ELEM, YT, YT_UNIT } = window.KAGAKU;
   const KEY = 'kagaku';
   const $ = (s, el = document) => el.querySelector(s);
   const main = $('#main');
@@ -550,6 +550,12 @@
     }
     main.append(t);
   }
+  // 化学式に出てくる元素の読み方(日本語・英語)
+  function elemTable(fs) {
+    const set = [...new Set(fs.flatMap((f) => f.match(/[A-Z][a-z]?/g) || []))].filter((e) => ELEM[e]);
+    if (!set.length) return '';
+    return `<details class="elems small"><summary>🔤 出てくる元素の読み方</summary><table class="tbl">${set.map((e) => `<tr><td class="f">${e}</td><td>${ELEM[e]}</td></tr>`).join('')}</table></details>`;
+  }
   function viewDrill(opt) {
     const pool0 = drillPool(opt.cat);
     const fresh = pool0.filter((cp) => !S.name[cp.f]);
@@ -584,7 +590,11 @@
         const n = items.filter((x) => RULE_OF[x.f] === r).length;
         const rs = NAME_RULES[r.cat];
         const rc = el(`<div class="card rule"><p class="muted small">名前ドリル(${label}) — 次の ${n} 問で使うルール(${NAME_CATS.find((c) => c.id === r.cat).label} ${rs.indexOf(r) + 1}/${rs.length})</p>
-          <h2>📘 ${r.title}</h2><div class="rule-point">${fmt(r.point)}</div>
+          ${seen.size === 0 ? `<details class="basics" open><summary>🔰 はじめての人へ: まずこれだけ(用語の説明)</summary>${fmt(NAME_BASICS)}</details>` : ''}
+          <h2>📘 ${r.title}</h2>
+          ${r.easy ? `<div class="easy"><b>🔰 やさしく言うと</b><br>${fmt(r.easy)}</div>` : ''}
+          <details class="rule-more"><summary class="small">くわしいルール</summary><div class="rule-point">${fmt(r.point)}</div></details>
+          ${elemTable([r.ex.f, ...r.list])}
           <p class="small"><b>考える順番</b></p><ol class="hint-steps">${r.steps.map((s) => `<li>${fmt(s)}</li>`).join('')}</ol>
           <div class="model"><p class="small"><b>例題</b></p><p class="drill-f">${chem(r.ex.f)}</p><ol class="how-steps">${r.ex.steps.map((s) => `<li>${fmt(s)}</li>`).join('')}</ol></div>
           <button class="btn primary" type="button">このルールで問題を解く ▶</button></div>`);
@@ -593,7 +603,7 @@
         return;
       }
       const q = opt.dir === 'n2f' ? `<p class="qt">${cp.ja.split(' / ')[0]}</p><p class="muted small">${cp.en.split(' / ')[0]}</p><p class="muted small">→ 化学式は?</p>` : `<p class="drill-f">${chem(cp.f)}</p><p class="muted small">→ 日本語の名前と英語の名前は?</p>`;
-      const hint = r ? `<details class="rule-hint" open><summary class="small">📘 ルール: ${r.title}(この順番で考える)</summary><ol class="hint-steps">${r.steps.map((s) => `<li>${fmt(s)}</li>`).join('')}</ol></details>` : '';
+      const hint = r ? `<details class="rule-hint" open><summary class="small">📘 ルール: ${r.title}(この順番で考える)</summary><ol class="hint-steps">${r.steps.map((s) => `<li>${fmt(s)}</li>`).join('')}</ol>${r.easy ? `<details class="small"><summary>🔰 わからないとき</summary><p>${fmt(r.easy)}</p>${elemTable([cp.f])}</details>` : ''}</details>` : '';
       const c = el(`<div class="card quiz drill"><p class="muted small">名前ドリル(${label}) ${k + 1}/${items.length}</p>${q}${hint}<div class="fb"></div></div>`);
       const fb = $('.fb', c);
       const b = el('<button class="btn primary" type="button">答えを見る</button>');
