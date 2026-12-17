@@ -10,8 +10,8 @@
   // read: {単元: 読み終えた解説の数}, checked: {単元: true}, res: {問題id: 'ok'|'ng'}, past: {過去問id: 'ok'|'ng'}, name: {化学式: 'ok'|'ng'}
   let S = load();
   function load() {
-    try { return Object.assign({ read: {}, checked: {}, res: {}, past: {}, name: {}, mock: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
-    catch { return { read: {}, checked: {}, res: {}, past: {}, name: {}, mock: {} }; }
+    try { return Object.assign({ read: {}, checked: {}, res: {}, past: {}, name: {}, mock: {}, memo: {} }, JSON.parse(localStorage.getItem(KEY) || '{}')); }
+    catch { return { read: {}, checked: {}, res: {}, past: {}, name: {}, mock: {}, memo: {} }; }
   }
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
@@ -193,6 +193,20 @@
     main.append(namesCard(), c);
   }
 
+  // ---- メモ(解説の見出しごと。打つとすぐ保存) ----
+  function memoBox(uid, i) {
+    const k = `${uid}-${i}`;
+    const w = el(`<div class="memo"><label class="small"><b>✏️ メモ</b> <span class="muted">(授業を聞きながら・解説を読みながら。自動で保存)</span></label><textarea rows="3" placeholder="先生が言ったこと、大事そうなこと、わからなかったこと…"></textarea><span class="memo-st muted small"></span></div>`);
+    const ta = $('textarea', w), st = $('.memo-st', w);
+    ta.value = S.memo[k] || '';
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.max(ta.scrollHeight, 72) + 'px'; };
+    let tm;
+    ta.oninput = () => { fit(); if (ta.value.trim()) S.memo[k] = ta.value; else delete S.memo[k]; save(); st.textContent = '保存しました'; clearTimeout(tm); tm = setTimeout(() => (st.textContent = ''), 1200); };
+    requestAnimationFrame(fit);
+    return w;
+  }
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
   // ---- 単元: 解説 → 理解チェック → 基礎問題 ----
   function viewUnit(id, openSec) {
     const u = unitOf(id);
@@ -207,6 +221,8 @@
     main.append(lesson);
     if (YT_UNIT[u.id]) { const y = el('<div class="card"></div>'); y.append(ytBox(YT_UNIT[u.id]), el('<p class="muted small">YouTubeの検索結果が開きます。短めの動画を1本見てから解説に戻ると分かりやすいです。</p>')); main.append(y); }
     main.append(chk, go3);
+    const ms = u.lesson.map((s, i) => [s, S.memo[`${u.id}-${i}`]]).filter(([, m]) => m);
+    if (ms.length) main.append(el(`<details class="card"><summary>✏️ この単元のメモ(${ms.length})</summary>${ms.map(([s, m], ) => `<p class="small"><b>${s.h}</b><br>${esc(m).replace(/\n/g, '<br>')}</p>`).join('')}</details>`));
 
     function paint() {
       const read = S.read[u.id] || 0;
@@ -220,6 +236,7 @@
         if (i > read) return;
         const d = el(`<details class="card sec" data-i="${i}"><summary>${i + 1}. ${sec.h}</summary><div class="body">${fmt(sec.html)}</div></details>`);
         d.open = !all || i === openSec;
+        $('.body', d).append(memoBox(u.id, i));
         if (i === read && !all) {
           const b = el(`<button class="btn primary next" type="button">${i + 1 < u.lesson.length ? '理解した → 次の説明へ' : '理解した → 理解チェックへ'}</button>`);
           b.onclick = () => { S.read[u.id] = i + 1; save(); paint(); const n = lesson.querySelector(`[data-i="${i + 1}"]`); (n || chk).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -612,7 +629,7 @@
       for (const u of units) {
         const s = el(`<section class="r-unit"><h2>${u.icon} ${u.title}</h2><p class="r-exams">${u.exams}</p></section>`);
         s.append(el(sumBox(u)));
-        u.lesson.forEach((l, k) => s.append(el(`<div class="r-lesson"><h3>${k + 1}. ${fmt(l.h)}</h3><div>${fmt(l.html)}</div></div>`)));
+        u.lesson.forEach((l, k) => { const m = S.memo[`${u.id}-${k}`]; s.append(el(`<div class="r-lesson"><h3>${k + 1}. ${fmt(l.h)}</h3><div>${fmt(l.html)}</div><div class="r-memo"><b>✏️ メモ</b>${m ? `<div class="r-mine">${esc(m).replace(/\n/g, '<br>')}</div>` : ''}<div class="r-lines"></div></div></div>`)); });
         const qs = [...u.check, ...u.quiz];
         s.append(el(`<div class="r-quiz"><h3>確認問題(答えは下)</h3><ol>${qs.map((q) => `<li>${fmt(q.q)}${q.c ? `<div class="r-ch">${q.c.map((c, j) => `(${'アイウエオカキク'[j]}) ${fmt(c)}`).join(' ')}</div>` : ''}</li>`).join('')}</ol>
           <h4>答え</h4><ol class="r-ans">${qs.map((q) => `<li>${q.c ? `(${'アイウエオカキク'[q.a]}) ${fmt(q.c[q.a])}` : fmt(q.ans)}${q.why ? ` — ${fmt(q.why)}` : ''}</li>`).join('')}</ol></div>`));
