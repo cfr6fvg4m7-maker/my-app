@@ -1,6 +1,6 @@
 // 勧誘ノートの申込を受け取る Google Apps Script(Googleスプレッドシートの「拡張機能 → Apps Script」に貼り付けて使う)。
-// - 申込ページから届いた申込を「名簿」シートに、部の名簿と同じ形(氏名・ふりがな・出身チーム・ポジション・志望学部・合否・
-//   出身校が同じ部員・備考)だけで1行ずつ足す。「ファイル → ダウンロード → Microsoft Excel」でExcelにできる
+// - 申込ページから届いた申込を「名簿」シートに、部の名簿と同じ形(氏名・ふりがな・合否・入部意思・志望学部・出身チーム・
+//   ポジション・備考)だけで1行ずつ足す。「ファイル → ダウンロード → Microsoft Excel」でExcelにできる
 // - 「部員」シートに部員の出身校を書いておくと、「出身校が同じ部員」を自動で入れる
 // - 「申込」シートには届いた文章をそのまま残し、勧誘ノート(合言葉 KEY を知っているアプリ)にだけ渡す
 // - 勧誘ノートの中身(名簿・練習日など)を隠しシート「アプリ」に置き、パソコンとスマホで同じにする
@@ -12,8 +12,11 @@ const ROSTER = '名簿';
 const MEMBERS = '部員';
 const COLS = ['申込', '名前', 'フリガナ', '3種所属', '2種所属', '出身高校', '出身中学', '身長', '体重', '希望ポジション', '緊急連絡先', '希望学部', '入試方法', '希望日', 'ひとこと'];
 // 名簿: 部の名簿と同じ列だけ(身長・体重・緊急連絡先などは「申込」シートにある)
-const MAIN = ['', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考'];
+const MAIN = ['', '氏名', 'ふりがな', '合否', '入部意思', '志望学部', '出身チーム', 'ポジション', '備考'];
+const C = {}; MAIN.forEach((m, i) => { if (m) C[m] = i; }); // 列の場所(0から)
+const WIDTHS = [40, 120, 170, 110, 110, 175, 155, 75, 300];
 const FACULTY_COLORS = [['教育', '#e4d7f5'], ['経営', '#dde8f6'], ['国際', '#fde9c8'], ['人間科学', '#e2efda']];
+const PINK = '#fde4f2';
 
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -42,22 +45,56 @@ function roster_() {
   if (!sh) {
     sh = ss.insertSheet(ROSTER, 0);
     sh.appendRow(MAIN);
-    sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, MAIN.length).setFontWeight('bold').setHorizontalAlignment('center');
-    [30, 110, 150, 170, 100, 170, 80, 140, 260].forEach((w, i) => sh.setColumnWidth(i + 1, w));
-    setRules_(sh);
+    look_(sh);
+  } else if (sh.getLastRow() > 0) {
+    const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), MAIN.length)).getValues()[0].map((v) => String(v || '').trim());
+    if (head.indexOf('氏名') >= 0 && MAIN.some((m, i) => i > 0 && head[i] !== m)) relayout_(sh, head);
   }
   return sh;
 }
-// 志望学部の色・合格の赤字・合格の行をピンクに(あとから足した行にも効く)
+// 前の形(出身チーム・ポジション・志望学部・合否・出身校が同じ部員…の順)の名簿を、今の形の列の並びに直す。
+// 直す前のものは「名簿(前の形)」として残す。「出身校が同じ部員」は備考の後ろに「同じ出身校: …」で入れる
+function relayout_(sh, head) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const copy = sh.copyTo(ss);
+  try { copy.setName('名簿(前の形)'); } catch (e) { copy.setName('名簿(前の形) ' + new Date().getTime()); }
+  const rows = sh.getDataRange().getValues();
+  const extra = head.map((h, i) => i).filter((i) => i > 0 && head[i] && MAIN.indexOf(head[i]) < 0 && head[i] !== '出身校が同じ部員');
+  const same = head.indexOf('出身校が同じ部員');
+  const out = rows.map((r, n) => {
+    if (n === 0) return MAIN.concat(extra.map((i) => head[i]));
+    const row = MAIN.map((m, k) => (k === 0 ? r[0] : head.indexOf(m) >= 0 ? r[head.indexOf(m)] : ''));
+    if (same >= 0 && String(r[same] || '').trim()) row[C['備考']] = [String(row[C['備考']] || ''), '同じ出身校: ' + String(r[same]).trim()].filter(String).join('、');
+    return row.concat(extra.map((i) => r[i]));
+  });
+  sh.clear();
+  sh.getRange(1, 1, out.length, out[0].length).setValues(out);
+  look_(sh);
+  const bs = ss.getSheetByName(EXCEL_BASE);
+  if (bs) bs.clear(); // 列が変わったので、Excel との前回の内容は使わない
+}
+// 見出し・列の幅・線・色(部の Excel の名簿と同じ見た目)
+function look_(sh) {
+  const n = Math.max(sh.getLastRow(), 1);
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, MAIN.length).setFontWeight('bold').setHorizontalAlignment('center');
+  WIDTHS.forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  sh.getRange(1, 1, n, MAIN.length).setBorder(true, true, true, true, true, true);
+  sh.getRange(2, 1, n, 1).setHorizontalAlignment('right').setFontWeight('bold');
+  setRules_(sh);
+}
+// 合格の行をピンク・合否を赤の太字・志望学部を学部の色に(あとから足した行にも効く)
 function setRules_(sh) {
   const rows = sh.getMaxRows();
-  const fac = sh.getRange(2, 6, rows, 1), res = sh.getRange(2, 7, rows, 1), line = sh.getRange(2, 1, rows, MAIN.length);
+  const col = (k) => String.fromCharCode(65 + k);
+  const res = sh.getRange(2, C['合否'] + 1, rows, 1), fac = sh.getRange(2, C['志望学部'] + 1, rows, 1), line = sh.getRange(2, 1, rows, MAIN.length);
+  const pass = '=AND(ISNUMBER(SEARCH("合格",$' + col(C['合否']) + '2)),ISERROR(SEARCH("不合格",$' + col(C['合否']) + '2)))';
   const rule = () => SpreadsheetApp.newConditionalFormatRule();
-  const rules = FACULTY_COLORS.map(([w, c]) => rule().whenTextContains(w).setBackground(c).setRanges([fac]).build());
-  rules.push(rule().whenTextEqualTo('不合格').setFontColor('#000000').setRanges([res]).build());
-  rules.push(rule().whenTextContains('合格').setFontColor('#e00000').setBold(true).setRanges([res]).build());
-  rules.push(rule().whenFormulaSatisfied('=OR($G2="合格",$G2="ほぼ合格")').setBackground('#fde4f2').setRanges([line]).build());
+  // 先にあるものが強い: 合否のマス → 合格の行 → 志望学部の色
+  const rules = [
+    rule().whenFormulaSatisfied(pass).setFontColor('#e00000').setBold(true).setBackground(PINK).setRanges([res]).build(),
+    rule().whenFormulaSatisfied(pass).setBackground(PINK).setRanges([line]).build(),
+  ].concat(FACULTY_COLORS.map(([w, c]) => rule().whenTextContains(w).setBackground(c).setRanges([fac]).build()));
   sh.setConditionalFormatRules(rules);
 }
 function out_(o) {
@@ -100,16 +137,18 @@ function addRoster_(f) {
     const i = names.findIndex((r, k) => k > 0 && key_(r[0]) === key_(f['名前']));
     if (i > 0) {
       const add = [shortDates_(f['希望日']), f['ひとこと']].filter(String).join('、');
-      if (add) { const c = sh.getRange(i + 1, 9); const old = String(c.getValues()[0][0] || ''); c.setValue(safe_(old ? old + '、' + add : add)); }
+      if (add) { const c = sh.getRange(i + 1, C['備考'] + 1); const old = String(c.getValues()[0][0] || ''); c.setValue(safe_(old ? old + '、' + add : add)); }
       return;
     }
   }
   const r = sh.getLastRow() + 1;
   const pos = f['希望ポジション'].replace(/・/g, ', ');
   const route = f['入試方法'] && f['入試方法'] !== '未定' ? f['入試方法'] : '';
-  const note = [route, f['3種所属'] ? (/U-?15|ジュニアユース|中学/i.test(f['3種所属']) ? '' : 'U-15 ') + f['3種所属'] : '', shortDates_(f['希望日']), f['ひとこと']].filter(String).join('、');
-  const main = [r - 1, f['名前'], f['フリガナ'], f['2種所属'] || f['出身高校'], pos, f['希望学部'], '',
-    sameMembers_(f['出身高校'], f['出身中学'], f['3種所属']), note];
+  const same = sameMembers_(f['出身高校'], f['出身中学'], f['3種所属']);
+  const note = [route, f['3種所属'] ? (/U-?15|ジュニアユース|中学/i.test(f['3種所属']) ? '' : 'U-15 ') + f['3種所属'] : '', shortDates_(f['希望日']), f['ひとこと'], same && '同じ出身校: ' + same].filter(String).join('、');
+  const main = MAIN.map(() => '');
+  main[0] = nextNo_(sh); main[C['氏名']] = f['名前']; main[C['ふりがな']] = f['フリガナ']; main[C['志望学部']] = f['希望学部'];
+  main[C['出身チーム']] = f['2種所属'] || f['出身高校']; main[C['ポジション']] = pos; main[C['備考']] = note;
   sh.appendRow(main.map(safe_));
   sh.getRange(r, 1, 1, MAIN.length).setBorder(true, true, true, true, true, true);
   sh.getRange(r, 1).setHorizontalAlignment('center');
@@ -156,12 +195,17 @@ function doGet(e) {
 }
 // 名簿シートの人と合否(アプリに合否・入部確定を出し、名簿にだけいる人もアプリに入れる)
 function rosterRows_() {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROSTER);
-  if (!sh) return [];
-  return sh.getDataRange().getDisplayValues().slice(1).map((r) => ({
-    name: String(r[1] || '').trim(), kana: String(r[2] || '').trim(), team: String(r[3] || '').trim(), pos: String(r[4] || '').trim(),
-    faculty: String(r[5] || '').trim(), result: String(r[6] || '').trim(), note: String(r[8] || '').trim(),
+  if (!SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROSTER)) return [];
+  const g = (r, m) => String(r[C[m]] || '').trim();
+  return roster_().getDataRange().getDisplayValues().slice(1).map((r) => ({
+    name: g(r, '氏名'), kana: g(r, 'ふりがな'), team: g(r, '出身チーム'), pos: g(r, 'ポジション'),
+    faculty: g(r, '志望学部'), result: g(r, '合否'), note: g(r, '備考'),
   })).filter((x) => x.name);
+}
+// 次の番号(A列の一番大きい番号 + 1)
+function nextNo_(sh) {
+  const v = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => Number(r[0]) || 0) : [];
+  return Math.max(0, ...v) + 1;
 }
 
 // Excel のマクロ(excel.bas)から: Excel の名簿と「名簿」シートを同じにする(合言葉が合うときだけ)
@@ -200,7 +244,7 @@ function rosterPut_(raw) {
     rows.slice(h + 1).forEach((r, n) => {
       if (!Array.isArray(r) || !clean(r[ni])) return;
       const i = have.findIndex((x, k) => k > 0 && key_(x[1]) === key_(r[ni]));
-      const row = i > 0 ? have[i].slice(0, MAIN.length) : [have.length];
+      const row = i > 0 ? have[i].slice(0, MAIN.length) : [nextNo_(sh)];
       while (row.length < MAIN.length) row.push('');
       const b = base[key_(r[ni])];
       let diff = false;
@@ -288,8 +332,8 @@ function rosterCsv_() {
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('勧誘')
     .addItem('名簿・部員シートを作る(これまでの申込も名簿に入れる)', 'setup')
-    .addItem('出身校が同じ部員を入れる(空いているところだけ)', 'fillSameMembers')
-    .addItem('名簿の番号・線・色を整える', 'tidyRoster')
+    .addItem('出身校が同じ部員を備考に入れる(まだの人だけ)', 'fillSameMembers')
+    .addItem('名簿を整える(合格の人を上に・番号・線・色)', 'tidyRoster')
     .addToUi();
 }
 function setup() {
@@ -315,7 +359,7 @@ function copyApplies() {
   props.setProperty('copied', String(last));
   return count;
 }
-// 名簿の「出身校が同じ部員」が空の行に入れる(「出身チーム」を出身校・チームとして探す)
+// 備考に「同じ出身校: …」がまだない人に入れる(「出身チーム」を出身校・チームとして探す)
 function fillSameMembers() {
   const sh = roster_();
   const n = sh.getLastRow() - 1;
@@ -323,19 +367,24 @@ function fillSameMembers() {
   const rows = sh.getRange(2, 1, n, MAIN.length).getValues();
   let count = 0;
   rows.forEach((r, i) => {
-    if (!String(r[1] || '').trim() || String(r[7] || '').trim()) return;
-    const v = sameMembers_(r[3], '', '');
-    if (v) { sh.getRange(i + 2, 8).setValue(v); count++; }
+    const note = String(r[C['備考']] || '');
+    if (!String(r[C['氏名']] || '').trim() || /同じ出身校/.test(note)) return;
+    const v = sameMembers_(r[C['出身チーム']], '', '');
+    if (v) { sh.getRange(i + 2, C['備考'] + 1).setValue([note, '同じ出身校: ' + v].filter(String).join('、')); count++; }
   });
   return count;
 }
+// 合格の人を上に(それぞれの中は今の順のまま)、番号がない人に番号、線と色を付け直す
 function tidyRoster() {
   const sh = roster_();
   const n = sh.getLastRow() - 1;
   if (n < 1) return;
-  const nums = [];
-  for (let i = 1; i <= n; i++) nums.push([i]);
-  sh.getRange(2, 1, n, 1).setValues(nums).setHorizontalAlignment('center');
-  sh.getRange(1, 1, n + 1, MAIN.length).setBorder(true, true, true, true, true, true);
-  setRules_(sh);
+  const w = Math.max(sh.getLastColumn(), MAIN.length);
+  const rows = sh.getRange(2, 1, n, w).getValues();
+  const pass = (r) => /合格/.test(String(r[C['合否']])) && !/不合格/.test(String(r[C['合否']]));
+  const sorted = rows.filter(pass).concat(rows.filter((r) => !pass(r)));
+  let no = Math.max(0, ...rows.map((r) => Number(r[0]) || 0));
+  sorted.forEach((r) => { if (String(r[C['氏名']] || '').trim() && !(Number(r[0]) > 0)) r[0] = ++no; });
+  sh.getRange(2, 1, n, w).setValues(sorted);
+  look_(sh);
 }

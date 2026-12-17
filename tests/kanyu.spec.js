@@ -204,6 +204,7 @@ function fakeGas(key) {
       if (k === 'appendRow') return (r) => rows.push(r);
       if (k === 'clear') return () => { rows.length = 0; };
       if (k === 'getLastRow') return () => rows.length;
+      if (k === 'getLastColumn') return () => Math.max(0, ...rows.map((r) => r.length));
       if (k === 'getMaxRows') return () => 1000;
       if (k === 'getRange') return range;
       if (k === 'getDataRange') return () => ({ getValues: () => rows.map((r) => r.slice()), getDisplayValues: () => rows.map((r) => r.map((v) => String(v ?? ''))) });
@@ -256,18 +257,20 @@ test('gas.js: 名簿シートに部の名簿の形で足し、出身校が同じ
     '緊急連絡先: 母 090', '希望学部: 経営学部 経営学科', '入試方法: 公募型推薦', '希望日: 2026/12/19(土) 9:00、2026/12/26(土) 9:00', 'ひとこと: よろしく'].join('\n');
   expect(g.post(text).ok).toBe(true);
   const ro = g.sheets['名簿'].rows;
-  expect(ro[0]).toEqual(['', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考']);
-  expect(ro[1]).toEqual([1, '窪田 颯輔', 'くぼた そうすけ', '大宮東高校', 'MF, ST', '経営学部 経営学科', '',
-    '吉村、石塚、名和(U-15)、森田(中学校)', '公募型推薦、浦和レッズ U-15、12/19・12/26参加希望、よろしく']);
+  expect(ro[0]).toEqual(['', '氏名', 'ふりがな', '合否', '入部意思', '志望学部', '出身チーム', 'ポジション', '備考']);
+  expect(ro[1]).toEqual([1, '窪田 颯輔', 'くぼた そうすけ', '', '', '経営学部 経営学科', '大宮東高校', 'MF, ST',
+    '公募型推薦、浦和レッズ U-15、12/19・12/26参加希望、よろしく、同じ出身校: 吉村、石塚、名和(U-15)、森田(中学校)']);
   expect(g.rows[1]).toContain('母 090'); // 細かい内容は「申込」シートに
 
   // 手で貼り付けた行(出身チームだけ)にも、空いているところだけ入れる
-  ro.push([2, '手入力', '', '大宮東高校', '', '', '', '', ''], [3, '書いてある', '', '大宮東高校', '', '', '', '自分で書いた', '']);
+  ro.push([2, '手入力', '', '', '', '', '大宮東高校', '', 'メモ'], [3, '書いてある', '', '', '', '', '大宮東高校', '', '同じ出身校: 自分で書いた']);
   expect(g.ctx.fillSameMembers()).toBe(1);
-  expect(ro[2][7]).toBe('吉村、石塚');
-  expect(ro[3][7]).toBe('自分で書いた');
+  expect(ro[2][8]).toBe('メモ、同じ出身校: 吉村、石塚');
+  expect(ro[3][8]).toBe('同じ出身校: 自分で書いた');
+  // 整える: 合格の人を上に(番号はそのまま)、番号のない人に番号
+  ro[3][3] = '合格'; ro.push(['', '番号なし', '', '不合格', '', '', '', '', '']);
   g.ctx.tidyRoster();
-  expect(ro.slice(1).map((r) => r[0])).toEqual([1, 2, 3]);
+  expect(ro.slice(1).map((r) => [r[0], r[1]])).toEqual([[3, '書いてある'], [1, '窪田 颯輔'], [2, '手入力'], [4, '番号なし']]);
 });
 
 test('gas.js: Excel用に名簿をCSVで渡す(合言葉が合うときだけ)', () => {
@@ -278,8 +281,8 @@ test('gas.js: Excel用に名簿をCSVで渡す(合言葉が合うときだけ)',
   const r = g.raw({ key: 's', format: 'csv' });
   expect(r.mime).toBe('csv');
   const lines = r.body.split('\r\n');
-  expect(lines[0]).toBe('\ufeffNo.,氏名,ふりがな,出身チーム,ポジション,志望学部,合否,出身校が同じ部員,備考');
-  expect(lines[1]).toBe('1,山本 大地,ヤマモト ダイチ,\'=C高校,,,,,"12/19参加希望、寮は""ありますか"", 遠いです"');
+  expect(lines[0]).toBe('\ufeffNo.,氏名,ふりがな,合否,入部意思,志望学部,出身チーム,ポジション,備考');
+  expect(lines[1]).toBe('1,山本 大地,ヤマモト ダイチ,,,,\'=C高校,,"12/19参加希望、寮は""ありますか"", 遠いです"');
   expect(lines).toHaveLength(2);
 });
 
@@ -486,9 +489,9 @@ test('名簿シートの合否・入部確定がアプリに出る(名簿にだ�
   const g = fakeGas('kr');
   g.post(APPLY); // 山本 大地 → 申込シートと名簿シートに入る
   const ro = g.sheets['名簿'].rows;
-  ro[1][6] = '合格';
-  ro.push([2, '写真 花子', 'しゃしん はなこ', 'D高校', 'GK', '教育学部', '入部確定', '', '一般']);
-  ro.push([3, '不合 次郎', '', 'E高校', 'FW', '', '不合格', '', '']);
+  ro[1][3] = '合格';
+  ro.push([2, '写真 花子', 'しゃしん はなこ', '入部確定', '', '教育学部', 'D高校', 'GK', '一般']);
+  ro.push([3, '不合 次郎', '', '不合格', '', '', 'E高校', 'FW', '']);
   expect(g.get({ key: 'kr' }).roster.map((r) => r.name)).toEqual(['山本 大地', '写真 花子', '不合 次郎']);
   await open(page, { set: { ...SET, gas: GAS, key: 'kr' } });
   await page.route(GAS + '*', async (r) => {
@@ -508,7 +511,7 @@ test('名簿シートの合否・入部確定がアプリに出る(名簿にだ�
   await expect(page.locator('#list .badge.res.pass')).toHaveCount(1);
 
   // 合否を変えたら、次に受け取るときに変わる。変わらなければ何もしない
-  ro[1][6] = 'ほぼ合格';
+  ro[1][3] = 'ほぼ合格';
   await page.click('.tabbar [data-tab="home"]');
   await page.click('#btn-recv');
   await expect(page.locator('#toast')).toContainText('合否の変更 1件');
@@ -593,7 +596,7 @@ test('入部予定の人用フォーム: 名前・高校・参加したい日だ
   });
   const g = fakeGas('k9');
   g.ctx.setup();
-  g.sheets['名簿'].appendRow([1, '濱田 空輝', 'はまだ そら', 'A高校', 'MF', '', '入部', '', 'スポーツ推薦']);
+  g.sheets['名簿'].appendRow([1, '濱田 空輝', 'はまだ そら', '入部', '', '', 'A高校', 'MF', 'スポーツ推薦']);
   await page.route(GAS + '*', async (r) => {
     const req = r.request();
     const u = new URL(req.url());
@@ -632,8 +635,8 @@ test('入部予定の人用フォーム: 名前・高校・参加したい日だ
 test('Excel → スプレッドシート: マクロに URL と合言葉が入り、送ると同じ氏名は書き換え・新しい人は足す', async ({ page }) => {
   const g = fakeGas('kx');
   g.ctx.setup();
-  g.sheets['名簿'].appendRow([1, '濱田 空輝', 'はまだ そら', 'A高校', 'MF', '', '', '', 'メモ']);
-  g.sheets['名簿'].appendRow([2, '申込だけの人', '', 'B高校', '', '', '', '', '']);
+  g.sheets['名簿'].appendRow([1, '濱田 空輝', 'はまだ そら', '', '', '', 'A高校', 'MF', 'メモ']);
+  g.sheets['名簿'].appendRow([2, '申込だけの人', '', '', '', '', 'B高校', '', '']);
   const send = (roster, key = 'kx') => g.post(JSON.stringify({ key, roster }));
   expect(send([['x']], 'ng')).toEqual({ ok: false, error: 'key' });
   expect(send([['No.', 'なまえ']])).toEqual({ ok: false, error: 'head' });
@@ -647,9 +650,9 @@ test('Excel → スプレッドシート: マクロに URL と合言葉が入り
   expect(res).toEqual({ ok: true, updated: 1, added: 1 });
   const r = g.sheets['名簿'].rows;
   expect(r).toHaveLength(4);
-  expect(r[1].slice(1, 7)).toEqual(['濱田　空輝', 'はまだ そら', 'A高校', 'FW', '経営学部', '合格']);
+  expect(r[1].slice(1, 9)).toEqual(['濱田　空輝', 'はまだ そら', '合格', '', '経営学部', 'A高校', 'FW', 'メモ']);
   expect(r[2][1]).toBe('申込だけの人'); // 消さない
-  expect(r[3]).toEqual([3, '新しい 人', 'あたらしい ひと', 'C高校', 'GK', '', '', '', "'=1+1"]);
+  expect(r[3]).toEqual([3, '新しい 人', 'あたらしい ひと', '', '', '', 'C高校', 'GK', "'=1+1"]);
   expect(send(r.map((x) => x.map(String)))).toMatchObject({ ok: true, updated: 0, added: 0 }); // 2回送っても増えない
   // 申込の文章や同期とは混ざらない
   expect(g.post(JSON.stringify({ key: 'kx', rev: 0, data: { people: [] } }))).toMatchObject({ ok: true, rev: 1 });
@@ -669,7 +672,7 @@ test('Excel ⇄ スプレッドシート(v2): Excelで変えたところはExcel
   const g = fakeGas('kv');
   g.ctx.setup();
   const R = g.sheets['名簿'];
-  R.appendRow([1, '阿久根 修之介', 'あくね', '茂原北陵高校', 'MF', '経営学部', '合格', '', '文教第一希望']);
+  R.appendRow([1, '阿久根 修之介', 'あくね', '合格', '', '経営学部', '茂原北陵高校', 'MF', '文教第一希望']);
   const sync = (roster) => g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'kv', v: 2, roster }) } }).body;
   // Excel の並び: 氏名・ふりがな・合否・入部意思・志望学部・出身チーム・ポジション・備考(A列は番号)
   const HEAD = ['', '氏名', 'ふりがな', '合否', '入部意思', '志望学部', '出身チーム', 'ポジション', '備考'];
@@ -692,28 +695,46 @@ test('Excel ⇄ スプレッドシート(v2): Excelで変えたところはExcel
     return lines[0];
   };
   let res = sync(X);
-  expect(res.split('\n')[1]).toBe('1\t2\t6\t7\t5\t3\t-1\t8'); // 名簿シートの列 → Excel の列
+  expect(res.split('\n')[1]).toBe('1\t2\t3\t4\t5\t6\t7\t8'); // 名簿シートの列 → Excel の列(同じ並び)
   expect(apply(X, res)).toBe('OK\t1\t1');
   expect(R.rows.map((r) => r[1])).toEqual(['氏名', '阿久根　修之介', '高橋 龍之介']);
 
   // スプレッドシート側: 新しい申込が届き、阿久根の合否が変わる / Excel 側: 高橋の備考を書く
   g.post('【練習体験・入部申込】A部\n申込: 練習体験\n名前: 山本 大地\nフリガナ: やまもと だいち\n出身高校: C高校\n希望日: 2026/12/19(土) 9:00\nひとこと: よろしく');
-  R.rows[1][6] = '入部確定';
+  R.rows[1][3] = '入部確定';
   X[2][8] = '指定校推薦';
   res = sync(X);
   apply(X, res);
   expect(X[1][3]).toBe('入部確定'); // Excel で変えていない → スプレッドシートの内容
-  expect(X[1][4]).toBe('有'); // スプレッドシートにない列はそのまま
+  expect(X[1][4]).toBe('有'); // 入部意思も同じになる
+  expect(R.rows[1][4]).toBe('有');
   expect(R.rows[2][8]).toBe('指定校推薦'); // Excel で変えた → スプレッドシートへ
   expect(X[3].slice(1, 9)).toEqual(['山本 大地', 'やまもと だいち', '', '', '', 'C高校', '', '12/19参加希望、よろしく']); // 新しい申込が Excel に
   // 両方で同じ人の同じところを変えたら、Excel で変えたほうにする
-  R.rows[2][6] = '不合格'; X[2][3] = 'ほぼ合格';
+  R.rows[2][3] = '不合格'; X[2][3] = 'ほぼ合格';
   apply(X, sync(X));
-  expect(R.rows[2][6]).toBe('ほぼ合格');
+  expect(R.rows[2][3]).toBe('ほぼ合格');
   expect(X[2][3]).toBe('ほぼ合格');
   // もう一度やっても何も変わらない
   expect(sync(X).split('\n')[0]).toBe('OK\t0\t0');
   expect(X).toHaveLength(4);
   // 合言葉が違うとき
   expect(g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'x', v: 2, roster: X }) } }).body).toBe('NG\tkey');
+});
+
+test('gas.js: 前の形の名簿シートは、部の Excel と同じ列の並びに直す(前のものは残す)', () => {
+  const g = fakeGas('kl');
+  const ss = g.ctx.SpreadsheetApp.getActiveSpreadsheet();
+  const old = ss.insertSheet('名簿');
+  old.appendRow(['', '氏名', 'ふりがな', '出身チーム', 'ポジション', '志望学部', '合否', '出身校が同じ部員', '備考', '自分で足した列']);
+  old.appendRow([1, '阿久根 修之介', 'あくね', '茂原北陵高校', 'MF', '経営学部', '合格', '吉村', '文教第一希望', 'x']);
+  old.appendRow([2, '濱田 空輝', 'はまだ', '栃木SC U-18', 'CMF', '教育学部', '他大学受験', '', '→神奈川大学', '']);
+  const roster = g.get({ key: 'kl' }).roster;
+  expect(old.rows[0]).toEqual(['', '氏名', 'ふりがな', '合否', '入部意思', '志望学部', '出身チーム', 'ポジション', '備考', '自分で足した列']);
+  expect(old.rows[1]).toEqual([1, '阿久根 修之介', 'あくね', '合格', '', '経営学部', '茂原北陵高校', 'MF', '文教第一希望、同じ出身校: 吉村', 'x']);
+  expect(old.rows[2]).toEqual([2, '濱田 空輝', 'はまだ', '他大学受験', '', '教育学部', '栃木SC U-18', 'CMF', '→神奈川大学', '']);
+  expect(roster[0]).toMatchObject({ name: '阿久根 修之介', result: '合格', team: '茂原北陵高校', pos: 'MF', faculty: '経営学部' });
+  // 2回目は何もしない
+  g.get({ key: 'kl' });
+  expect(old.rows[1][8]).toBe('文教第一希望、同じ出身校: 吉村');
 });
