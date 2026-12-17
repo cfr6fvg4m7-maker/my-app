@@ -213,7 +213,7 @@ function fakeGas(key) {
   const ss = { getSheetByName: (n) => sheets[n] || null, insertSheet: (n) => (sheets[n] = makeSheet(n)) };
   const ctx = {
     SpreadsheetApp: new Proxy({}, { get: (t, k) => (k === 'getActiveSpreadsheet' ? () => ss : noop) }),
-    ContentService: { MimeType: { JSON: 'json', CSV: 'csv' }, createTextOutput: (t) => ({ setMimeType: (m) => ({ body: t, mime: m }) }) },
+    ContentService: { MimeType: { JSON: 'json', CSV: 'csv', TEXT: 'text' }, createTextOutput: (t) => ({ setMimeType: (m) => ({ body: t, mime: m }) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
   };
@@ -657,10 +657,63 @@ test('Excel → スプレッドシート: マクロに URL と合言葉が入り
   await open(page, { set: { ...SET, gas: GAS, key: 'kx' } });
   await page.route(GAS + '*', (rt) => rt.fulfill({ json: g.get(Object.fromEntries(new URL(rt.request().url()).searchParams)), headers: { 'access-control-allow-origin': '*' } }));
   await page.locator('.tabbar [data-tab="set"]').click();
-  await page.locator('summary', { hasText: 'Excelで直した名簿' }).click();
+  await page.locator('summary', { hasText: 'Excelとスプレッドシートを同じにする' }).click();
   await page.click('[data-act="excel-macro"]');
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain(`Const GAS_URL As String = "${GAS}"`);
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain('Const GAS_KEY As String = "kx"');
   expect(text).toContain('Sub スプレッドシートへ送る()');
+});
+
+test('Excel ⇄ スプレッドシート(v2): Excelで変えたところはExcel、変えていないところはスプレッドシートの内容に。片方にだけいる人は両方に', () => {
+  const g = fakeGas('kv');
+  g.ctx.setup();
+  const R = g.sheets['名簿'];
+  R.appendRow([1, '阿久根 修之介', 'あくね', '茂原北陵高校', 'MF', '経営学部', '合格', '', '文教第一希望']);
+  const sync = (roster) => g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'kv', v: 2, roster }) } }).body;
+  // Excel の並び: 氏名・ふりがな・合否・入部意思・志望学部・出身チーム・ポジション・備考(A列は番号)
+  const HEAD = ['', '氏名', 'ふりがな', '合否', '入部意思', '志望学部', '出身チーム', 'ポジション', '備考'];
+  const X = [HEAD,
+    ['2', '阿久根　修之介', 'あくね', '合格', '有', '経営学部', '茂原北陵高校', 'MF', '文教第一希望'],
+    ['8', '高橋 龍之介', 'たかはし', '合格', '有', '経営学部', 'X高校', 'MF', ''],
+  ];
+  const dec = (s) => s.replace(/\\u([0-9a-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  // マクロ(excel.bas)と同じやり方で、返ってきた内容を Excel の表に入れる
+  const apply = (xl, res) => {
+    const lines = res.split('\n');
+    expect(lines[0]).toMatch(/^OK\t\d+\t\d+$/);
+    const m = lines[1].split('\t').map(Number);
+    for (const l of lines.slice(2)) {
+      const d = l.split('\t');
+      let row = +d[0] >= 0 ? xl[+d[0]] : null;
+      if (!row) { row = HEAD.map(() => ''); xl.push(row); }
+      m.forEach((c, k) => { if (c >= 0) row[c] = dec(d[k + 1]); });
+    }
+    return lines[0];
+  };
+  let res = sync(X);
+  expect(res.split('\n')[1]).toBe('1\t2\t6\t7\t5\t3\t-1\t8'); // 名簿シートの列 → Excel の列
+  expect(apply(X, res)).toBe('OK\t1\t1');
+  expect(R.rows.map((r) => r[1])).toEqual(['氏名', '阿久根　修之介', '高橋 龍之介']);
+
+  // スプレッドシート側: 新しい申込が届き、阿久根の合否が変わる / Excel 側: 高橋の備考を書く
+  g.post('【練習体験・入部申込】A部\n申込: 練習体験\n名前: 山本 大地\nフリガナ: やまもと だいち\n出身高校: C高校\n希望日: 2026/12/19(土) 9:00\nひとこと: よろしく');
+  R.rows[1][6] = '入部確定';
+  X[2][8] = '指定校推薦';
+  res = sync(X);
+  apply(X, res);
+  expect(X[1][3]).toBe('入部確定'); // Excel で変えていない → スプレッドシートの内容
+  expect(X[1][4]).toBe('有'); // スプレッドシートにない列はそのまま
+  expect(R.rows[2][8]).toBe('指定校推薦'); // Excel で変えた → スプレッドシートへ
+  expect(X[3].slice(1, 9)).toEqual(['山本 大地', 'やまもと だいち', '', '', '', 'C高校', '', '12/19参加希望、よろしく']); // 新しい申込が Excel に
+  // 両方で同じ人の同じところを変えたら、Excel で変えたほうにする
+  R.rows[2][6] = '不合格'; X[2][3] = 'ほぼ合格';
+  apply(X, sync(X));
+  expect(R.rows[2][6]).toBe('ほぼ合格');
+  expect(X[2][3]).toBe('ほぼ合格');
+  // もう一度やっても何も変わらない
+  expect(sync(X).split('\n')[0]).toBe('OK\t0\t0');
+  expect(X).toHaveLength(4);
+  // 合言葉が違うとき
+  expect(g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'x', v: 2, roster: X }) } }).body).toBe('NG\tkey');
 });

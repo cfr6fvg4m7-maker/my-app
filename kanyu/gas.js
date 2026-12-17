@@ -119,7 +119,7 @@ function addRoster_(f) {
 function doPost(e) {
   const raw = String((e && e.postData && e.postData.contents) || '');
   if (raw.charAt(0) === '{') {
-    if (/^\{"key":"[^"]*","roster":/.test(raw)) return rosterPut_(raw);
+    if (/^\{"key":"[^"]*",("v":\d+,)?"roster":/.test(raw)) return rosterPut_(raw);
     return syncPost_(raw);
   }
   const text = raw.slice(0, 5000);
@@ -164,43 +164,73 @@ function rosterRows_() {
   })).filter((x) => x.name);
 }
 
-// Excel のマクロ(excel.bas)から: Excel の名簿で「名簿」シートを更新する(合言葉が合うときだけ)
-// 同じ氏名の人は書き換え、いない人は足す。名簿シートにだけいる人は消さない
+// Excel のマクロ(excel.bas)から: Excel の名簿と「名簿」シートを同じにする(合言葉が合うときだけ)
+// - 同じ氏名の人は、前に同期したときから Excel で変えたところは Excel の内容に、変えていないところは名簿シートの内容にする
+//   (前に同期したときの内容は隠しシート「Excel前回」に残す。初めての人は Excel に書いてあるところだけ Excel の内容に)
+// - Excel にだけいる人は名簿シートに足し、名簿シートにだけいる人(新しい申込など)は Excel に足すよう返す。どちらでも消さない
+// - v=2(今のマクロ)には、Excel に書く内容を「タブ区切りの文字(日本語は \uXXXX)」で返す
+const EXCEL_BASE = 'Excel前回';
 function rosterPut_(raw) {
   let j;
   try { j = JSON.parse(raw); } catch (err) { return out_({ ok: false, error: 'json' }); }
-  if (j.key !== KEY) return out_({ ok: false, error: 'key' });
+  const v2 = j.v === 2;
+  const ng = (e) => (v2 ? ContentService.createTextOutput('NG\t' + e).setMimeType(ContentService.MimeType.TEXT) : out_({ ok: false, error: e }));
+  if (j.key !== KEY) return ng('key');
   const rows = Array.isArray(j.roster) ? j.roster : [];
   const ALIAS = { '名前': '氏名', 'フリガナ': 'ふりがな', '出身高校': '出身チーム', '希望ポジション': 'ポジション', '希望学部': '志望学部' };
   const name = (v) => { const s = String(v || '').replace(/[\s　]/g, ''); return ALIAS[s] || s; };
   const h = rows.slice(0, 20).findIndex((r) => Array.isArray(r) && r.some((v) => name(v) === '氏名'));
-  if (h < 0) return out_({ ok: false, error: 'head' });
+  if (h < 0) return ng('head');
   const head = rows[h].map(name);
   const map = []; // [Excel の列, 名簿シートの列]
   MAIN.forEach((m, k) => { const i = head.indexOf(m); if (k > 0 && i >= 0) map.push([i, k]); });
   const ni = head.indexOf('氏名');
+  const clean = (v) => String(v == null ? '' : v).replace(/^'/, '').trim();
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = roster_();
     const have = sh.getDataRange().getValues();
+    let bs = ss.getSheetByName(EXCEL_BASE);
+    const base = {};
+    if (bs) bs.getDataRange().getValues().forEach((r) => { if (String(r[0] || '')) base[String(r[0])] = r; });
+    const from = {}; // 名簿シートの行 → Excel の行(送られてきた表の何行目か)
     let updated = 0, added = 0;
-    rows.slice(h + 1).forEach((r) => {
-      if (!Array.isArray(r) || !String(r[ni] || '').trim()) return;
+    rows.slice(h + 1).forEach((r, n) => {
+      if (!Array.isArray(r) || !clean(r[ni])) return;
       const i = have.findIndex((x, k) => k > 0 && key_(x[1]) === key_(r[ni]));
       const row = i > 0 ? have[i].slice(0, MAIN.length) : [have.length];
       while (row.length < MAIN.length) row.push('');
+      const b = base[key_(r[ni])];
       let diff = false;
-      map.forEach(([e, k]) => { const v = safe_(String(r[e] == null ? '' : r[e]).trim()); if (String(row[k]) !== v) { row[k] = v; diff = true; } });
+      map.forEach(([e, k]) => {
+        const ex = clean(r[e]), cur = clean(row[k]);
+        const v = b ? (ex !== clean(b[k]) ? ex : cur) : (ex || cur);
+        if (v !== cur) { row[k] = safe_(v); diff = true; }
+      });
       if (i > 0) {
         if (diff) { sh.getRange(i + 1, 1, 1, MAIN.length).setValues([row]); have[i] = row; updated++; }
+        from[i] = h + 1 + n;
       } else {
         sh.appendRow(row);
         sh.getRange(have.length + 1, 1, 1, MAIN.length).setBorder(true, true, true, true, true, true);
         have.push(row); added++;
+        from[have.length - 1] = h + 1 + n;
       }
     });
-    return out_({ ok: true, updated: updated, added: added });
+    // 同期したあとの内容を「前回」として残す(Excel にもこの内容が入る)
+    const list = have.slice(1).filter((x) => clean(x[1]));
+    const snap = list.map((x) => [key_(x[1])].concat(x.slice(1, MAIN.length).map(clean)));
+    if (!bs) { bs = ss.insertSheet(EXCEL_BASE); bs.hideSheet(); }
+    bs.clear();
+    if (snap.length) bs.getRange(1, 1, snap.length, MAIN.length).setValues(snap);
+    if (!v2) return out_({ ok: true, updated: updated, added: added });
+    const esc = (v) => clean(v).replace(/[^\x20-\x5b\x5d-\x7e]/g, (c) => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
+    const cols = MAIN.slice(1).map((m, k) => { const p = map.find((x) => x[1] === k + 1); return p ? p[0] : -1; });
+    const lines = ['OK\t' + updated + '\t' + added, cols.join('\t')];
+    have.forEach((x, i) => { if (i > 0 && clean(x[1])) lines.push([i in from ? from[i] : -1].concat(x.slice(1, MAIN.length).map(esc)).join('\t')); });
+    return ContentService.createTextOutput(lines.join('\n')).setMimeType(ContentService.MimeType.TEXT);
   } finally {
     lock.releaseLock();
   }
