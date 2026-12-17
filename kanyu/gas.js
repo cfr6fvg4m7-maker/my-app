@@ -184,7 +184,11 @@ function doPost(e) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   // 申込フォーム用: アプリで入れた練習日だけ(誰でも読める。高校生の情報は入れない)
-  if (p.dates) { const d = syncGet_().data; return out_({ ok: true, dates: String((d && d.set && d.set.dates) || '') }); }
+  if (p.dates) {
+    const s = (syncGet_().data || {}).set || {};
+    const g = (k) => String(s[k] || '');
+    return out_({ ok: true, dates: g('dates'), club: g('club'), place: g('place'), meet: g('meet'), bring: g('bring') });
+  }
   if (p.key !== KEY) return out_({ ok: false, error: 'key' });
   if (p.format === 'csv') return rosterCsv_();
   if (p.sync) return out_(syncGet_());

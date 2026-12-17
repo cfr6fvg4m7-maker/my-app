@@ -578,7 +578,7 @@ test('申込フォーム: リンクに日付がなくても、アプリで入れ
   const data = { people: [{ id: 'a', name: '秘密 太郎' }], visits: [], tpls: [], removed: [], set: { dates: '2026-12-01 9:00\n2026-12-19 9:00〜11:30\n2026-12-26 時間未定', lastRecv: 0 } };
   g.post(JSON.stringify({ key: 'kd', rev: 0, data }));
   const r = g.get({ dates: '1' });
-  expect(r).toEqual({ ok: true, dates: data.set.dates });
+  expect(r).toEqual({ ok: true, dates: data.set.dates, club: '', place: '', meet: '', bring: '' });
   expect(JSON.stringify(r)).not.toContain('秘密');
   await page.clock.install({ time: NOW });
   await page.route(GAS + '*', async (rt) => rt.fulfill({ json: g.get(Object.fromEntries(new URL(rt.request().url()).searchParams)), headers: { 'access-control-allow-origin': '*' } }));
@@ -782,4 +782,34 @@ test('設定: 会場を入れる前の練習日は、会場を文教大学第3�
   const set = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set);
   expect(set.dates).toBe('2026-12-18 18:00〜20:00 / 練習 / 文教大学第3グラウンド\n2027-01-30 13:00〜15:00 / 練習試合 / X');
   expect(set.placeV).toBe(1);
+});
+
+test('短いリンク: 部のスプレッドシートのときは a/・j/ になり、部名・練習日・集合などはスプレッドシートから出る', async ({ page }) => {
+  const REAL = 'https://script.google.com/macros/s/AKfycbwRUTAI61NxhXMlEKo8gGmP9q52TNyNSULE6q0h6arK_4Vv2XkOMG4uVZZk1oDWyny8Zw/exec';
+  const g = fakeGas('kz');
+  g.post(JSON.stringify({ key: 'kz', rev: 0, data: { set: { club: 'テスト大学サッカー部', place: '第3グラウンド', meet: '正門', bring: 'スパイク', dates: '2026-12-19 9:00 / 練習試合 vs A / Bグラウンド', staff: '秘密' }, people: [{ name: '高校生' }] } }));
+  await page.route(REAL + '*', async (r) => {
+    const req = r.request();
+    const body = req.method() === 'POST' ? g.post(req.postData()) : g.get(Object.fromEntries(new URL(req.url()).searchParams));
+    await r.fulfill({ json: body, headers: { 'access-control-allow-origin': '*' } });
+  });
+  // 誰でも読めるのは部名・場所・集合・持ち物・練習日だけ
+  expect(Object.keys(g.get({ dates: '1' })).sort()).toEqual(['bring', 'club', 'dates', 'meet', 'ok', 'place']);
+  await open(page, { set: { ...SET, gas: REAL, key: 'kz' } });
+  const urls = await page.evaluate(() => [window.__kanyu.applyUrl(), window.__kanyu.joinUrl()]);
+  expect(urls).toEqual(['http://localhost:8765/kanyu/a/', 'http://localhost:8765/kanyu/j/']);
+  await page.goto(urls[1]);
+  await expect(page).toHaveURL(/apply\.html\?s=1&t=join/);
+  await expect(page.locator('#club')).toHaveText('テスト大学サッカー部');
+  await expect(page.locator('#dates label')).toHaveText(['2026/12/19(土) 9:00 【練習試合 vs A】 @Bグラウンド']);
+  await expect(page.locator('#info')).toHaveText('集合: 正門 / 持ち物: スパイク');
+  await page.fill('[name=name]', '短い 太郎');
+  await page.fill('[name=school]', 'C高校');
+  await page.locator('#dates label').first().click();
+  await page.click('#submit');
+  await expect(page.locator('#done-h')).toHaveText('送りました ✅');
+  expect(g.rows[1].join('|')).toContain('短い 太郎');
+  await page.goto(urls[0]);
+  await expect(page.locator('#submit')).toHaveText('申し込む');
+  await expect(page.locator('#pill')).toHaveText('練習体験・入部 申込フォーム');
 });

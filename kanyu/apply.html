@@ -123,6 +123,9 @@
   <script>
   (function () {
     var q = new URLSearchParams(location.search);
+    // 短いリンク(a/・j/)から来たときは、部のスプレッドシートに送る(部名・練習日などはスプレッドシートから)
+    var DEF = 'https://script.google.com/macros/s/AKfycbwRUTAI61NxhXMlEKo8gGmP9q52TNyNSULE6q0h6arK_4Vv2XkOMG4uVZZk1oDWyny8Zw/exec';
+    if (q.get('s') && !q.get('u')) q.set('u', DEF);
     var club = q.get('c') || '文教大学 体育会サッカー部', from = q.get('f') || '', place = q.get('p') || '';
     var WD = '日月火水木金土';
     function pad(n) { return String(n).padStart(2, '0'); }
@@ -170,7 +173,12 @@
     var gu = q.get('u');
     if (gu && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(gu)) {
       fetch(gu + '?dates=1').then(function (r) { return r.json(); }).then(function (j) {
-        if (!j || !j.ok || typeof j.dates !== 'string' || !j.dates.trim()) return; // 古いコード・まだ同期していないときはリンクの日付のまま
+        if (!j || !j.ok) return;
+        // 部名・練習場所・集合・持ち物(リンクに入っていないとき)
+        if (j.club && !q.get('c')) { club = j.club; document.getElementById('club').textContent = club; document.getElementById('foot').textContent = club; }
+        if (j.place && !q.get('p') && !ds.some(function (x) { return x.place; })) document.getElementById('place').textContent = '練習場所: ' + j.place;
+        if (join && !q.get('g') && !q.get('b')) document.getElementById('info').textContent = [j.meet && '集合: ' + j.meet, j.bring && '持ち物: ' + j.bring].filter(Boolean).join(' / ');
+        if (typeof j.dates !== 'string' || !j.dates.trim()) return; // 古いコード・まだ同期していないときはリンクの日付のまま
         showDates(j.dates.split('\n').map(function (l) {
           var m = l.trim().match(/^(\d{4})-(\d{2})-(\d{2})\s*(.*)$/);
           if (!m) return null;

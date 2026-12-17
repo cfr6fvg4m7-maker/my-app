@@ -105,7 +105,10 @@ const dateInfo = (d) => [d.time, isMatch(d) ? `【${d.kind}】` : '', d.place ? 
 const dateOf = (date) => parseDates(S.set.dates).find((x) => x.date === date);
 const DEFAULT_PLACE = '文教大学第3グラウンド';
 const clean = (s) => String(s || '').replace(/[,|_]/g, ' ').replace(/\s+\/\s+/g, ' ').trim();
+// 部のスプレッドシート(この URL のとき)は、短いリンク(a/・j/)にする。部名・練習日などはフォームがスプレッドシートから読む
+const SHORT_GAS = 'https://script.google.com/macros/s/AKfycbwRUTAI61NxhXMlEKo8gGmP9q52TNyNSULE6q0h6arK_4Vv2XkOMG4uVZZk1oDWyny8Zw/exec';
 function applyUrl() {
+  if (String(S.set.gas || '').trim() === SHORT_GAS) return new URL('a/', location.href).toString();
   const u = new URL('apply.html', location.href);
   u.search = '';
   const p = new URLSearchParams();
@@ -120,6 +123,7 @@ function applyUrl() {
 }
 // 入部予定の人用の練習参加フォーム(名前・高校・参加したい日だけ。集合・持ち物も出す)
 function joinUrl() {
+  if (String(S.set.gas || '').trim() === SHORT_GAS) return new URL('j/', location.href).toString();
   const u = new URL(applyUrl());
   u.searchParams.set('t', 'join');
   u.searchParams.delete('f');
