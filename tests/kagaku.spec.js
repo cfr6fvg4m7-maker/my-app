@@ -306,3 +306,14 @@ test('名前ドリル: ゼロからでもわかるように用語の説明・や
   expect(miss).toEqual([]);
   expect(errs).toEqual([]);
 });
+
+test('表がカードからはみ出さない(直前・名前ドリルの一覧・過去問)', async ({ page }) => {
+  await open(page);
+  const over = async () => page.evaluate(() => [...document.querySelectorAll('table')].filter((t) => t.offsetParent && t.getBoundingClientRect().right > t.closest('.card, .resume, details, main').getBoundingClientRect().right + 1).length);
+  await page.locator('.tabbar [data-tab="cram"]').click();
+  await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+  expect(await over()).toBe(0);
+  await page.evaluate(() => window.__kagaku.go('names'));
+  await page.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
+  expect(await over()).toBe(0);
+});
