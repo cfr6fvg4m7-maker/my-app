@@ -370,23 +370,31 @@ function rosterPut_(raw) {
 const APPCOL = [['name', '氏名'], ['kana', 'ふりがな'], ['result', '合否'], ['faculty', '志望学部'], ['team', '出身チーム'], ['pos', 'ポジション'], ['memo', '備考']];
 function appVal_(p, f) { return clean_(f === 'team' ? (p.team2 || p.school) : p[f]); }
 function appToRoster_(a, b) {
-  if (!a || !b || !SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROSTER)) return;
+  if (!b || !SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROSTER)) return;
   const sh = roster_();
   const rows = sh.getDataRange().getValues();
   const find = (p) => rows.findIndex((r, i) => i > 0 && same_(r, [, p.name, p.kana]));
+  const del = [];
+  // 勧誘ノートで消した人(まだ名簿シート・Excel から消していない人)を消す
+  const props = PropertiesService.getScriptProperties();
+  const removed = (b.removed || []).map((x) => key_(x && x.name)).filter(String);
+  let done = JSON.parse(props.getProperty('rmDone') || '[]').filter((k) => removed.indexOf(k) >= 0);
+  removed.forEach((k) => {
+    if (done.indexOf(k) >= 0) return;
+    rows.forEach((r, i) => { if (i > 0 && key_(r[1]) === k && del.indexOf(i) < 0) del.push(i); });
+    pend_({ op: 'del', k: k });
+    done.push(k);
+  });
+  while (done.length > 1 && JSON.stringify(done).length > 8000) done.shift();
+  props.setProperty('rmDone', JSON.stringify(done));
+  // 勧誘ノートで直したところ(前に保存した中身と比べて変わったところだけ)
   const now = {};
   (b.people || []).forEach((p) => { now[p.id] = p; });
-  const removed = (b.removed || []).map((x) => key_(x.name));
-  const del = [];
-  (a.people || []).forEach((o) => {
+  ((a && a.people) || []).forEach((o) => {
     if (!o || !o.name) return;
     const p = now[o.id];
     const i = find(o);
-    if (!p) {
-      if (removed.indexOf(key_(o.name)) >= 0) { if (i > 0 && del.indexOf(i) < 0) del.push(i); pend_({ op: 'del', k: key_(o.name) }); }
-      return;
-    }
-    if (i < 0) return;
+    if (!p || i < 0 || del.indexOf(i) >= 0) return;
     let k0 = key_(o.name);
     APPCOL.forEach(([f, m]) => {
       const v = appVal_(p, f), c = C[m];

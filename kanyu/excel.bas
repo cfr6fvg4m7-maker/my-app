@@ -3,6 +3,7 @@
 ' - Excel で直したところはスプレッドシートへ、スプレッドシートで変わったところ(新しい申込・合否など)は Excel へ入る
 ' - Excel が一番。片方にだけいる人は足す。同じ人が何行もあるときは上の行にまとめる。勧誘ノートで消した人は消す
 ' - 足した人には続きの番号を入れ、上の行と同じ書式にする。見出しがスプレッドシートにない列はそのまま
+' - 合格の行は、ほかの合格の行と同じ色・書式にする
 ' 内容は Excel から Google に直接送られ、ほかには送られない
 Const GAS_URL As String = "__URL__"
 Const GAS_KEY As String = "__KEY__"
@@ -152,11 +153,47 @@ Sub スプレッドシートと同期()
             If Application.WorksheetFunction.CountA(ws.Rows(vac(i))) = 0 Then ws.Rows(vac(i)).Delete
         End If
     Next i
+    ' 合格の行を、ほかの合格の行と同じ色・書式にする(合格でなくなった行はその色を外す)
+    Dim resCol As Long, sample As Long, pink As Long, pass As Boolean, t As String, hdrLast As Long, colored As Long
+    If CLng(m(2)) >= 0 Then
+        resCol = rg.Column + CLng(m(2))
+        hdrLast = ws.Cells(hdr, ws.Columns.Count).End(xlToLeft).Column
+        endRow = ws.Cells(ws.Rows.Count, nameCol).End(xlUp).Row
+        For r = hdr + 1 To endRow
+            t = CStr(ws.Cells(r, resCol).Text)
+            If InStr(t, "合格") > 0 And InStr(t, "不合格") = 0 And ws.Cells(r, nameCol).Interior.ColorIndex <> xlNone Then sample = r: Exit For
+        Next r
+        If sample > 0 Then pink = ws.Cells(sample, nameCol).Interior.Color Else pink = RGB(253, 228, 242)
+        For r = hdr + 1 To endRow
+            If Len(Trim$(CStr(ws.Cells(r, nameCol).Value))) > 0 Then
+                t = CStr(ws.Cells(r, resCol).Text)
+                pass = InStr(t, "合格") > 0 And InStr(t, "不合格") = 0
+                If pass And ws.Cells(r, nameCol).Interior.Color <> pink Then
+                    If sample > 0 Then
+                        ws.Range(ws.Cells(sample, firstCol), ws.Cells(sample, hdrLast)).Copy
+                        ws.Cells(r, firstCol).PasteSpecial Paste:=xlPasteFormats
+                        Application.CutCopyMode = False
+                    Else
+                        ws.Range(ws.Cells(r, firstCol), ws.Cells(r, hdrLast)).Interior.Color = pink
+                        ws.Cells(r, resCol).Font.Color = RGB(255, 0, 0)
+                        ws.Cells(r, resCol).Font.Bold = True
+                    End If
+                    colored = colored + 1
+                ElseIf Not pass And ws.Cells(r, nameCol).Interior.Color = pink And ws.Cells(r, nameCol).Interior.ColorIndex <> xlNone Then
+                    For c = firstCol To hdrLast
+                        If ws.Cells(r, c).Interior.Color = pink Then ws.Cells(r, c).Interior.ColorIndex = xlNone
+                    Next c
+                    ws.Cells(r, resCol).Font.ColorIndex = xlAutomatic
+                    ws.Cells(r, resCol).Font.Bold = False
+                End If
+            End If
+        Next r
+    End If
     Application.ScreenUpdating = True
 
     MsgBox "スプレッドシートと同じにしました。" & vbCrLf & _
         "スプレッドシート: 書き換え " & f(1) & "人 / 追加 " & f(2) & "人" & vbCrLf & _
-        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人 / 削除 " & dels.Count & "人 / 上に詰めた " & moved & "人", vbInformation
+        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人 / 削除 " & dels.Count & "人 / 上に詰めた " & moved & "人 / 合格の色 " & colored & "人", vbInformation
     Exit Sub
 NG:
     MsgBox "送れませんでした。インターネットにつながっているか確かめてください。" & vbCrLf & Err.Description, vbExclamation

@@ -206,10 +206,14 @@ function applyRoster(rows) {
     if (!p.team2 && !p.school && r.team) p.team2 = r.team;
     if (!p.pos && r.pos) p.pos = r.pos;
     if (!p.faculty && r.faculty) p.faculty = r.faculty;
-    if ((p.result || '') !== r.result) {
-      if (r.result) addLog(p, `合否: ${r.result}(スプレッドシート)`);
-      p.result = r.result; changed++;
+    // 名簿シートの合否が変わったときだけ入れる(アプリで直した合否は、名簿シートに入るまでそのまま)
+    if ((p.rres ?? p.result ?? '') !== r.result) {
+      if ((p.result || '') !== r.result) {
+        if (r.result) addLog(p, `合否: ${r.result}(スプレッドシート)`);
+        p.result = r.result; changed++;
+      }
     }
+    p.rres = r.result;
     if (/入部/.test(r.result) && p.status !== 'join') { p.status = 'join'; changed++; }
   }
   return { added, changed };
