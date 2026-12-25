@@ -121,3 +121,18 @@ body.selecting main { padding-bottom: 150px; }
 
 .chip.match { border-color: #d97706; color: #b45309; }
 #d-kind, #d-place, #d-vs { font: inherit; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px; background: var(--card); color: var(--text); }
+
+/* 監督に送る練習参加者の一覧(印刷・PDFのときだけ出す) */
+#print-area { display: none; }
+@media print {
+  body > *:not(#print-area) { display: none !important; }
+  body { background: #fff; color: #000; }
+  #print-area { display: block; font-size: 12pt; }
+  #print-area h1 { font-size: 16pt; margin: 0 0 4px; }
+  #print-area p { margin: 0 0 10px; font-size: 10pt; }
+  #print-area table { width: 100%; border-collapse: collapse; }
+  #print-area th, #print-area td { border: 1px solid #555; padding: 5px 8px; text-align: left; }
+  #print-area th { background: #eee; }
+  #print-area tr.first td { border-top: 2px solid #000; }
+  @page { margin: 14mm; }
+}
