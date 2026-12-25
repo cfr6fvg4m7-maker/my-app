@@ -667,8 +667,8 @@ test('Excel → スプレッドシート: マクロに URL と合言葉が入り
   const r = g.sheets['名簿'].rows;
   expect(r).toHaveLength(4);
   expect(r[1].slice(1, 9)).toEqual(['濱田　空輝', 'はまだ そら', '合格', '', '経営学部', 'A高校', 'FW', 'メモ']);
-  expect(r[2][1]).toBe('申込だけの人'); // 消さない
-  expect(r[3]).toEqual([3, '新しい 人', 'あたらしい ひと', '', '', '', 'C高校', 'GK', "'=1+1"]);
+  expect(r[2]).toEqual([3, '新しい 人', 'あたらしい ひと', '', '', '', 'C高校', 'GK', "'=1+1"]); // 並びは Excel と同じ
+  expect(r[3][1]).toBe('申込だけの人'); // 消さない(Excel にない人はそのあと)
   expect(send(r.map((x) => x.map(String)))).toMatchObject({ ok: true, updated: 0, added: 0 }); // 2回送っても増えない
   // 申込の文章や同期とは混ざらない
   expect(g.post(JSON.stringify({ key: 'kx', rev: 0, data: { people: [] } }))).toMatchObject({ ok: true, rev: 1 });
@@ -684,7 +684,7 @@ test('Excel → スプレッドシート: マクロに URL と合言葉が入り
   expect(text).toContain('Sub スプレッドシートへ送る()');
 });
 
-test('Excel ⇄ スプレッドシート(v2): Excelで変えたところはExcel、変えていないところはスプレッドシートの内容に。片方にだけいる人は両方に', () => {
+test('Excel ⇄ スプレッドシート(v2): Excelが一番。Excelに入っているものはExcelの内容、Excelが空のところはスプレッドシートの内容に。片方にだけいる人は両方に', () => {
   const g = fakeGas('kv');
   g.ctx.setup();
   const R = g.sheets['名簿'];
@@ -718,10 +718,16 @@ test('Excel ⇄ スプレッドシート(v2): Excelで変えたところはExcel
   // スプレッドシート側: 新しい申込が届き、阿久根の合否が変わる / Excel 側: 高橋の備考を書く
   g.post('【練習体験・入部申込】A部\n申込: 練習体験\n名前: 山本 大地\nフリガナ: やまもと だいち\n出身高校: C高校\n希望日: 2026/12/19(土) 9:00\nひとこと: よろしく');
   R.rows[1][3] = '入部確定';
-  X[2][8] = '指定校推薦';
+  R.rows[1][8] = '';
+  X[2][8] = '指定校推薦'; X[2][4] = '';
+  R.rows[2][4] = '迷い中';
   res = sync(X);
   apply(X, res);
-  expect(X[1][3]).toBe('入部確定'); // Excel で変えていない → スプレッドシートの内容
+  expect(X[1][3]).toBe('合格'); // Excel に入っている → スプレッドシートで変えても Excel の内容に戻る
+  expect(R.rows[1][3]).toBe('合格');
+  expect(R.rows[1][8]).toBe('文教第一希望');
+  expect(X[2][4]).toBe(''); // Excel で消した → スプレッドシートでも消す
+  expect(R.rows[2][4]).toBe('');
   expect(X[1][4]).toBe('有'); // 入部意思も同じになる
   expect(R.rows[1][4]).toBe('有');
   expect(R.rows[2][8]).toBe('指定校推薦'); // Excel で変えた → スプレッドシートへ

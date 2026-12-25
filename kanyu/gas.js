@@ -254,7 +254,8 @@ function rosterPut_(raw) {
       let diff = false;
       map.forEach(([e, k]) => {
         const ex = clean(r[e]), cur = clean(row[k]);
-        const v = b ? (ex !== clean(b[k]) ? ex : cur) : (ex || cur);
+        // Excel が一番: Excel に入っているものは必ず Excel の内容。Excel が空のときは、Excel で消したなら消し、もとから空ならシートの内容(新しい申込など)を残す
+        const v = ex || (b && clean(b[k])) ? ex : cur;
         if (v !== cur) { row[k] = safe_(v); diff = true; }
       });
       if (i > 0) {
@@ -267,6 +268,20 @@ function rosterPut_(raw) {
         from[have.length - 1] = h + 1 + n;
       }
     });
+    // 名簿シートの並びを Excel と同じにする(Excel にない人はそのあと)
+    const byEx = Object.keys(from).map(Number).sort((a, b) => from[a] - from[b]);
+    const rest = have.map((x, i) => i).filter((i) => i > 0 && !(i in from));
+    const order = [0].concat(byEx, rest);
+    if (order.some((x, i) => x !== i)) {
+      const w = Math.max.apply(null, have.map((x) => x.length));
+      const sorted = order.map((i) => { const x = have[i].slice(); while (x.length < w) x.push(''); return x; });
+      sh.getRange(1, 1, sorted.length, w).setValues(sorted);
+      const f2 = {};
+      order.forEach((i, n) => { if (i in from) f2[n] = from[i]; });
+      have.length = 0; sorted.forEach((x) => have.push(x));
+      Object.keys(from).forEach((k) => delete from[k]);
+      Object.assign(from, f2);
+    }
     // 同期したあとの内容を「前回」として残す(Excel にもこの内容が入る)
     const list = have.slice(1).filter((x) => clean(x[1]));
     const snap = list.map((x) => [key_(x[1])].concat(x.slice(1, MAIN.length).map(clean)));
