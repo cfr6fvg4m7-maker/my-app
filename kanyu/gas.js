@@ -270,6 +270,8 @@ function rosterPut_(raw) {
   lock.waitLock(20000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    // 勧誘ノートで消した人を先に名簿シートから消す(アプリでまだ保存していなくても)
+    try { const app = syncGet_().data; if (app) appToRoster_(null, app); } catch (err) { /* アプリの中身が読めなくても同期は続ける */ }
     const sh = roster_();
     const have = sh.getDataRange().getValues();
     const W = Math.max(MAIN.length, ...have.map((x) => x.length));
