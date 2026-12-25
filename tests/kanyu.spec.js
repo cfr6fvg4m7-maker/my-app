@@ -203,6 +203,8 @@ function fakeGas(key) {
       if (k === 'rows') return rows;
       if (k === 'appendRow') return (r) => rows.push(r);
       if (k === 'clear') return () => { rows.length = 0; };
+      if (k === 'deleteRows') return (r, n) => { rows.splice(r - 1, n); };
+      if (k === 'deleteRow') return (r) => { rows.splice(r - 1, 1); };
       if (k === 'getLastRow') return () => rows.length;
       if (k === 'getLastColumn') return () => Math.max(0, ...rows.map((r) => r.length));
       if (k === 'getMaxRows') return () => 1000;
@@ -700,7 +702,7 @@ test('Excel ⇄ スプレッドシート(v2): Excelが一番。Excelに入って
   // マクロ(excel.bas)と同じやり方で、返ってきた内容を Excel の表に入れる
   const apply = (xl, res) => {
     const lines = res.split('\n');
-    expect(lines[0]).toMatch(/^OK\t\d+\t\d+$/);
+    expect(lines[0]).toMatch(/^OK\t\d+\t\d+\t\d+$/);
     const m = lines[1].split('\t').map(Number);
     for (const l of lines.slice(2)) {
       const d = l.split('\t');
@@ -712,7 +714,7 @@ test('Excel ⇄ スプレッドシート(v2): Excelが一番。Excelに入って
   };
   let res = sync(X);
   expect(res.split('\n')[1]).toBe('1\t2\t3\t4\t5\t6\t7\t8'); // 名簿シートの列 → Excel の列(同じ並び)
-  expect(apply(X, res)).toBe('OK\t1\t1');
+  expect(apply(X, res)).toBe('OK\t1\t1\t0');
   expect(R.rows.map((r) => r[1])).toEqual(['氏名', '阿久根　修之介', '高橋 龍之介']);
 
   // スプレッドシート側: 新しい申込が届き、阿久根の合否が変わる / Excel 側: 高橋の備考を書く
@@ -738,10 +740,88 @@ test('Excel ⇄ スプレッドシート(v2): Excelが一番。Excelに入って
   expect(R.rows[2][3]).toBe('ほぼ合格');
   expect(X[2][3]).toBe('ほぼ合格');
   // もう一度やっても何も変わらない
-  expect(sync(X).split('\n')[0]).toBe('OK\t0\t0');
+  expect(sync(X).split('\n')[0]).toBe('OK\t0\t0\t0');
   expect(X).toHaveLength(4);
   // 合言葉が違うとき
   expect(g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'x', v: 2, roster: X }) } }).body).toBe('NG\tkey');
+});
+
+test('Excel ⇄ スプレッドシート(v3): 同じ人は1行にまとめ、勧誘ノートで直した・消した人と申込の備考はExcelにも入る。Excelで消した人は名簿シートからも消す', () => {
+  const g = fakeGas('kw');
+  g.ctx.setup();
+  const R = g.sheets['名簿'];
+  const HEAD = ['', '氏名', 'ふりがな', '合否', '入部意思', '志望学部', '出身チーム', 'ポジション', '備考'];
+  // 名簿シートに同じ人が何行も(漢字違い・同じ名前)
+  R.appendRow([1, '寺田 侑哉', 'てらだ ゆうや', '', '', '', '札幌大谷高校', 'MF', '公募型推薦']);
+  R.appendRow([2, '河原田侑他', 'カワハラダユウタ', '', '', '人間科学部', '長野日大高校', 'MF', '総合型選抜']);
+  R.appendRow([3, '河原田侑他', 'カワハラダユウタ', '', '', '人間科学部', '長野日大高校', 'MF', '総合型選抜、1/17参加希望']);
+  R.appendRow([4, '森田', '', '', '', '', '開成', '', '12/18参加希望']);
+  const sync = (roster) => g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'kw', v: 3, roster }) } }).body;
+  const dec = (s) => s.replace(/\\u([0-9a-f]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)));
+  // マクロと同じやり方: 書いて、足して、D の行を下から消す
+  const apply = (xl, res) => {
+    const lines = res.split('\n');
+    const m = lines[1].split('\t').map(Number);
+    const dels = [];
+    for (const l of lines.slice(2)) {
+      const d = l.split('\t');
+      if (d[0] === 'D') { dels.push(+d[1]); continue; }
+      let row = +d[0] >= 0 ? xl[+d[0]] : null;
+      if (!row) { row = HEAD.map(() => ''); row[0] = String(Math.max(...xl.slice(1).map((r) => +r[0] || 0)) + 1); xl.push(row); }
+      m.forEach((c, k) => { if (c >= 0) row[c] = dec(d[k + 1]); });
+    }
+    dels.sort((a, b) => b - a).forEach((i) => xl.splice(i, 1));
+    return lines[0];
+  };
+  const X = [HEAD,
+    ['1', '寺田　優哉', 'てらだ　ゆうや', '合格', '有', '経営学部', '札幌大谷高校', 'MF', '公募型推薦、文教第一希望'],
+    ['2', '河原田　侑他', 'かわはらだ　ゆうた', '合格', '有', '人間科学部心理学科', '長野日本大学高校', 'CMF', '総合型推薦'],
+    ['3', '濱田 空輝', 'はまだ そら', '', '', '教育学部', '栃木SC', 'CMF', ''],
+  ];
+  apply(X, sync(X));
+  // 同じ人は1行に(ふりがなが同じなら漢字が違っても同じ人)。Excel の内容が一番、名簿シートにしかない備考は足す
+  expect(X.map((r) => r[1])).toEqual(['氏名', '寺田　優哉', '河原田　侑他', '濱田 空輝', '森田']);
+  expect(X[2][8]).toBe('総合型推薦、総合型選抜、1/17参加希望');
+  expect(X[4][0]).toBe('4'); // 足した人は続きの番号
+  expect(R.rows.map((r) => r[1])).toEqual(['氏名', '寺田　優哉', '河原田　侑他', '濱田 空輝', '森田']); // 並びも Excel と同じ
+  expect(sync(X).split('\n')[0]).toBe('OK\t0\t0\t0');
+
+  // Excel に同じ人が2行あったら、上にまとめて下は消す
+  X.push(['5', '河原田侑他', 'カワハラダユウタ', '', '', '', '', '', '2/1参加希望']);
+  apply(X, sync(X));
+  expect(X.map((r) => r[1])).toEqual(['氏名', '寺田　優哉', '河原田　侑他', '濱田 空輝', '森田']);
+  expect(X[2][8]).toContain('2/1参加希望');
+
+  // 入部予定の申込: 名簿の人の備考に足し、Excel にも入る(Excel の備考に書いてあっても)
+  g.post('【入部予定 練習参加申込】A部\n申込: 入部予定\n名前: 河原田 侑他\n希望日: 2027/01/24(日) 9:00');
+  apply(X, sync(X));
+  expect(X[2][8]).toContain('1/24参加希望');
+
+  // 勧誘ノートで: 寺田の合否を直す・森田を消す
+  const people = [
+    { id: 'a', name: '寺田　優哉', kana: 'てらだ　ゆうや', result: '合格' },
+    { id: 'b', name: '森田', team2: '開成' },
+    { id: 'c', name: '濱田 空輝' },
+  ];
+  let rev = g.post(JSON.stringify({ key: 'kw', rev: 0, data: { people, removed: [] } })).rev;
+  rev = g.post(JSON.stringify({ key: 'kw', rev, data: { people: [{ ...people[0], result: '入部確定', pos: 'MF, CB' }, people[2]], removed: [{ id: 'x森田', name: '森田' }] } })).rev;
+  expect(rev).toBe(2);
+  expect(R.rows.map((r) => r[1])).toEqual(['氏名', '寺田　優哉', '河原田　侑他', '濱田 空輝']);
+  expect(R.rows[1][3]).toBe('入部確定');
+  apply(X, sync(X));
+  expect(X.map((r) => r[1])).toEqual(['氏名', '寺田　優哉', '河原田　侑他', '濱田 空輝']); // Excel からも消える
+  expect(X[1][3]).toBe('入部確定'); // Excel に書いてあっても、勧誘ノートで直したほうに
+  expect(X[1][7]).toBe('MF, CB');
+  // そのあと Excel で直したら、また Excel が一番
+  X[1][3] = '合格';
+  apply(X, sync(X));
+  expect(R.rows[1][3]).toBe('合格');
+
+  // Excel で消した人は、名簿シートからも消す
+  X.splice(3, 1);
+  apply(X, sync(X));
+  expect(R.rows.map((r) => r[1])).toEqual(['氏名', '寺田　優哉', '河原田　侑他']);
+  expect(sync(X).split('\n')[0]).toBe('OK\t0\t0\t0');
 });
 
 test('gas.js: 前の形の名簿シートは、部の Excel と同じ列の並びに直す(前のものは残す)', () => {

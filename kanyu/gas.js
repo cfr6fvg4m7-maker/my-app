@@ -133,11 +133,14 @@ function addRoster_(f) {
   const sh = roster_();
   // 入部予定の人の練習参加: 名簿にもういる人は、備考に参加希望日を足すだけ(行は増やさない)
   if (f['申込'] === '入部予定') {
-    const names = sh.getRange(1, 2, Math.max(sh.getLastRow(), 1), 1).getValues();
-    const i = names.findIndex((r, k) => k > 0 && key_(r[0]) === key_(f['名前']));
+    const rows = sh.getDataRange().getValues();
+    const i = rows.findIndex((r, k) => k > 0 && same_(r, [, f['名前'], f['フリガナ']]));
     if (i > 0) {
       const add = [shortDates_(f['希望日']), f['ひとこと']].filter(String).join('、');
-      if (add) { const c = sh.getRange(i + 1, C['備考'] + 1); const old = String(c.getValues()[0][0] || ''); c.setValue(safe_(old ? old + '、' + add : add)); }
+      if (add) {
+        sh.getRange(i + 1, C['備考'] + 1).setValue(safe_(addText_(rows[i][C['備考']], add)));
+        pend_({ op: 'add', k: key_(rows[i][1]), c: C['備考'], v: add });
+      }
       return;
     }
   }
@@ -212,16 +215,50 @@ function nextNo_(sh) {
   return Math.max(0, ...v) + 1;
 }
 
-// Excel のマクロ(excel.bas)から: Excel の名簿と「名簿」シートを同じにする(合言葉が合うときだけ)
-// - 同じ氏名の人は、前に同期したときから Excel で変えたところは Excel の内容に、変えていないところは名簿シートの内容にする
-//   (前に同期したときの内容は隠しシート「Excel前回」に残す。初めての人は Excel に書いてあるところだけ Excel の内容に)
-// - Excel にだけいる人は名簿シートに足し、名簿シートにだけいる人(新しい申込など)は Excel に足すよう返す。どちらでも消さない
-// - v=2(今のマクロ)には、Excel に書く内容を「タブ区切りの文字(日本語は \uXXXX)」で返す
+// Excel のマクロ(excel.bas)から: Excel の名簿と「名簿」シートを同じにする(合言葉が合うときだけ)。Excel が一番
+// - Excel に入っているものは Excel の内容に。Excel で消したところは消し、Excel がもとから空のところだけ名簿シートの内容を残す
+//   (前に同期したときの内容は隠しシート「Excel前回」に残す)
+// - ただし、そのあと勧誘ノートで直した・消した人と、申込で備考に足したことは Excel にも入れる(隠しの「Excelへ」に覚えておく)
+// - 同じ人(氏名か、ふりがなが同じ)が何行もあるときは1行にまとめる。名簿シートの並びは Excel と同じにする
+// - Excel にだけいる人は名簿シートに足し、名簿シートにだけいる人(新しい申込など)は Excel に足す。
+//   前に同期したあと Excel から消した人は名簿シートからも消す
+// - v=2 以上(今のマクロ)には、Excel に書く内容を「タブ区切りの文字(日本語は \uXXXX)」で返す。v=3 には Excel で消す行(D)も返す
 const EXCEL_BASE = 'Excel前回';
+const PEND = 'xlPend';
+const clean_ = (v) => String(v == null ? '' : v).replace(/^'/, '').trim();
+function kanaKey_(s) {
+  return String(s || '').replace(/[\s　・･]/g, '').replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+// 同じ人か(氏名か、ふりがなが同じ)
+function same_(a, b) {
+  const ka = kanaKey_(a[C['ふりがな']]);
+  return (!!clean_(a[1]) && key_(a[1]) === key_(b[1])) || (!!ka && ka === kanaKey_(b[C['ふりがな']]));
+}
+// 文に足す(もう入っているところは足さない)
+function addText_(old, add) {
+  old = clean_(old);
+  const parts = clean_(add).split(/[、,]/).map((x) => x.trim()).filter((x) => x && old.indexOf(x) < 0);
+  return [old].concat(parts).filter(String).join('、');
+}
+// 同じ人の行をまとめる: 空いているところは埋め、備考は足す
+function mergeRow_(dst, src, cols) {
+  cols.forEach((k) => {
+    if (!clean_(dst[k])) dst[k] = src[k];
+    else if (k === C['備考']) dst[k] = addText_(dst[k], src[k]);
+  });
+}
+// あとで Excel にも入れること
+function pend_(op) {
+  const props = PropertiesService.getScriptProperties();
+  const a = JSON.parse(props.getProperty(PEND) || '[]');
+  a.push(op);
+  while (a.length > 1 && JSON.stringify(a).length > 8000) a.shift();
+  props.setProperty(PEND, JSON.stringify(a));
+}
 function rosterPut_(raw) {
   let j;
   try { j = JSON.parse(raw); } catch (err) { return out_({ ok: false, error: 'json' }); }
-  const v2 = j.v === 2;
+  const ver = Number(j.v) || 1, v2 = ver >= 2, v3 = ver >= 3;
   const ng = (e) => (v2 ? ContentService.createTextOutput('NG\t' + e).setMimeType(ContentService.MimeType.TEXT) : out_({ ok: false, error: e }));
   if (j.key !== KEY) return ng('key');
   const rows = Array.isArray(j.roster) ? j.roster : [];
@@ -232,71 +269,140 @@ function rosterPut_(raw) {
   const head = rows[h].map(name);
   const map = []; // [Excel の列, 名簿シートの列]
   MAIN.forEach((m, k) => { const i = head.indexOf(m); if (k > 0 && i >= 0) map.push([i, k]); });
+  const cols = map.map((x) => x[1]);
   const ni = head.indexOf('氏名');
-  const clean = (v) => String(v == null ? '' : v).replace(/^'/, '').trim();
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = roster_();
     const have = sh.getDataRange().getValues();
+    const W = Math.max(MAIN.length, ...have.map((x) => x.length));
+    const pad = (x) => { x = (x || []).slice(); while (x.length < W) x.push(''); return x; };
     let bs = ss.getSheetByName(EXCEL_BASE);
     const base = {};
     if (bs) bs.getDataRange().getValues().forEach((r) => { if (String(r[0] || '')) base[String(r[0])] = r; });
-    const from = {}; // 名簿シートの行 → Excel の行(送られてきた表の何行目か)
-    let updated = 0, added = 0;
+    const props = PropertiesService.getScriptProperties();
+    const ops = JSON.parse(props.getProperty(PEND) || '[]');
+    // Excel の人
+    const X = [];
     rows.slice(h + 1).forEach((r, n) => {
-      if (!Array.isArray(r) || !clean(r[ni])) return;
-      const i = have.findIndex((x, k) => k > 0 && key_(x[1]) === key_(r[ni]));
-      const row = i > 0 ? have[i].slice(0, MAIN.length) : [nextNo_(sh)];
-      while (row.length < MAIN.length) row.push('');
-      const b = base[key_(r[ni])];
-      let diff = false;
-      map.forEach(([e, k]) => {
-        const ex = clean(r[e]), cur = clean(row[k]);
-        // Excel が一番: Excel に入っているものは必ず Excel の内容。Excel が空のときは、Excel で消したなら消し、もとから空ならシートの内容(新しい申込など)を残す
-        const v = ex || (b && clean(b[k])) ? ex : cur;
-        if (v !== cur) { row[k] = safe_(v); diff = true; }
-      });
-      if (i > 0) {
-        if (diff) { sh.getRange(i + 1, 1, 1, MAIN.length).setValues([row]); have[i] = row; updated++; }
-        from[i] = h + 1 + n;
-      } else {
-        sh.appendRow(row);
-        sh.getRange(have.length + 1, 1, 1, MAIN.length).setBorder(true, true, true, true, true, true);
-        have.push(row); added++;
-        from[have.length - 1] = h + 1 + n;
-      }
+      if (!Array.isArray(r) || !clean_(r[ni])) return;
+      const v = MAIN.map(() => '');
+      map.forEach(([e, k]) => { v[k] = clean_(r[e]); });
+      X.push({ n: h + 1 + n, v: v, force: {} });
     });
-    // 名簿シートの並びを Excel と同じにする(Excel にない人はそのあと)
-    const byEx = Object.keys(from).map(Number).sort((a, b) => from[a] - from[b]);
-    const rest = have.map((x, i) => i).filter((i) => i > 0 && !(i in from));
-    const order = [0].concat(byEx, rest);
-    if (order.some((x, i) => x !== i)) {
-      const w = Math.max.apply(null, have.map((x) => x.length));
-      const sorted = order.map((i) => { const x = have[i].slice(); while (x.length < w) x.push(''); return x; });
-      sh.getRange(1, 1, sorted.length, w).setValues(sorted);
-      const f2 = {};
-      order.forEach((i, n) => { if (i in from) f2[n] = from[i]; });
-      have.length = 0; sorted.forEach((x) => have.push(x));
-      Object.keys(from).forEach((k) => delete from[k]);
-      Object.assign(from, f2);
+    // 勧誘ノート・申込で変わったところを先に入れる(Excel より新しいので、こちらにする)
+    const keep = [];
+    ops.forEach((op) => {
+      const hit = X.filter((x) => !x.gone && key_(x.v[1]) === op.k);
+      if (op.op === 'del') {
+        if (v3) hit.forEach((x) => { x.gone = true; });
+        else { keep.push(op); hit.forEach((x) => { x.skip = true; }); }
+        return;
+      }
+      if (cols.indexOf(op.c) < 0) return;
+      hit.forEach((x) => { x.v[op.c] = op.op === 'add' ? addText_(x.v[op.c], op.v) : clean_(op.v); x.force[op.c] = true; });
+    });
+    // Excel に同じ人が何行もいたら、上の行にまとめて下の行は消す
+    if (v3) X.forEach((x, i) => {
+      if (x.gone || x.skip) return;
+      const y = X.slice(0, i).find((y) => !y.gone && !y.skip && same_(y.v, x.v));
+      if (y) { mergeRow_(y.v, x.v, cols); cols.forEach((k) => { if (x.force[k]) y.force[k] = true; }); x.gone = true; x.dup = true; }
+    });
+    // 名簿シートに同じ人が何行もいたら、上の行にまとめる
+    const ALL = MAIN.map((m, k) => k).slice(1);
+    let S = [];
+    have.slice(1).forEach((r) => {
+      const x = pad(r);
+      const y = clean_(x[1]) && S.find((y) => clean_(y[1]) && same_(y, x));
+      if (y) mergeRow_(y, x, ALL); else S.push(x);
+    });
+    // 前に同期したあと Excel から消した人は、名簿シートからも消す(別の表で押したときに消えすぎないよう、多すぎるときは消さない)
+    const gone = S.filter((s) => clean_(s[1]) && base[key_(s[1])] && !X.some((x) => same_(x.v, s)));
+    let removed = 0;
+    if (gone.length && gone.length <= Math.max(5, Object.keys(base).length * 0.3)) { S = S.filter((s) => gone.indexOf(s) < 0); removed = gone.length; }
+    let no = Math.max(0, ...S.map((s) => Number(s[0]) || 0)) + 1;
+    let updated = 0, added = 0;
+    const used = [];
+    const live = X.filter((x) => !x.gone && !x.skip);
+    live.forEach((x) => {
+      const free = S.filter((s) => clean_(s[1]) && used.indexOf(s) < 0);
+      let s = free.find((s) => key_(s[1]) === key_(x.v[1])) || free.find((s) => same_(x.v, s));
+      const isNew = !s;
+      if (isNew) { s = pad([no++]); }
+      const b = base[key_(x.v[1])];
+      let diff = false;
+      cols.forEach((k) => {
+        const ex = x.v[k], cur = clean_(s[k]);
+        let v = x.force[k] || ex || (b && clean_(b[k])) ? ex : cur;
+        if (!b && k === C['備考'] && ex && cur) v = addText_(ex, cur); // 初めて合わせるとき、名簿シートにしかない備考(申込の希望日など)は足す
+        if (v !== cur) { s[k] = safe_(v); diff = true; }
+      });
+      if (isNew) { S.push(s); added++; } else if (diff) updated++;
+      used.push(s); x.s = s;
+    });
+    // 並びを Excel と同じにして書く(Excel にない人はそのあと)
+    const out = [pad(have[0])].concat(live.map((x) => x.s), S.filter((s) => used.indexOf(s) < 0));
+    if (JSON.stringify(out) !== JSON.stringify(have.map(pad))) {
+      sh.getRange(1, 1, out.length, W).setValues(out);
+      if (have.length > out.length) sh.deleteRows(out.length + 1, have.length - out.length);
+      if (out.length > have.length) sh.getRange(have.length + 1, 1, out.length - have.length, MAIN.length).setBorder(true, true, true, true, true, true);
     }
     // 同期したあとの内容を「前回」として残す(Excel にもこの内容が入る)
-    const list = have.slice(1).filter((x) => clean(x[1]));
-    const snap = list.map((x) => [key_(x[1])].concat(x.slice(1, MAIN.length).map(clean)));
+    const snap = out.slice(1).filter((x) => clean_(x[1])).map((x) => [key_(x[1])].concat(x.slice(1, MAIN.length).map(clean_)));
     if (!bs) { bs = ss.insertSheet(EXCEL_BASE); bs.hideSheet(); }
     bs.clear();
     if (snap.length) bs.getRange(1, 1, snap.length, MAIN.length).setValues(snap);
+    props.setProperty(PEND, JSON.stringify(keep));
     if (!v2) return out_({ ok: true, updated: updated, added: added });
-    const esc = (v) => clean(v).replace(/[^\x20-\x5b\x5d-\x7e]/g, (c) => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
-    const cols = MAIN.slice(1).map((m, k) => { const p = map.find((x) => x[1] === k + 1); return p ? p[0] : -1; });
-    const lines = ['OK\t' + updated + '\t' + added, cols.join('\t')];
-    have.forEach((x, i) => { if (i > 0 && clean(x[1])) lines.push([i in from ? from[i] : -1].concat(x.slice(1, MAIN.length).map(esc)).join('\t')); });
+    const esc = (v) => clean_(v).replace(/[^\x20-\x5b\x5d-\x7e]/g, (c) => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
+    const cm = MAIN.slice(1).map((m, k) => { const p = map.find((x) => x[1] === k + 1); return p ? p[0] : -1; });
+    const lines = ['OK\t' + updated + '\t' + added + '\t' + removed, cm.join('\t')];
+    out.forEach((x, i) => {
+      if (i === 0 || !clean_(x[1])) return;
+      const l = live.find((y) => y.s === x);
+      lines.push([l ? l.n : -1].concat(x.slice(1, MAIN.length).map(esc)).join('\t'));
+    });
+    if (v3) X.forEach((x) => { if (x.gone) lines.push('D\t' + x.n); });
     return ContentService.createTextOutput(lines.join('\n')).setMimeType(ContentService.MimeType.TEXT);
   } finally {
     lock.releaseLock();
   }
+}
+
+// 勧誘ノートで直した・消した人を名簿シートに入れ、Excel にもあとで入れるよう覚えておく(前に保存した中身と比べる)
+const APPCOL = [['name', '氏名'], ['kana', 'ふりがな'], ['result', '合否'], ['faculty', '志望学部'], ['team', '出身チーム'], ['pos', 'ポジション'], ['memo', '備考']];
+function appVal_(p, f) { return clean_(f === 'team' ? (p.team2 || p.school) : p[f]); }
+function appToRoster_(a, b) {
+  if (!a || !b || !SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ROSTER)) return;
+  const sh = roster_();
+  const rows = sh.getDataRange().getValues();
+  const find = (p) => rows.findIndex((r, i) => i > 0 && same_(r, [, p.name, p.kana]));
+  const now = {};
+  (b.people || []).forEach((p) => { now[p.id] = p; });
+  const removed = (b.removed || []).map((x) => key_(x.name));
+  const del = [];
+  (a.people || []).forEach((o) => {
+    if (!o || !o.name) return;
+    const p = now[o.id];
+    const i = find(o);
+    if (!p) {
+      if (removed.indexOf(key_(o.name)) >= 0) { if (i > 0 && del.indexOf(i) < 0) del.push(i); pend_({ op: 'del', k: key_(o.name) }); }
+      return;
+    }
+    if (i < 0) return;
+    let k0 = key_(o.name);
+    APPCOL.forEach(([f, m]) => {
+      const v = appVal_(p, f), c = C[m];
+      if (v === appVal_(o, f) || clean_(rows[i][c]) === v || (c === 1 && !v)) return;
+      rows[i][c] = safe_(v);
+      sh.getRange(i + 1, c + 1).setValue(safe_(v));
+      pend_({ op: 'set', k: k0, c: c, v: v });
+      if (c === 1) k0 = key_(v);
+    });
+  });
+  del.sort((x, y) => y - x).forEach((i) => sh.deleteRow(i + 1));
 }
 
 // ---------- 勧誘ノートの中身をパソコン・スマホで同じにする(合言葉が合うときだけ) ----------
@@ -324,6 +430,7 @@ function syncPost_(raw) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let sh = ss.getSheetByName(APP);
     if (!sh) { sh = ss.insertSheet(APP); sh.hideSheet(); }
+    const prev = sh.getLastRow() ? sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map((r) => String(r[0])).join('') : '';
     const text = JSON.stringify(j.data);
     const parts = [];
     for (let i = 0; i < text.length; i += CHUNK) parts.push([text.slice(i, i + CHUNK)]);
@@ -332,6 +439,7 @@ function syncPost_(raw) {
     range.setNumberFormat('@'); // 文字のまま入れる(「=」で始まっても式にしない)
     range.setValues(parts);
     props.setProperty('rev', String(rev + 1));
+    try { appToRoster_(prev ? JSON.parse(prev) : null, j.data); } catch (err) { /* 名簿シートに入れられなくても保存はできている */ }
     return out_({ ok: true, rev: rev + 1 });
   } finally {
     lock.releaseLock();

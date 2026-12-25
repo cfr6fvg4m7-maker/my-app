@@ -1,7 +1,8 @@
 ' 勧誘ノート: Excel の名簿と、Googleスプレッドシートの「名簿」シートを同じにするマクロ(Windows の Excel 用)
 ' - 開いているシートの「氏名」の列がある表を使う。見出し(氏名・ふりがな・合否・志望学部・出身チーム・ポジション・備考)で合わせる
 ' - Excel で直したところはスプレッドシートへ、スプレッドシートで変わったところ(新しい申込・合否など)は Excel へ入る
-' - どちらにも、片方にだけいる人を足す(消さない)。見出しがスプレッドシートにない列(入部意思など)はそのまま
+' - Excel が一番。片方にだけいる人は足す。同じ人が何行もあるときは上の行にまとめる。勧誘ノートで消した人は消す
+' - 足した人には続きの番号を入れ、上の行と同じ書式にする。見出しがスプレッドシートにない列はそのまま
 ' 内容は Excel から Google に直接送られ、ほかには送られない
 Const GAS_URL As String = "__URL__"
 Const GAS_KEY As String = "__KEY__"
@@ -27,7 +28,7 @@ Sub スプレッドシートと同期()
     On Error GoTo NG
     h.Open "POST", GAS_URL, False
     h.SetRequestHeader "Content-Type", "text/plain"
-    h.Send "{""key"":" & J(GAS_KEY) & ",""v"":2,""roster"":[" & rowTxt & "]}"
+    h.Send "{""key"":" & J(GAS_KEY) & ",""v"":3,""roster"":[" & rowTxt & "]}"
     res = Replace(h.ResponseText, vbCr, "")
     On Error GoTo 0
 
@@ -45,13 +46,35 @@ Sub スプレッドシートと同期()
     ' スプレッドシートの内容を Excel に入れる(違うマスだけ書く)
     Dim lines() As String, f() As String, m() As String, i As Long, k As Long, rr As Long, newRow As Long
     Dim cell As Range, s As String, got As Long, changed As Long, d() As String
+    Dim dels As New Collection, noCol As Boolean, maxNo As Double, nums As Long, filled As Long, lastRow As Long
     lines = Split(res, vbLf)
     f = Split(lines(0), vbTab)
     m = Split(lines(1), vbTab)
-    newRow = rg.Row + rg.Rows.Count
+    lastRow = rg.Row + rg.Rows.Count - 1
+    Do While lastRow > rg.Row And Application.WorksheetFunction.CountA(ws.Rows(lastRow)) = 0
+        lastRow = lastRow - 1
+    Loop
+    newRow = lastRow + 1
+    ' 1列目が番号の列(スプレッドシートと合わせない列)なら、足した人に続きの番号を入れる
+    noCol = True
+    For k = 0 To UBound(m)
+        If CLng(m(k)) = 0 Then noCol = False
+    Next k
+    For r = rg.Row + 1 To lastRow
+        v = ws.Cells(r, rg.Column).Value
+        If Not IsError(v) Then
+            If Len(Trim$(CStr(v))) > 0 Then
+                filled = filled + 1
+                If IsNumeric(v) Then nums = nums + 1: If CDbl(v) > maxNo Then maxNo = CDbl(v)
+            End If
+        End If
+    Next r
+    If nums = 0 Or nums * 2 < filled Then noCol = False
     Application.ScreenUpdating = False
     For i = 2 To UBound(lines)
-        If Len(lines(i)) > 0 Then
+        If Left$(lines(i), 2) = "D" & vbTab Then
+            dels.Add CLng(Mid$(lines(i), 3))
+        ElseIf Len(lines(i)) > 0 Then
             d = Split(lines(i), vbTab)
             If CLng(d(0)) >= 0 Then
                 rr = rg.Row + CLng(d(0))
@@ -59,9 +82,10 @@ Sub スプレッドシートと同期()
                 rr = newRow
                 newRow = newRow + 1
                 got = got + 1
-                ws.Rows(rr - 1).Copy
+                ws.Rows(lastRow).Copy
                 ws.Rows(rr).PasteSpecial Paste:=xlPasteFormats
                 Application.CutCopyMode = False
+                If noCol Then maxNo = maxNo + 1: ws.Cells(rr, rg.Column).Value = maxNo
             End If
             For k = 0 To UBound(m)
                 If CLng(m(k)) >= 0 And k + 1 <= UBound(d) Then
@@ -78,11 +102,15 @@ Sub スプレッドシートと同期()
             Next k
         End If
     Next i
+    ' 同じ人の2行目と、勧誘ノートで消した人の行を消す(下から)
+    For i = dels.Count To 1 Step -1
+        ws.Rows(rg.Row + dels(i)).Delete
+    Next i
     Application.ScreenUpdating = True
 
     MsgBox "スプレッドシートと同じにしました。" & vbCrLf & _
         "スプレッドシート: 書き換え " & f(1) & "人 / 追加 " & f(2) & "人" & vbCrLf & _
-        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人", vbInformation
+        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人 / 削除 " & dels.Count & "人", vbInformation
     Exit Sub
 NG:
     MsgBox "送れませんでした。インターネットにつながっているか確かめてください。" & vbCrLf & Err.Description, vbExclamation
