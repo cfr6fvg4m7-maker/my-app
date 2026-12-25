@@ -605,8 +605,21 @@ test('練習日ごとの人数: ホームと練習タブに、これからの練
   });
   await expect(page.locator('#home-count .cnt')).toHaveText(['12/12(土)1人', '12/19(土)2人', '12/26(土)0人']);
   await page.locator('.tabbar [data-tab="prac"]').click();
-  await expect(page.locator('#prac-count .cnt')).toHaveText(['12/12(土)1人', '12/19(土)2人', '12/26(土)0人']);
-  await expect(page.locator('#prac-up .day h3').nth(1)).toContainText('12/19(土) 2人');
+  await expect(page.locator('#prac-count .cnt')).toHaveText(['すべて', '12/12(土)1人', '12/19(土)2人', '12/26(土)0人']);
+  // はじめは一番近い日だけ。日付を押すとその日の人だけ
+  await expect(page.locator('#prac-up .day-h')).toHaveCount(1);
+  await expect(page.locator('#prac-up .day-h')).toContainText('12/12(土) 1人');
+  await page.locator('#prac-count .cnt', { hasText: '12/19' }).click();
+  await expect(page.locator('#prac-up .day-h')).toContainText('12/19(土) 2人');
+  await expect(page.locator('#prac-up .day-h')).toContainText('9:00'); // その日の時間は見出しに1回だけ
+  await expect(page.locator('#prac-up .visit')).toHaveCount(2);
+  await page.locator('#prac-count .cnt', { hasText: 'すべて' }).click();
+  await expect(page.locator('#prac-up .day-h')).toHaveCount(2);
+  // ホームの日付を押すと、練習タブのその日が出る
+  await page.locator('.tabbar [data-tab="home"]').click();
+  await page.locator('#home-count .cnt', { hasText: '12/19' }).click();
+  await expect(page.locator('#tab-prac')).toBeVisible();
+  await expect(page.locator('#prac-up .day-h')).toContainText('12/19(土) 2人');
 });
 
 test('入部予定の人用フォーム: 名前・高校・参加したい日だけ → 名簿シートは行を増やさず備考に足し、アプリでは入部確定のまま予定が入る', async ({ page }) => {
