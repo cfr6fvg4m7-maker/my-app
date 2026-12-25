@@ -535,6 +535,33 @@ function renderPrac() {
   const past = vs.filter((v) => v.date < t);
   $('#prac-past').innerHTML = past.length ? group(past, true) : '<p class="muted small">まだありません</p>';
 }
+// 監督に送る一覧: 日付・名前・出身高校・ポジション(選んでいる日。「すべて」ならこれからの全部)を印刷 → PDFで保存
+function pracList() {
+  const t = today();
+  const vs = S.visits.filter((v) => person(v.pid) && v.date >= t && (pracDay === 'all' || !pracDay || v.date === pracDay));
+  return vs.sort((a, b) => a.date.localeCompare(b.date) || person(a.pid).name.localeCompare(person(b.pid).name, 'ja'))
+    .map((v) => { const p = person(v.pid); return { date: v.date, name: p.name, school: p.school || p.team2 || '', pos: p.pos || '' }; });
+}
+function pracPdf() {
+  const list = pracList();
+  if (!list.length) { toast('この日の練習参加の予定はありません'); return; }
+  const one = pracDay && pracDay !== 'all';
+  const title = `練習参加者一覧${one ? '(' + md(pracDay) + ')' : ''}`;
+  let prev = '';
+  const rows = list.map((r) => {
+    const first = r.date !== prev; prev = r.date;
+    const info = dateOf(r.date);
+    const d = md(r.date) + (info && info.time ? ' ' + info.time : '');
+    return `<tr${first ? ' class="first"' : ''}><td>${first ? esc(d) : ''}</td><td>${esc(r.name)}</td><td>${esc(r.school)}</td><td>${esc(r.pos)}</td></tr>`;
+  }).join('');
+  $('#print-area').innerHTML = `<h1>${esc((S.set.club ? S.set.club + ' ' : '') + title)}</h1>
+    <p>${list.length}人 / ${mdLong(today())}作成</p>
+    <table><thead><tr><th>日付</th><th>名前</th><th>出身高校</th><th>ポジション</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const old = document.title;
+  document.title = title; // PDFのファイル名になる
+  window.addEventListener('afterprint', () => { document.title = old; }, { once: true });
+  window.print();
+}
 // 1日分: 見出しに日付・人数・その日の時間と会場(みんな同じなら1回だけ)。人は名前と高校を1行で
 function dayBox(d, dv, remind) {
   const info = dateOf(d);
@@ -894,6 +921,7 @@ document.addEventListener('click', async (e) => {
     case 'jshare-line': openLine(`入部予定のみなさんへ\n${S.set.club || 'サッカー部'}の練習に参加できる日を教えてください👇\n${joinUrl()}`); break;
     case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
     case 'day-share': copy(daySummary(el.dataset.date)); break;
+    case 'prac-pdf': pracPdf(); break;
     case 'prac-day': pracDay = el.dataset.date; if ($('#tab-prac').hidden) showTab('prac'); renderPrac(); break;
     case 'share-summary': copy(fullSummary()); break;
     case 'export-csv': download(`勧誘名簿_${t}.csv`, toCsv(), 'text/csv'); break;

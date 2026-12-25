@@ -59,7 +59,10 @@
       <div class="card">
         <div class="row tight between">
           <h2>練習参加の予定</h2>
-          <button class="btn small" type="button" data-act="add-visit">＋ 予定</button>
+          <div class="row tight">
+            <button class="btn small" type="button" data-act="prac-pdf">監督に送るPDF</button>
+            <button class="btn small" type="button" data-act="add-visit">＋ 予定</button>
+          </div>
         </div>
         <div id="prac-count" class="counts"></div>
         <div id="prac-up"></div>
@@ -304,5 +307,6 @@
 
   <div id="toast" class="toast" hidden></div>
   <script src="app.js"></script>
+  <div id="print-area"></div>
 </body>
 </html>

@@ -615,6 +615,18 @@ test('練習日ごとの人数: ホームと練習タブに、これからの練
   await expect(page.locator('#prac-up .visit')).toHaveCount(2);
   await page.locator('#prac-count .cnt', { hasText: 'すべて' }).click();
   await expect(page.locator('#prac-up .day-h')).toHaveCount(2);
+  // 監督に送るPDF: 日付・名前・出身高校・ポジションの表を印刷(PDFで保存)
+  await page.evaluate(() => { window.print = () => { window.__printed = document.title; }; });
+  await page.locator('[data-act="prac-pdf"]').click();
+  expect(await page.evaluate(() => window.__printed)).toBe('練習参加者一覧');
+  await expect(page.locator('#print-area th')).toHaveText(['日付', '名前', '出身高校', 'ポジション']);
+  await expect(page.locator('#print-area tbody tr')).toHaveCount(3);
+  await expect(page.locator('#print-area tbody tr').first()).toContainText('12/12(土)');
+  await expect(page.locator('#print-area tbody tr').first()).toContainText('X高校');
+  await page.locator('#prac-count .cnt', { hasText: '12/19' }).click();
+  await page.locator('[data-act="prac-pdf"]').click();
+  await expect(page.locator('#print-area tbody tr')).toHaveCount(2);
+  expect(await page.evaluate(() => window.__printed)).toBe('練習参加者一覧(12/19(土))');
   // ホームの日付を押すと、練習タブのその日が出る
   await page.locator('.tabbar [data-tab="home"]').click();
   await page.locator('#home-count .cnt', { hasText: '12/19' }).click();
