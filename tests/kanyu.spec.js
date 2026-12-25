@@ -261,7 +261,7 @@ test('gas.js: 名簿シートに部の名簿の形で足し、出身校が同じ
   const ro = g.sheets['名簿'].rows;
   expect(ro[0]).toEqual(['', '氏名', 'ふりがな', '合否', '入部意思', '志望学部', '出身チーム', 'ポジション', '備考']);
   expect(ro[1]).toEqual([1, '窪田 颯輔', 'くぼた そうすけ', '', '', '経営学部 経営学科', '大宮東高校', 'MF, ST',
-    '公募型推薦、浦和レッズ U-15、12/19・12/26参加希望、よろしく、同じ出身校: 吉村、石塚、名和(U-15)、森田(中学校)']);
+    '公募型推薦、浦和レッズ U-15、よろしく、同じ出身校: 吉村、石塚、名和(U-15)、森田(中学校)']);
   expect(g.rows[1]).toContain('母 090'); // 細かい内容は「申込」シートに
 
   // 手で貼り付けた行(出身チームだけ)にも、空いているところだけ入れる
@@ -284,7 +284,7 @@ test('gas.js: Excel用に名簿をCSVで渡す(合言葉が合うときだけ)',
   expect(r.mime).toBe('csv');
   const lines = r.body.split('\r\n');
   expect(lines[0]).toBe('\ufeffNo.,氏名,ふりがな,合否,入部意思,志望学部,出身チーム,ポジション,備考');
-  expect(lines[1]).toBe('1,山本 大地,ヤマモト ダイチ,,,,\'=C高校,,"12/19参加希望、寮は""ありますか"", 遠いです"');
+  expect(lines[1]).toBe('1,山本 大地,ヤマモト ダイチ,,,,\'=C高校,,"寮は""ありますか"", 遠いです"');
   expect(lines).toHaveLength(2);
 });
 
@@ -640,7 +640,7 @@ test('入部予定の人用フォーム: 名前・高校・参加したい日だ
   await expect(page.locator('#done-h')).toHaveText('送りました ✅');
   const roster = g.sheets['名簿'].rows;
   expect(roster).toHaveLength(2); // 行は増えない
-  expect(roster[1][8]).toBe('スポーツ推薦、12/19参加希望、10時に着きます');
+  expect(roster[1][8]).toBe('スポーツ推薦、10時に着きます');
 
   await page.goto('/kanyu/');
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).visits.length)).toBe(1);
@@ -733,7 +733,7 @@ test('Excel ⇄ スプレッドシート(v2): Excelが一番。Excelに入って
   expect(X[1][4]).toBe('有'); // 入部意思も同じになる
   expect(R.rows[1][4]).toBe('有');
   expect(R.rows[2][8]).toBe('指定校推薦'); // Excel で変えた → スプレッドシートへ
-  expect(X[3].slice(1, 9)).toEqual(['山本 大地', 'やまもと だいち', '', '', '', 'C高校', '', '12/19参加希望、よろしく']); // 新しい申込が Excel に
+  expect(X[3].slice(1, 9)).toEqual(['山本 大地', 'やまもと だいち', '', '', '', 'C高校', '', 'よろしく']); // 新しい申込が Excel に
   // 両方で同じ人の同じところを変えたら、Excel で変えたほうにする
   R.rows[2][3] = '不合格'; X[2][3] = 'ほぼ合格';
   apply(X, sync(X));
@@ -793,9 +793,10 @@ test('Excel ⇄ スプレッドシート(v3): 同じ人は1行にまとめ、勧
   expect(X[2][8]).toContain('2/1参加希望');
 
   // 入部予定の申込: 名簿の人の備考に足し、Excel にも入る(Excel の備考に書いてあっても)
-  g.post('【入部予定 練習参加申込】A部\n申込: 入部予定\n名前: 河原田 侑他\n希望日: 2027/01/24(日) 9:00');
+  g.post('【入部予定 練習参加申込】A部\n申込: 入部予定\n名前: 河原田 侑他\n希望日: 2027/01/24(日) 9:00\nひとこと: 自動車学校があります');
   apply(X, sync(X));
-  expect(X[2][8]).toContain('1/24参加希望');
+  expect(X[2][8]).toContain('自動車学校があります');
+  expect(X[2][8]).not.toContain('1/24'); // 練習の希望日は名簿に入れない
 
   // 勧誘ノートで: 寺田の合否を直す・森田を消す
   const people = [
