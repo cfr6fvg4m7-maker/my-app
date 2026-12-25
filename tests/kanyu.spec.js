@@ -94,7 +94,7 @@ test('高校生を追加 → 連絡文(ひな形に名前・日付が入る) →
   await f.locator('[name=team2]').fill('□□高校サッカー部');
   await f.locator('[name=result]').fill('合格');
   await f.locator('button[value=save]').click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).people[0].result)).toBe('合格'); // 合否もアプリで入れられる
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('kanyu') || '{}').people || [])[0]?.result)).toBe('合格'); // 合否もアプリで入れられる
   const view = page.locator('#dlg-view');
   await expect(view.locator('h2')).toContainText('田中 健太');
 
