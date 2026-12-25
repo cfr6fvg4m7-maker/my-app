@@ -92,7 +92,9 @@ test('高校生を追加 → 連絡文(ひな形に名前・日付が入る) →
   await f.locator('[name=school]').fill('□□高校');
   await f.locator('[name=pos]').fill('DF');
   await f.locator('[name=team2]').fill('□□高校サッカー部');
+  await f.locator('[name=result]').fill('合格');
   await f.locator('button[value=save]').click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).people[0].result)).toBe('合格'); // 合否もアプリで入れられる
   const view = page.locator('#dlg-view');
   await expect(view.locator('h2')).toContainText('田中 健太');
 
@@ -823,6 +825,26 @@ test('Excel ⇄ スプレッドシート(v3): 同じ人は1行にまとめ、勧
   apply(X, sync(X));
   expect(R.rows.map((r) => r[1])).toEqual(['氏名', '寺田　優哉', '河原田　侑他']);
   expect(sync(X).split('\n')[0]).toBe('OK\t0\t0\t0');
+});
+
+test('gas.js: 勧誘ノートで前に消した人も、名簿シートと Excel から消す(1回だけ)', () => {
+  const g = fakeGas('kr');
+  g.ctx.setup();
+  const R = g.sheets['名簿'];
+  R.appendRow([1, '井上 翔', '', '', '', '', '大智学園高校', 'FW', '']);
+  R.appendRow([2, '井上 瑛翔', 'いのうえ えいと', '', '', '', '大智学園高校', 'FW', '']);
+  const X = [['', '氏名', 'ふりがな'], ['1', '井上 翔', ''], ['2', '井上 瑛翔', 'いのうえ えいと']];
+  g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'kr', v: 3, roster: X }) } });
+  // 消したのはこの仕組みより前(前の中身との比べではわからない)
+  const rev = g.post(JSON.stringify({ key: 'kr', rev: 0, data: { people: [{ id: 'b', name: '井上 瑛翔' }], removed: [{ id: 'x井上翔', name: '井上 翔' }] } })).rev;
+  expect(R.rows.map((r) => r[1])).toEqual(['氏名', '井上 瑛翔']);
+  const res = g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'kr', v: 3, roster: X }) } }).body;
+  expect(res.split('\n')).toContain('D\t1'); // Excel からも消す
+  // Excel でまた足したら、もう消さない
+  g.post(JSON.stringify({ key: 'kr', rev, data: { people: [{ id: 'b', name: '井上 瑛翔' }], removed: [{ id: 'x井上翔', name: '井上 翔' }] } }));
+  const res2 = g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'kr', v: 3, roster: X }) } }).body;
+  expect(res2.split('\n')).not.toContain('D\t1');
+  expect(R.rows.map((r) => r[1])).toContain('井上 翔');
 });
 
 test('gas.js: 前の形の名簿シートは、部の Excel と同じ列の並びに直す(前のものは残す)', () => {
