@@ -47,9 +47,17 @@ Sub スプレッドシートと同期()
     Dim lines() As String, f() As String, m() As String, i As Long, k As Long, rr As Long, newRow As Long
     Dim cell As Range, s As String, got As Long, changed As Long, d() As String
     Dim dels As New Collection, noCol As Boolean, maxNo As Double, nums As Long, filled As Long, lastRow As Long
+    Dim nameCol As Long, firstCol As Long, lastCol As Long, hdr As Long, slot As Long, moved As Long
     lines = Split(res, vbLf)
     f = Split(lines(0), vbTab)
     m = Split(lines(1), vbTab)
+    nameCol = rg.Column + CLng(m(0))
+    lastCol = rg.Column + rg.Columns.Count - 1
+    ' 見出し(氏名)の行
+    hdr = rg.Row
+    Do While hdr < rg.Row + rg.Rows.Count - 1 And Replace(Replace(Trim$(CStr(ws.Cells(hdr, nameCol).Value)), " ", ""), "　", "") <> "氏名"
+        hdr = hdr + 1
+    Loop
     lastRow = rg.Row + rg.Rows.Count - 1
     Do While lastRow > rg.Row And Application.WorksheetFunction.CountA(ws.Rows(lastRow)) = 0
         lastRow = lastRow - 1
@@ -60,16 +68,18 @@ Sub スプレッドシートと同期()
     For k = 0 To UBound(m)
         If CLng(m(k)) = 0 Then noCol = False
     Next k
-    For r = rg.Row + 1 To lastRow
+    For r = hdr + 1 To lastRow
         v = ws.Cells(r, rg.Column).Value
         If Not IsError(v) Then
-            If Len(Trim$(CStr(v))) > 0 Then
+            If Len(Trim$(CStr(v))) > 0 And Len(Trim$(CStr(ws.Cells(r, nameCol).Value))) > 0 Then
                 filled = filled + 1
                 If IsNumeric(v) Then nums = nums + 1: If CDbl(v) > maxNo Then maxNo = CDbl(v)
             End If
         End If
     Next r
     If nums = 0 Or nums * 2 < filled Then noCol = False
+    firstCol = rg.Column
+    If noCol Then firstCol = rg.Column + 1
     Application.ScreenUpdating = False
     For i = 2 To UBound(lines)
         If Left$(lines(i), 2) = "D" & vbTab Then
@@ -85,7 +95,6 @@ Sub スプレッドシートと同期()
                 ws.Rows(lastRow).Copy
                 ws.Rows(rr).PasteSpecial Paste:=xlPasteFormats
                 Application.CutCopyMode = False
-                If noCol Then maxNo = maxNo + 1: ws.Cells(rr, rg.Column).Value = maxNo
             End If
             For k = 0 To UBound(m)
                 If CLng(m(k)) >= 0 And k + 1 <= UBound(d) Then
@@ -106,11 +115,48 @@ Sub スプレッドシートと同期()
     For i = dels.Count To 1 Step -1
         ws.Rows(rg.Row + dels(i)).Delete
     Next i
+    ' 表の途中に空いている行(氏名が空)があれば、下の人を上に詰める(書式は空いていた行のもの。番号はその人の番号)
+    Dim vac As New Collection, endRow As Long
+    endRow = ws.Cells(ws.Rows.Count, nameCol).End(xlUp).Row
+    slot = 0
+    For r = hdr + 1 To endRow
+        If Len(Trim$(CStr(ws.Cells(r, nameCol).Value))) = 0 Then
+            If slot = 0 Then slot = r
+        ElseIf slot > 0 Then
+            ws.Range(ws.Cells(slot, firstCol), ws.Cells(slot, lastCol)).Value = ws.Range(ws.Cells(r, firstCol), ws.Cells(r, lastCol)).Value
+            ws.Range(ws.Cells(r, firstCol), ws.Cells(r, lastCol)).ClearContents
+            If noCol Then
+                If Len(Trim$(CStr(ws.Cells(r, rg.Column).Value))) > 0 Then ws.Cells(slot, rg.Column).Value = ws.Cells(r, rg.Column).Value
+                ws.Cells(r, rg.Column).ClearContents
+            End If
+            vac.Add r
+            moved = moved + 1
+            Do
+                slot = slot + 1
+            Loop While Len(Trim$(CStr(ws.Cells(slot, nameCol).Value))) > 0
+        End If
+    Next r
+    ' 番号がない人に続きの番号を入れる
+    endRow = ws.Cells(ws.Rows.Count, nameCol).End(xlUp).Row
+    If noCol Then
+        For r = hdr + 1 To endRow
+            If Len(Trim$(CStr(ws.Cells(r, nameCol).Value))) > 0 And Len(Trim$(CStr(ws.Cells(r, rg.Column).Value))) = 0 Then
+                maxNo = maxNo + 1
+                ws.Cells(r, rg.Column).Value = maxNo
+            End If
+        Next r
+    End If
+    ' 詰めて空いた行のうち、表より下のものは消す(下から)
+    For i = vac.Count To 1 Step -1
+        If vac(i) > endRow Then
+            If Application.WorksheetFunction.CountA(ws.Rows(vac(i))) = 0 Then ws.Rows(vac(i)).Delete
+        End If
+    Next i
     Application.ScreenUpdating = True
 
     MsgBox "スプレッドシートと同じにしました。" & vbCrLf & _
         "スプレッドシート: 書き換え " & f(1) & "人 / 追加 " & f(2) & "人" & vbCrLf & _
-        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人 / 削除 " & dels.Count & "人", vbInformation
+        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人 / 削除 " & dels.Count & "人 / 上に詰めた " & moved & "人", vbInformation
     Exit Sub
 NG:
     MsgBox "送れませんでした。インターネットにつながっているか確かめてください。" & vbCrLf & Err.Description, vbExclamation
