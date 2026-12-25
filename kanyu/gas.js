@@ -124,19 +124,14 @@ function sameMembers_(school, jhs, team3) {
   });
   return names.join('、');
 }
-// 「2026/12/19(土) 9:00、2026/12/26(土)」→「12/19・12/26参加希望」
-function shortDates_(s) {
-  const m = String(s || '').match(/\d{4}\/\d{1,2}\/\d{1,2}/g);
-  return m ? m.map((d) => d.replace(/^\d{4}\//, '')).join('・') + '参加希望' : '';
-}
 function addRoster_(f) {
   const sh = roster_();
-  // 入部予定の人の練習参加: 名簿にもういる人は、備考に参加希望日を足すだけ(行は増やさない)
+  // 入部予定の人の練習参加: 名簿にもういる人は、行は増やさない(練習の希望日は名簿に入れない。ひとことだけ備考に足す)
   if (f['申込'] === '入部予定') {
     const rows = sh.getDataRange().getValues();
     const i = rows.findIndex((r, k) => k > 0 && same_(r, [, f['名前'], f['フリガナ']]));
     if (i > 0) {
-      const add = [shortDates_(f['希望日']), f['ひとこと']].filter(String).join('、');
+      const add = f['ひとこと'] || '';
       if (add) {
         sh.getRange(i + 1, C['備考'] + 1).setValue(safe_(addText_(rows[i][C['備考']], add)));
         pend_({ op: 'add', k: key_(rows[i][1]), c: C['備考'], v: add });
@@ -148,7 +143,7 @@ function addRoster_(f) {
   const pos = f['希望ポジション'].replace(/・/g, ', ');
   const route = f['入試方法'] && f['入試方法'] !== '未定' ? f['入試方法'] : '';
   const same = sameMembers_(f['出身高校'], f['出身中学'], f['3種所属']);
-  const note = [route, f['3種所属'] ? (/U-?15|ジュニアユース|中学/i.test(f['3種所属']) ? '' : 'U-15 ') + f['3種所属'] : '', shortDates_(f['希望日']), f['ひとこと'], same && '同じ出身校: ' + same].filter(String).join('、');
+  const note = [route, f['3種所属'] ? (/U-?15|ジュニアユース|中学/i.test(f['3種所属']) ? '' : 'U-15 ') + f['3種所属'] : '', f['ひとこと'], same && '同じ出身校: ' + same].filter(String).join('、');
   const main = MAIN.map(() => '');
   main[0] = nextNo_(sh); main[C['氏名']] = f['名前']; main[C['ふりがな']] = f['フリガナ']; main[C['志望学部']] = f['希望学部'];
   main[C['出身チーム']] = f['2種所属'] || f['出身高校']; main[C['ポジション']] = pos; main[C['備考']] = note;
