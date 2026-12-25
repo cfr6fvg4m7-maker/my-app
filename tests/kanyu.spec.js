@@ -94,7 +94,7 @@ test('高校生を追加 → 連絡文(ひな形に名前・日付が入る) →
   await f.locator('[name=team2]').fill('□□高校サッカー部');
   await f.locator('[name=result]').fill('合格');
   await f.locator('button[value=save]').click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).people[0].result)).toBe('合格'); // 合否もアプリで入れられる
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('kanyu') || '{}').people || [])[0]?.result)).toBe('合格'); // 合否もアプリで入れられる
   const view = page.locator('#dlg-view');
   await expect(view.locator('h2')).toContainText('田中 健太');
 
@@ -845,6 +845,22 @@ test('gas.js: 勧誘ノートで前に消した人も、名簿シートと Excel
   const res2 = g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'kr', v: 3, roster: X }) } }).body;
   expect(res2.split('\n')).not.toContain('D\t1');
   expect(R.rows.map((r) => r[1])).toContain('井上 翔');
+});
+
+test('gas.js: 勧誘ノートで消した人は、アプリで保存し直さなくても Excel の同期のときに消す', () => {
+  const g = fakeGas('ks');
+  g.ctx.setup();
+  const R = g.sheets['名簿'];
+  R.appendRow([1, '森田', '', '', '', '', '開成', '', '']);
+  R.appendRow([2, '濱田 空輝', '', '', '', '', '', '', '']);
+  // 前の GAS のときに保存された中身(消した人の名前が入っている)
+  const A = g.sheets['アプリ'] || g.ctx.SpreadsheetApp.getActiveSpreadsheet().insertSheet('アプリ');
+  A.appendRow([JSON.stringify({ people: [{ id: 'a', name: '濱田 空輝' }], removed: [{ id: 'x森田', name: '森田' }] })]);
+  g.ctx.PropertiesService.getScriptProperties().setProperty('rev', '5');
+  const X = [['', '氏名'], ['1', '森田'], ['2', '濱田 空輝']];
+  const res = g.ctx.doPost({ postData: { contents: JSON.stringify({ key: 'ks', v: 3, roster: X }) } }).body;
+  expect(res.split('\n')).toContain('D\t1');
+  expect(R.rows.map((r) => r[1])).toEqual(['氏名', '濱田 空輝']);
 });
 
 test('gas.js: 前の形の名簿シートは、部の Excel と同じ列の並びに直す(前のものは残す)', () => {
