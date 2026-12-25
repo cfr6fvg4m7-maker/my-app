@@ -107,7 +107,14 @@ body.selecting main { padding-bottom: 150px; }
 .person .pick { width: 22px; height: 22px; accent-color: var(--primary); flex: none; pointer-events: none; }
 
 .counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.cnt { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.cnt { display: flex; align-items: baseline; gap: 6px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.cnt.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.cnt.on b { color: #fff; }
+.cnt.all { align-items: center; }
+.day-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.day-d { font-size: 1.2em; }
+.visit .no { width: 1.6em; text-align: right; color: var(--muted); font-size: 13px; }
+.visit .main .small { margin-top: 2px; }
 .cnt b { font-size: 1.15em; color: var(--primary); }
 .cnt.zero b { color: inherit; opacity: .5; }
 .cnt-n { font-weight: 700; color: var(--primary); margin-right: auto; }

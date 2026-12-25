@@ -415,8 +415,11 @@ function visitRow(v, opts = {}) {
   else if (v.date <= t) right = `<button class="btn small" data-act="came" data-id="${v.id}">来た</button><button class="btn small" data-act="absent" data-id="${v.id}">来なかった</button>`;
   if (opts.remind) right += `<button class="btn small" data-act="msg" data-id="${p.id}" data-tpl="t3" data-visit="${v.id}">前日連絡</button>`;
   if (v.state === 'done' && opts.thanks) right += `<button class="btn small" data-act="msg" data-id="${p.id}" data-tpl="t4" data-visit="${v.id}">お礼</button>`;
-  return `<div class="visit"><div class="main" data-act="view" data-id="${p.id}"><b>${esc(p.name)}</b> <span class="muted small">${esc(subOf(p))}</span>
-    <div class="small muted">${esc([v.time, v.place, v.note].filter(Boolean).join(' / '))}</div></div>
+  // その日の時間・会場と同じなら書かない(見出しに出ている)
+  const c = opts.common;
+  const extra = [c && v.time === c.time ? '' : v.time, c && (!v.place || v.place === c.place) ? '' : v.place, v.note].filter(Boolean).join(' / ');
+  return `<div class="visit">${opts.no ? `<span class="no">${opts.no}</span>` : ''}<div class="main" data-act="view" data-id="${p.id}"><b>${esc(p.name)}</b> <span class="muted small">${esc(subOf(p))}</span>
+    ${extra ? `<div class="small muted">${esc(extra)}</div>` : ''}</div>
     ${right}<button class="btn small" data-act="edit-visit" data-id="${v.id}" aria-label="予定を直す">✎</button></div>`;
 }
 
@@ -428,7 +431,9 @@ function dayCounts() {
   for (const v of S.visits) if (v.date >= t && person(v.pid)) { ds.add(v.date); n[v.date] = (n[v.date] || 0) + 1; }
   return [...ds].sort().map((d) => [d, n[d] || 0]);
 }
-const countsHtml = (cs) => cs.map(([d, n]) => `<div class="cnt${n ? '' : ' zero'}"><span>${md(d)}</span><b>${n}人</b></div>`).join('');
+// 日付を押すと、練習タブでその日の人だけを出す
+let pracDay = '';
+const countsHtml = (cs, on) => cs.map(([d, n]) => `<button type="button" class="cnt${n ? '' : ' zero'}${d === on ? ' on' : ''}" data-act="prac-day" data-date="${d}"><span>${md(d)}</span><b>${n}人</b></button>`).join('');
 
 function renderHome() {
   const t = today(), tm = addDays(t, 1);
@@ -515,17 +520,28 @@ function renderPrac() {
   const t = today();
   const group = (vs, desc) => {
     const ds = [...new Set(vs.map((v) => v.date))].sort(); if (desc) ds.reverse();
-    return ds.map((d) => {
-      const dv = vs.filter((v) => v.date === d);
-      return `<div class="day"><h3>${md(d)} <span class="cnt-n">${dv.length}人</span><button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button></h3>${dv.map((v) => visitRow(v, { remind: d === addDays(t, 1) && v.state === 'plan' })).join('')}</div>`;
-    }).join('');
+    return ds.map((d) => dayBox(d, vs.filter((v) => v.date === d), d === addDays(t, 1))).join('');
   };
   const vs = S.visits.filter((v) => person(v.pid));
   const up = vs.filter((v) => v.date >= t);
-  $('#prac-count').innerHTML = countsHtml(dayCounts());
-  $('#prac-up').innerHTML = up.length ? group(up) : '<p class="muted small">予定はありません。申込を取り込むか「＋ 予定」で追加します。</p>';
+  const cs = dayCounts();
+  // 選んでいる日(はじめは、人がいる一番近い日)
+  if (pracDay !== 'all' && !cs.some(([d]) => d === pracDay)) pracDay = (cs.find(([, n]) => n) || cs[0] || [''])[0];
+  $('#prac-count').innerHTML = (cs.length > 1 ? `<button type="button" class="cnt all${pracDay === 'all' ? ' on' : ''}" data-act="prac-day" data-date="all"><span>すべて</span></button>` : '') + countsHtml(cs, pracDay);
+  const show = pracDay === 'all' ? up : up.filter((v) => v.date === pracDay);
+  $('#prac-up').innerHTML = show.length ? group(show)
+    : pracDay && pracDay !== 'all' ? dayBox(pracDay, [], false)
+    : '<p class="muted small">予定はありません。申込を取り込むか「＋ 予定」で追加します。</p>';
   const past = vs.filter((v) => v.date < t);
   $('#prac-past').innerHTML = past.length ? group(past, true) : '<p class="muted small">まだありません</p>';
+}
+// 1日分: 見出しに日付・人数・その日の時間と会場(みんな同じなら1回だけ)。人は名前と高校を1行で
+function dayBox(d, dv, remind) {
+  const info = dateOf(d);
+  const common = info ? [info.time, isMatch(info) ? info.kind : '', info.place].filter(Boolean).join(' / ') : '';
+  const rows = dv.map((v, i) => visitRow(v, { remind: remind && v.state === 'plan', common: info, no: i + 1 })).join('');
+  return `<div class="day"><div class="day-h"><div><b class="day-d">${md(d)}</b> <span class="cnt-n">${dv.length}人</span>${common ? `<div class="small muted">${esc(common)}</div>` : ''}</div>
+    <button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button></div>${rows || '<p class="muted small">この日の予定はまだありません</p>'}</div>`;
 }
 
 // ---------- 高校生の詳細 ----------
@@ -878,6 +894,7 @@ document.addEventListener('click', async (e) => {
     case 'jshare-line': openLine(`入部予定のみなさんへ\n${S.set.club || 'サッカー部'}の練習に参加できる日を教えてください👇\n${joinUrl()}`); break;
     case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
     case 'day-share': copy(daySummary(el.dataset.date)); break;
+    case 'prac-day': pracDay = el.dataset.date; if ($('#tab-prac').hidden) showTab('prac'); renderPrac(); break;
     case 'share-summary': copy(fullSummary()); break;
     case 'export-csv': download(`勧誘名簿_${t}.csv`, toCsv(), 'text/csv'); break;
     case 'backup': download(`勧誘ノート_${t}.json`, JSON.stringify(S, null, 1), 'application/json'); break;
