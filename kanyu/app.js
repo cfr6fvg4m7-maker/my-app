@@ -57,6 +57,44 @@ const md = (s) => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${wd(s)})` : '';
 const mdLong = (s) => s ? `${+s.slice(5, 7)}月${+s.slice(8, 10)}日(${wd(s)})` : '';
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const norm = (s) => String(s || '').replace(/[\s　]/g, '');
+const schoolKey = (s) => norm(s).replace(/高等学校/g, '高校').replace(/サッカー部$/, '').toUpperCase();
+const kanaKey = (s) => norm(s).replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const surname = (s) => { const t = String(s || '').trim().split(/[\s　]+/); return t.length > 1 ? t[0] : ''; };
+// 同じ人か: 名前が同じ / ふりがなが同じ / 名字だけ書いて名前を高校の欄に書いた / 名字と高校が同じ(漢字の書き違い)
+function samePerson(a, b) {
+  if (norm(a.name) === norm(b.name)) return true;
+  const ka = kanaKey(a.kana), kb = kanaKey(b.kana);
+  if (ka && kb) return ka === kb;
+  if (splitName(a, b) || splitName(b, a)) return true;
+  const sa = schoolKey(a.school || a.team2), fa = surname(a.name);
+  return !!fa && fa === surname(b.name) && !!sa && sa === schoolKey(b.school || b.team2);
+}
+const splitName = (a, b) => !!(a.school || a.team2) && norm(a.name) + norm(a.school || a.team2) === norm(b.name);
+// 同じ人が2人になっていたら1人にまとめる(練習の予定・記録も)。消すほうの名前は名簿シート・Excel からも消す
+function mergeDupes() {
+  let n = 0;
+  const score = (p) => (p.kana ? 2 : 0) + (String(p.id).startsWith('r') ? 2 : 0) + (p.result ? 1 : 0) + (p.pos ? 1 : 0);
+  for (let i = 0; i < S.people.length; i++) {
+    for (let j = i + 1; j < S.people.length; j++) {
+      const a = S.people[i], b = S.people[j];
+      if (!samePerson(a, b)) continue;
+      const [keep, drop] = score(b) > score(a) ? [b, a] : [a, b];
+      const split = splitName(drop, keep);
+      for (const v of S.visits) if (v.pid === drop.id) v.pid = keep.id;
+      S.visits = S.visits.filter((v, k, all) => all.findIndex((w) => w.pid === v.pid && w.date === v.date) === k);
+      for (const [k, v] of Object.entries(drop)) {
+        if (['id', 'name', 'log', 'created', 'status'].includes(k) || (split && (k === 'school' || k === 'team2'))) continue;
+        if (v && !keep[k]) keep[k] = v;
+      }
+      if (drop.status === 'join' && keep.status !== 'no') keep.status = 'join';
+      keep.log = [...(keep.log || []), ...(drop.log || [])].sort((x, y) => String(x.at).localeCompare(String(y.at)));
+      if (norm(drop.name) !== norm(keep.name) && !S.removed.some((x) => x.id === 'x' + norm(drop.name))) S.removed.push({ id: 'x' + norm(drop.name), name: drop.name });
+      S.people = S.people.filter((x) => x !== drop);
+      n++; i = -1; break;
+    }
+  }
+  return n;
+}
 const person = (id) => S.people.find((p) => p.id === id);
 const visitsOf = (pid) => S.visits.filter((v) => v.pid === pid).sort((a, b) => a.date.localeCompare(b.date));
 const lastContact = (p) => (p.log || []).reduce((m, l) => (l.at > m ? l.at : m), p.created || '');
@@ -153,6 +191,10 @@ function importApply(text, quiet, gid) {
   const a = parseApply(text);
   if (!a) { if (quiet) return null; alert('「【練習体験・入部申込】」の文章が見つかりませんでした。高校生から届いたLINEの文章を全部コピーしてから押してください。'); return; }
   let p = S.people.find((x) => norm(x.name) === norm(a.name) && (!x.school || !a.school || norm(x.school) === norm(a.school)));
+  if (!p) { // 名字だけ・漢字の書き違いでも、同じ人が1人だけならその人にする
+    const c = S.people.filter((x) => samePerson(x, a));
+    if (c.length === 1) { p = c[0]; if (splitName(a, p)) { a.school = ''; a.team2 = ''; } }
+  }
   const isNew = !p;
   // スプレッドシートから受け取った申込は、申込の番号から id を作る(2台で同時に受け取っても同じ人になる)
   if (!p) { p = { id: gid ? 'g' + gid : uid(), name: a.name, status: 'lead', created: today(), log: [] }; S.people.push(p); }
@@ -233,6 +275,7 @@ async function receive(manual) {
       S.set.lastRecv = Math.max(S.set.lastRecv || 0, it.id);
     }
     const rc = applyRoster(j.roster);
+    mergeDupes();
     S.set.lastCheck = new Date().toISOString();
     save(); render();
     const rmsg = [rc.added ? `名簿シートから ${rc.added}人` : '', rc.changed ? `合否の変更 ${rc.changed}件` : ''].filter(Boolean).join('・');
@@ -930,6 +973,7 @@ document.addEventListener('click', async (e) => {
 });
 
 migrateDates();
+if (mergeDupes()) save();
 fillSettings();
 render();
 renderRecv();
@@ -940,4 +984,4 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
 if (S.people.length === 0 && !S.set.club) toast('まず「⚙ 設定」で部名・自分の名前・練習場所を入れてください');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-window.__kanyu = { parseApply, applyUrl, joinUrl, fullSummary, receive, joinLink, sync, mergeData };
+window.__kanyu = { parseApply, applyUrl, joinUrl, fullSummary, receive, joinLink, sync, mergeData, importApply };
