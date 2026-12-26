@@ -138,7 +138,7 @@ details.more .ed{padding:0 0 12px}
 <main>
   <div class="card" id="crash" hidden style="border:2px solid var(--pi)">
     <b>前回、動画を作っている途中でページが読み込み直されました</b>
-    <p class="hint" style="margin:6px 0 0">iPhoneのメモリが足りなくなったためです（入れたクリップも消えています）。④の画質を「720p」にするか、クリップを減らして何回かに分けて作ってみてください（「次の動画へ」で分けて作れます）。</p>
+    <p class="hint" style="margin:6px 0 0">iPhoneのメモリが足りなくなったためです（入れたクリップも消えています）。ほかのアプリやSafariのタブを閉じてから、もう一度作ってみてください。それでもだめなら、クリップを減らして何回かに分けて作ってください（「次の動画へ」で分けて作れます）。</p>
     <button id="crashok" style="margin-top:8px">わかった</button>
   </div>
   <section class="card">
@@ -716,7 +716,7 @@ function progress(done,total,t0,label){
 // 書き出しの大きさ：720pは元より大きくしない。1080pは小さい元動画も1080pにする（文字がくっきりする）
 function sizeCanvas(w,h){const hi=+S.q===1080,a=w>=h?[hi?1920:1280,hi?1080:720]:[hi?1080:720,hi?1920:1280];
   let r=Math.min(a[0]/w,a[1]/h);if(!hi)r=Math.min(1,r);cv.width=Math.round(w*r/2)*2;cv.height=Math.round(h*r/2)*2}
-const vbr=()=>+S.q===1080?10e6:6e6;
+const vbr=()=>+S.q===1080?8e6:6e6; // 1080pはYouTubeがすすめる8Mbps
 
 // ---- 速いモード（WebCodecs：再生せずに作り直す）
 function demux(file){return file.arrayBuffer().then(buf=>new Promise((res,rej)=>{
@@ -799,6 +799,26 @@ function blobTarget(){
   };
   return {target:new Mp4Muxer.StreamTarget({onData:(data,pos)=>put(data,pos),chunked:true,chunkSize:1<<22}),blob:()=>new Blob(segs.map(s=>s.b),{type:'video/mp4'})};
 }
+// もっとよい書き出し先：Safariの「ページ専用の保存領域」（OPFS）に直接書き込む。メモリをほとんど使わないので1080pの長い動画でも落ちにくい
+// 使えない端末では blobTarget()（少しずつ手放す）にする
+async function outTarget(){
+  try{
+    if(navigator.storage&&navigator.storage.getDirectory){
+      const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('veo-out',{create:true});
+      const fh=await dir.getFileHandle('v'+Date.now()+Math.random().toString(36).slice(2,6)+'.mp4',{create:true});
+      if(fh.createWritable){
+        const ws=await fh.createWritable();let chain=Promise.resolve(),err=null;
+        const target=new Mp4Muxer.StreamTarget({onData:(data,pos)=>{const d=data.slice();chain=chain.then(()=>ws.write({type:'write',position:pos,data:d})).catch(e=>{err=err||e})},chunked:true,chunkSize:1<<22});
+        document.body.dataset.out='opfs';
+        return {target,async blob(){await chain;if(err){try{await ws.abort()}catch(e){}throw new Error('保存領域に書き込めませんでした（空き容量が足りないかもしれません）')}await ws.close();const f=await fh.getFile();return new File([f],'out.mp4',{type:'video/mp4'})}};
+      }
+    }
+  }catch(e){console.warn('OPFS',e)}
+  const b=blobTarget();document.body.dataset.out='blob';
+  return {target:b.target,async blob(){return b.blob()}};
+}
+// 前に作った動画のファイル（保存領域）を消す
+async function clearOut(){try{const root=await navigator.storage.getDirectory();await root.removeEntry('veo-out',{recursive:true})}catch(e){}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function exportFast(list2,total,t0){
   // 下見：全部のクリップが読めるか先に確かめ、音声の形（周波数・チャンネル数）を決める
@@ -822,7 +842,7 @@ async function exportFast(list2,total,t0){
   find:for(const x of [{hardwareAcceleration:'prefer-hardware'},{}])for(const c of ['avc1.640028','avc1.4d0028','avc1.42E028','avc1.42E01F']){try{const r=await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:vbr(),framerate:30,...x});if(r.supported){codec=c;extra=x;break find}}catch(e){}}
   if(!codec)throw new Error('この端末ではMP4を作れません（エンコーダなし）');
   ovCache.clear();
-  const bt=blobTarget(),muxer=new Mp4Muxer.Muxer({target:bt.target,video:{codec:'avc',width:W,height:H},audio:aT?{codec:'aac',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
+  const bt=await outTarget(),muxer=new Mp4Muxer.Muxer({target:bt.target,video:{codec:'avc',width:W,height:H},audio:aT?{codec:'aac',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
   // 音声：すき間は無音で埋め、重なりは捨てて、映像とずれないように並べる
   let aEnd=0,aFirst=true;const aFrame=aT?1024e6/aT.sampleRate:0,silent=aT?new Uint8Array(AAC_SILENT[aT.numberOfChannels]):null;
   const aMeta=aT?{decoderConfig:{codec:'mp4a.40.2',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels,description:new Uint8Array([(2<<3)|(AAC_RATES.indexOf(aT.sampleRate)>>1),((AAC_RATES.indexOf(aT.sampleRate)&1)<<7)|(aT.numberOfChannels<<3)])}}:null;
@@ -880,7 +900,7 @@ async function exportFast(list2,total,t0){
   await enc.flush();enc.close();if(err)throw err;
   putA(null,outBase-aFrame*.5,0);
   muxer.finalize();
-  return {blob:bt.blob(),ext:'mp4',chap,fast:true,aNote};
+  return {blob:await bt.blob(),ext:'mp4',chap,fast:true,aNote};
 }
 
 // ---- ふつうモード（再生しながら録画）
@@ -1114,7 +1134,7 @@ async function narrFast(src,narr,G,onp){
   if(!acodec)throw new Error('この端末では音を作り直せません（音声エンコーダなし）');
   if(at&&!(await AudioDecoder.isConfigSupported({codec:at.codec,sampleRate:sr,numberOfChannels:at.audio.channel_count,description:aDesc(sc.mp4,at.id)}).catch(()=>({}))).supported)throw new Error('この端末では試合の音を読めません');
   const T=vt.duration/vt.timescale,d=await loadRange(file,sc,0,T*1e6+1e6),nd=await narrPCM(narr.blob,sr),off=narr.offset;
-  const bt=blobTarget(),muxer=new Mp4Muxer.Muxer({target:bt.target,video:{codec:'avc',width:vt.video.width,height:vt.video.height},audio:{codec:acodec==='opus'?'opus':'aac',sampleRate:sr,numberOfChannels:CH},fastStart:false,firstTimestampBehavior:'offset'});
+  const bt=await outTarget(),muxer=new Mp4Muxer.Muxer({target:bt.target,video:{codec:'avc',width:vt.video.width,height:vt.video.height},audio:{codec:acodec==='opus'?'opus':'aac',sampleRate:sr,numberOfChannels:CH},fastStart:false,firstTimestampBehavior:'offset'});
   // 映像：作り直さずにそのままコピー
   const us=(x,ts)=>Math.round(x*1e6/ts),vs=d.samples[vt.id]||[],desc=vDesc(sc.mp4,vt.id);
   vs.forEach((sm,i)=>muxer.addVideoChunkRaw(sm.data,sm.is_sync?'key':'delta',us(sm.cts,vt.timescale),us(sm.duration,vt.timescale),i===0?{decoderConfig:{codec:vt.codec,codedWidth:vt.video.width,codedHeight:vt.video.height,description:desc}}:undefined,us(sm.cts-sm.dts,vt.timescale)));
@@ -1139,7 +1159,7 @@ async function narrFast(src,narr,G,onp){
   if(cancel){try{enc.close()}catch(e){}return null}
   await enc.flush();enc.close();if(err)throw err;
   muxer.finalize();
-  return {blob:bt.blob(),ext:'mp4',fast:true};
+  return {blob:await bt.blob(),ext:'mp4',fast:true};
 }
 // ふつうの作り方：動画を再生しながら、試合の音と実況を混ぜて録画する（動画の長さぶん時間がかかる）
 async function narrRealtime(src,narr,G,onp){
@@ -1191,7 +1211,7 @@ function resetAll(){
   const urls=[...clips.map(c=>c.url),...joins.filter(j=>j.url).map(j=>j.url)];
   for(const id of ['ov','jov','nov','nv','v']){const e=$(id);if(!e)continue;e.pause&&e.pause();if(e.src&&e.src.startsWith('blob:'))urls.push(e.src);e.removeAttribute('src');e.load&&e.load();delete e.dataset.k}
   urls.forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}});
-  clips=[];lastDel=null;curClip=null;outBlob=null;hl=null;joins=[{id:'hl'}];joinBlob=null;nOut=null;nRec=null;nSrcs=[];
+  clearOut();clips=[];lastDel=null;curClip=null;outBlob=null;hl=null;joins=[{id:'hl'}];joinBlob=null;nOut=null;nRec=null;nSrcs=[];
   for(const k in saved)saved[k]=false;
   $('undo').hidden=true;$('stage').hidden=true;$('prog').hidden=true;$('out').hidden=true;$('redo').hidden=true;
   $('jprog').hidden=true;$('jout').hidden=true;$('nprog').hidden=true;$('nout').hidden=true;$('ndone').hidden=true;$('nst').textContent='';
@@ -1209,7 +1229,7 @@ $('reset').onclick=()=>{
   if(!confirm(msg))return;
   resetAll();
 };
-showQ();showFmt();
+showQ();showFmt();clearOut();
 // 動画を作っている途中でページが読み込み直されたら（iPhoneのメモリ不足）、何が起きたかを知らせる
 function busy(on){try{on?sessionStorage.setItem('veo-busy',String(Date.now())):sessionStorage.removeItem('veo-busy')}catch(e){}}
 (()=>{let t=null;try{t=sessionStorage.getItem('veo-busy');sessionStorage.removeItem('veo-busy')}catch(e){}

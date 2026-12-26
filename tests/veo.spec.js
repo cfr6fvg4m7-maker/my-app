@@ -746,7 +746,7 @@ test('動画を作っている途中でページが読み込み直されたら�
   await page.evaluate(() => sessionStorage.setItem('veo-busy', '1'));
   await page.reload();
   await expect(page.locator('#crash')).toBeVisible();
-  await expect(page.locator('#crash')).toContainText('720p');
+  await expect(page.locator('#crash')).toContainText('ほかのアプリやSafariのタブを閉じて');
   await page.click('#crashok');
   await expect(page.locator('#crash')).toBeHidden();
   await page.reload();
@@ -765,4 +765,31 @@ test('書き出したMP4は、箱の並びと大きさが正しい（できた�
     return out;
   });
   expect(boxes).toEqual(['ftyp', 'mdat', 'moov', 'END']); // mdat の大きさが正しく書き直され、最後までぴったり読める
+});
+
+test('作った動画は保存領域（OPFS）に直接書き出す。使えない端末では少しずつ手放す書き出し方になる', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('hd1080.mp4', 'a_12分.mp4'), clip('clip-b.mp4', 'b_30分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await page.click('#q button[data-q="1080"]');
+  let r = await exportVideo(page);
+  expect(await page.evaluate(() => document.body.dataset.out)).toBe('opfs');
+  expect([r.w, r.h]).toEqual([1920, 1080]);
+  const opfs = await page.evaluate(async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('veo-out'); let n = 0; for await (const _ of d.keys()) n++; return n; });
+  expect(opfs).toBe(1);
+  // 保存できる（中身はMP4）
+  const dl = page.waitForEvent('download');
+  await page.click('#save');
+  const saved = fs.readFileSync(await (await dl).path());
+  expect(saved.slice(4, 8).toString()).toBe('ftyp');
+  // 保存領域が使えない端末 → 少しずつ手放す方式でも作れる
+  await page.evaluate(() => { FileSystemFileHandle.prototype.createWritable = undefined; });
+  r = await exportVideo(page);
+  expect(await page.evaluate(() => document.body.dataset.out)).toBe('blob');
+  expect([r.w, r.h]).toEqual([1920, 1080]);
+  // 次の動画へ → 保存領域のファイルも消える
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => d.accept());
+  await page.click('#reset');
+  await expect.poll(() => page.evaluate(async () => { try { await (await navigator.storage.getDirectory()).getDirectoryHandle('veo-out'); return 'ある'; } catch (e) { return 'ない'; } })).toBe('ない');
 });
