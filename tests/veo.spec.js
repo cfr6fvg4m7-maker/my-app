@@ -734,3 +734,35 @@ test('次の動画へ：クリップと作った動画を消し、チーム・�
   await expect(page.locator('#chap')).toHaveValue('0:00 2本目 5分 チャンス');
   await expect(page.locator('#jlist .jit')).toHaveCount(1);
 });
+
+test('動画を作っている途中でページが読み込み直されたら、何が起きたか知らせる（作り終われば出ない）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await expect(page.locator('#crash')).toBeHidden();
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4')]);
+  await exportVideo(page);
+  await page.reload();
+  await expect(page.locator('#crash')).toBeHidden(); // ちゃんと作り終わった
+  // 作っている途中で読み込み直された（iPhoneのメモリ不足と同じ状態）
+  await page.evaluate(() => sessionStorage.setItem('veo-busy', '1'));
+  await page.reload();
+  await expect(page.locator('#crash')).toBeVisible();
+  await expect(page.locator('#crash')).toContainText('720p');
+  await page.click('#crashok');
+  await expect(page.locator('#crash')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#crash')).toBeHidden(); // 1回だけ
+});
+
+test('書き出したMP4は、箱の並びと大きさが正しい（できた部分から順に手放す書き出し方）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('hd1080.mp4', 'a_12分.mp4'), clip('clip-b.mp4', 'b_30分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(2);
+  await page.click('#q button[data-q="1080"]');
+  await exportVideo(page);
+  const boxes = await page.evaluate(async () => {
+    const d = new Uint8Array(await (await fetch(document.getElementById('ov').src)).arrayBuffer()), v = new DataView(d.buffer), out = [];
+    for (let i = 0; i < d.length;) { let sz = v.getUint32(i); const t = String.fromCharCode(...d.subarray(i + 4, i + 8)); if (sz === 1) sz = Number(v.getBigUint64(i + 8)); if (!sz) break; out.push(t); i += sz; if (i === d.length) out.push('END'); }
+    return out;
+  });
+  expect(boxes).toEqual(['ftyp', 'mdat', 'moov', 'END']); // mdat の大きさが正しく書き直され、最後までぴったり読める
+});

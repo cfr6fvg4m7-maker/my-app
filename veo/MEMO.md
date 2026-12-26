@@ -32,6 +32,8 @@
 - 前半開始／後半開始：字幕を大きめに
 
 ## 書き出しの仕組み
+- 書き出し先は blobTarget()：mp4-muxer の StreamTarget（fastStart:false・chunked）で、できた部分から順にBlobにして手放す（ArrayBufferTarget だと動画2本ぶんのメモリを使い、iPhoneでページが読み込み直されて作った動画が消えた）。mdat の大きさの書き直しはBlobを切り分けて差し替える
+- 作っている途中は sessionStorage の veo-busy に印。読み込み直されたら次に開いたとき「前回…読み込み直されました」を出す
 - 画質：720p（初期・元より大きくしない・6Mbps）／1080p（小さい元動画も1080pに・10Mbps）。S.q に保存
 - **速いモード**：WebCodecs（VideoDecoder/VideoEncoder）＋ mp4box.js（分解）＋ mp4-muxer（MP4化）。再生せずにフレームごとにcanvasへ描画→エンコード。音声はAACをそのままコピー（再エンコードなし）
 - **ふつうモード（フォールバック）**：再生しながらcanvas.captureStream＋MediaRecorderで録画（実時間かかる）
