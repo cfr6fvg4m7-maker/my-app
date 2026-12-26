@@ -32,6 +32,9 @@
 - 前半開始／後半開始：字幕を大きめに
 
 ## 書き出しの仕組み
+- 書き出す動画はいつも横長（720p：元より大きくしない／1080p：1920x1080）。縦長の元動画は黒い帯つきで真ん中
+- 速いモードは tkhd の matrix から回転（iPhoneの縦撮り・画面収録）を読み、rotOf()→fitSrc(…,rad) で正しい向きに描く
+- 字幕が横幅に入りきらないときは小さくする
 - 書き出し先は outTarget()：使えれば OPFS（navigator.storage の veo-out フォルダ）に StreamTarget→createWritable で直接書く（メモリをほぼ使わない）。開いたとき・「次の動画へ」で veo-out を消す。使えなければ blobTarget()：mp4-muxer の StreamTarget（fastStart:false・chunked）で、できた部分から順にBlobにして手放す（ArrayBufferTarget だと動画2本ぶんのメモリを使い、iPhoneでページが読み込み直されて作った動画が消えた）。mdat の大きさの書き直しはBlobを切り分けて差し替える
 - 作っている途中は sessionStorage の veo-busy に印。読み込み直されたら次に開いたとき「前回…読み込み直されました」を出す
 - 画質：720p（初期・元より大きくしない・6Mbps）／1080p（小さい元動画も1080pに・8Mbps＝YouTube推奨）。S.q に保存

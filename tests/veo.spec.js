@@ -793,3 +793,48 @@ test('作った動画は保存領域（OPFS）に直接書き出す。使えな�
   await page.click('#reset');
   await expect.poll(() => page.evaluate(async () => { try { await (await navigator.storage.getDirectory()).getDirectoryHandle('veo-out'); return 'ある'; } catch (e) { return 'ない'; } })).toBe('ない');
 });
+
+test('「回転して表示する」印のある動画（iPhoneの縦撮り・画面収録など）も正しい向きで描き、書き出しは横長のまま', async ({ page }) => {
+  // rotated.mp4：640x360 の映像に「90度回して表示」の印。正しく見ると縦長（360x640）
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('rotated.mp4', 'a_12分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  await page.locator('#list .it select[data-a=type]').selectOption('kick1');
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  expect([r.w, r.h]).toEqual([1280, 720]); // 横長のまま（縦長のクリップは黒い帯つきで真ん中）
+  // 書き出した動画の真ん中（スコアボード・字幕のない所）が、ブラウザが正しい向きで表示した元動画と同じ絵か。逆向きに回した絵とも比べる
+  const r2 = await page.evaluate(async () => {
+    const grab = async (src, t, sx, sy, sw, sh) => {
+      const v = document.createElement('video'); v.muted = true; v.src = src; await new Promise((r) => { v.onloadeddata = r; });
+      v.currentTime = t; await new Promise((r) => { v.onseeked = r; });
+      const c = document.createElement('canvas'); c.width = 12; c.height = 16; const x = c.getContext('2d');
+      x.drawImage(v, sx, sy, sw, sh, 0, 0, 12, 16); return x.getImageData(0, 0, 12, 16).data;
+    };
+    const src = URL.createObjectURL(await (await fetch('/tests/fixtures/veo/rotated.mp4')).blob());
+    // 元動画（正しい向きで 360x640）の縦 25%〜65%、書き出し（1280x720 の真ん中 405x720）の同じ所
+    const a = await grab(src, 1.2, 0, 160, 360, 256), w = 720 * 360 / 640, b = await grab(document.getElementById('ov').src, 1.2, (1280 - w) / 2, 180, w, 288);
+    const d = (p, q) => { let s = 0; for (let i = 0; i < p.length; i += 4) s += Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]); return s / (p.length / 4); };
+    const flip = new Uint8ClampedArray(b.length); for (let i = 0; i < b.length; i += 4) { const j = b.length - 4 - i; flip[i] = b[j]; flip[i + 1] = b[j + 1]; flip[i + 2] = b[j + 2]; flip[i + 3] = 255; }
+    return { ok: d(a, b), wrong: d(a, flip) };
+  });
+  expect(r2.ok).toBeLessThan(r2.wrong * 0.6); // 正しい向きのほうがはっきり近い
+});
+
+test('縦長のときでも字幕が横からはみ出さない（長い字幕は小さくする）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('clip-a.mp4', 'a_12分.mp4')]);
+  const first = page.locator('#list .it').first();
+  await first.locator('summary').click();
+  await first.locator('[data-a=text]').fill('とても長い字幕のテストです。横からはみ出さないように小さくなります');
+  const r = await exportVideo(page);
+  // 一番右の列（字幕の高さ）に字幕の色（マゼンタ）が出ていない＝はみ出していない
+  const edge = await page.evaluate(async () => {
+    const v = document.getElementById('ov'); v.currentTime = 1; await new Promise((r) => { v.onseeked = r; });
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const x = c.getContext('2d'); x.drawImage(v, 0, 0);
+    const d = x.getImageData(c.width - 3, Math.round(c.height * 0.85), 3, Math.round(c.height * 0.1)).data; let mag = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 180 && d[i + 2] > 180 && d[i + 1] < 120) mag++;
+    return mag;
+  });
+  expect(edge).toBe(0);
+});

@@ -666,8 +666,9 @@ function scoreboard(ctx,x,y,h,a,b,center){
 }
 function caption(ctx,text,H,s,big){
   if(!text)return;
-  const fs=(big?84:62)*s,x=24*s,y=H-28*s;
-  ctx.font=`900 ${fs}px "Noto Serif JP",serif`;ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
+  let fs=(big?84:62)*s;const x=24*s,y=H-28*s;
+  ctx.font=`900 ${fs}px "Noto Serif JP",serif`;
+  const maxW=ctx.canvas.width-48*s,tw=ctx.measureText(text).width;if(tw>maxW){fs*=maxW/tw;ctx.font=`900 ${fs}px "Noto Serif JP",serif`} // 横幅に入りきらないときは小さくctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.lineJoin='round';
   ctx.save();ctx.shadowColor='rgba(170,40,230,.95)';ctx.shadowBlur=18*s;ctx.lineWidth=10*s;ctx.strokeStyle='#fff';ctx.strokeText(text,x,y);ctx.restore();
   ctx.lineWidth=10*s;ctx.strokeStyle='#fff';ctx.strokeText(text,x,y);
   const g=ctx.createLinearGradient(0,y-fs,0,y);g.addColorStop(0,'#f03cf0');g.addColorStop(1,'#a915c9');ctx.fillStyle=g;ctx.fillText(text,x,y);
@@ -704,7 +705,13 @@ function drawPreview(){const p=$('pv'),x=p.getContext('2d');x.clearRect(0,0,p.wi
 /* ---------- 書き出し（つなぐ） ---------- */
 const cv=$('cv'),ctx=cv.getContext('2d');
 let actx=null,dest=null,gain=null;
-function fitSrc(src,sw,sh){const r=Math.min(cv.width/sw,cv.height/sh),w=sw*r,h=sh*r;ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(src,(cv.width-w)/2,(cv.height-h)/2,w,h)}
+// 映像を画面いっぱい（はみ出さず・黒い帯つき）に描く。rad：動画の「回転して表示する」印（iPhoneの縦撮り・画面収録など）
+function fitSrc(src,sw,sh,rad=0){const sw2=Math.abs(Math.sin(rad))>.5,dw=sw2?sh:sw,dh=sw2?sw:sh,r=Math.min(cv.width/dw,cv.height/dh),w=sw*r,h=sh*r;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
+  if(!rad){ctx.drawImage(src,(cv.width-w)/2,(cv.height-h)/2,w,h);return}
+  ctx.save();ctx.translate(cv.width/2,cv.height/2);ctx.rotate(rad);ctx.drawImage(src,-w/2,-h/2,w,h);ctx.restore()}
+// 動画の回転の印（tkhd の matrix）を読む：0・±90・180度（ラジアン）
+function rotOf(info){const m=info&&info.videoTracks[0]&&info.videoTracks[0].matrix;if(!m)return 0;const d=Math.round(Math.atan2(m[1],m[0])*180/Math.PI/90)*90;return d*Math.PI/180}
 const waitEv=(el,ev,ms)=>new Promise(r=>{let ok=false;const d=()=>{if(!ok){ok=true;r()}};el.addEventListener(ev,d,{once:true});if(ev==='loadeddata')el.addEventListener('error',d,{once:true});setTimeout(d,ms)});
 const secTxt=x=>x>=60?Math.floor(x/60)+'分'+String(Math.round(x%60)).padStart(2,'0')+'秒':Math.max(1,Math.round(x))+'秒';
 function progress(done,total,t0,label){
@@ -714,8 +721,11 @@ function progress(done,total,t0,label){
   $(UI.ps).textContent=`${label}　${Math.round(p*100)}%`+(rest!=null?`・あと約${secTxt(rest)}`:'・計算中…');
 }
 // 書き出しの大きさ：720pは元より大きくしない。1080pは小さい元動画も1080pにする（文字がくっきりする）
-function sizeCanvas(w,h){const hi=+S.q===1080,a=w>=h?[hi?1920:1280,hi?1080:720]:[hi?1080:720,hi?1920:1280];
-  let r=Math.min(a[0]/w,a[1]/h);if(!hi)r=Math.min(1,r);cv.width=Math.round(w*r/2)*2;cv.height=Math.round(h*r/2)*2}
+// 書き出す動画の大きさ：いつも横長（YouTube用）。縦長の元動画は横長の画面に黒い帯つきで入れる
+// 720pは元より大きくしない。1080pは小さい元動画も1080pにする（文字がくっきりする）
+function sizeCanvas(w,h){const hi=+S.q===1080,W=hi?1920:1280,H=hi?1080:720;
+  if(h>w){cv.width=W;cv.height=H;return}
+  let r=Math.min(W/w,H/h);if(!hi)r=Math.min(1,r);cv.width=Math.round(w*r/2)*2;cv.height=Math.round(h*r/2)*2}
 const vbr=()=>+S.q===1080?8e6:6e6; // 1080pはYouTubeがすすめる8Mbps
 
 // ---- 速いモード（WebCodecs：再生せずに作り直す）
@@ -835,7 +845,7 @@ async function exportFast(list2,total,t0){
   const best=Object.entries(votes).sort((a,b)=>b[1]-a[1])[0];
   const aT=best?{sampleRate:+best[0].split('/')[0],numberOfChannels:+best[0].split('/')[1]}:null;
   const fv=scans[0].info.videoTracks[0];
-  sizeCanvas(fv.video.width,fv.video.height);
+  {const r0=rotOf(scans[0].info),sw=Math.abs(Math.sin(r0))>.5;sizeCanvas(sw?fv.video.height:fv.video.width,sw?fv.video.width:fv.video.height)}
   const W=cv.width,H=cv.height;let codec=null;
   // ハードウェア（速い）を優先し、だめならふつうの設定で
   let extra={};
@@ -862,6 +872,7 @@ async function exportFast(list2,total,t0){
     const c=list2[i],vt0=scans[i].info.videoTracks[0],tsU=c.ts*1e6,endU=((c.dur||vt0.duration/vt0.timescale)-c.te)*1e6,span=endU-tsU;
     $(UI.ps).textContent=`${i+1}/${list2.length}　${chapName(c)}　読み込み中…`;
     const d=await loadRange(c.file,scans[i],tsU,endU),vt=d.info.videoTracks[0];
+    const rot=rotOf(scans[i].info); // 回転の印（縦撮りなど）
     const vs=d.samples[vt.id]||[],us=x=>x*1e6/vt.timescale;
     chap.push(...chapLines(c,outBase/1e6));
     let k0=0;for(let j=0;j<vs.length;j++){if(vs[j].is_sync&&us(vs[j].cts)<=tsU)k0=j;if(us(vs[j].dts)>tsU)break}
@@ -870,7 +881,7 @@ async function exportFast(list2,total,t0){
       const t=fr.timestamp;
       if(t<tsU-2000||t>endU||err){fr.close();return}
       if(Math.max(0,base+(t-tsU))-lastOt<30000){fr.close();return}
-      fitSrc(fr,fr.displayWidth,fr.displayHeight);fr.close();
+      fitSrc(fr,fr.displayWidth,fr.displayHeight,rot);fr.close();
       overlayFast(ctx,c,W,H,(t-tsU)/span);
       const ot=Math.max(0,base+(t-tsU));
       if(ot-lastOt<30000){fr.close();return} // 60fpsなどは30fpsに間引く（速くなる）
