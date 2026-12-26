@@ -634,6 +634,39 @@ test('練習日ごとの人数: ホームと練習タブに、これからの練
   await expect(page.locator('#prac-up .day-h')).toContainText('12/19(土) 2人');
 });
 
+test('同じ人が2人になっていたら1人にまとめる(名字だけ・名前を高校の欄に・漢字の書き違い)。違う人はまとめない', async ({ page }) => {
+  const P = (id, name, o = {}) => ({ id, name, status: 'contact', created: '2026-11-01', log: [], ...o });
+  await open(page, {
+    set: SET,
+    people: [
+      P('r1', '大須賀 賢飛', { kana: 'おおすが けんと', team2: '埼玉平成高校', pos: 'DF', result: '合格' }),
+      P('g1', '大須賀', { school: '賢飛', status: 'join' }),
+      P('r2', '阿久根 修之介', { kana: 'あくね しゅうのすけ', team2: '茂原北陵高校' }),
+      P('g2', '阿久根 脩之介', { school: '茂原北陵高等学校' }),
+      P('r3', '小島 樹', { kana: 'こじま いつき', team2: '叡明高校' }),
+      P('r4', '小島 大明', { kana: 'こじま ひろあき', team2: '駿台学園' }),
+    ],
+    visits: [
+      { id: 'v1', pid: 'g1', date: '2026-12-19', state: 'plan' },
+      { id: 'v2', pid: 'g2', date: '2026-12-26', state: 'plan' },
+    ],
+  });
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).people.length)).toBe(4);
+  const d = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  const o = d.people.find((p) => p.id === 'r1');
+  expect(o).toMatchObject({ name: '大須賀 賢飛', team2: '埼玉平成高校', status: 'join' });
+  expect(o.school).toBeUndefined(); // 「賢飛」は高校にしない
+  expect(d.visits.find((v) => v.id === 'v1').pid).toBe('r1');
+  expect(d.visits.find((v) => v.id === 'v2').pid).toBe('r2');
+  expect(d.people.map((p) => p.name)).toEqual(['大須賀 賢飛', '阿久根 修之介', '小島 樹', '小島 大明']);
+  expect(d.removed.map((x) => x.name)).toEqual(['大須賀', '阿久根 脩之介']); // 名簿シート・Excel の間違った行も消す
+  // これから届く申込も、名字だけなら同じ人に入る
+  await page.evaluate(() => window.__kanyu.importApply('【入部予定 練習参加申込】A部\n申込: 入部予定\n名前: 大須賀\n出身高校: 賢飛\n希望日: 2026/12/26(土) 9:00', true));
+  const d2 = await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')));
+  expect(d2.people).toHaveLength(4);
+  expect(d2.visits.filter((v) => v.pid === 'r1').map((v) => v.date)).toEqual(['2026-12-19', '2026-12-26']);
+});
+
 test('入部予定の人用フォーム: 名前・高校・参加したい日だけ → 名簿シートは行を増やさず備考に足し、アプリでは入部確定のまま予定が入る', async ({ page }) => {
   await open(page, {
     set: { ...SET, gas: GAS, key: 'k9' },
