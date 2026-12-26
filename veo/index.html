@@ -136,6 +136,11 @@ details.more .ed{padding:0 0 12px}
 <body>
 <header><h1>Veo ハイライト編集</h1><a class="help" href="guide.html">使い方</a></header>
 <main>
+  <div class="card" id="crash" hidden style="border:2px solid var(--pi)">
+    <b>前回、動画を作っている途中でページが読み込み直されました</b>
+    <p class="hint" style="margin:6px 0 0">iPhoneのメモリが足りなくなったためです（入れたクリップも消えています）。④の画質を「720p」にするか、クリップを減らして何回かに分けて作ってみてください（「次の動画へ」で分けて作れます）。</p>
+    <button id="crashok" style="margin-top:8px">わかった</button>
+  </div>
   <section class="card">
     <h2><b>1</b>試合の情報</h2>
     <div class="two">
@@ -776,6 +781,24 @@ async function reencodeAudio(file,tsU,endU,base,aT,putA){
   for(const [b,t,d] of out)putA(b,base+t,d||1024e6/sr);
   return true;
 }
+// 書き出し先：できた部分から順にBlobにして手放し、動画まるごとをメモリに持たない
+// （iPhoneでメモリが足りなくなると、Safariがページを読み込み直して作った動画が消えるため）
+function blobTarget(){
+  let segs=[],end=0; // segs：重ならずに並んだ {pos,len,b(Blob)}
+  const put=(data,pos)=>{
+    const b=new Blob([data]),len=data.byteLength;
+    if(pos>=end){segs.push({pos,len,b});end=pos+len;return}
+    // 前に書いた所の上書き（最後に箱の大きさを書き直すとき）：重なる所を切り分けて差し替える
+    const out=[];
+    for(const s of segs){const se=s.pos+s.len;
+      if(se<=pos||s.pos>=pos+len){out.push(s);continue}
+      if(s.pos<pos)out.push({pos:s.pos,len:pos-s.pos,b:s.b.slice(0,pos-s.pos)});
+      if(se>pos+len)out.push({pos:pos+len,len:se-(pos+len),b:s.b.slice(pos+len-s.pos)});
+    }
+    out.push({pos,len,b});out.sort((x,y)=>x.pos-y.pos);segs=out;end=Math.max(end,pos+len);
+  };
+  return {target:new Mp4Muxer.StreamTarget({onData:(data,pos)=>put(data,pos),chunked:true,chunkSize:1<<22}),blob:()=>new Blob(segs.map(s=>s.b),{type:'video/mp4'})};
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function exportFast(list2,total,t0){
   // 下見：全部のクリップが読めるか先に確かめ、音声の形（周波数・チャンネル数）を決める
@@ -799,7 +822,7 @@ async function exportFast(list2,total,t0){
   find:for(const x of [{hardwareAcceleration:'prefer-hardware'},{}])for(const c of ['avc1.640028','avc1.4d0028','avc1.42E028','avc1.42E01F']){try{const r=await VideoEncoder.isConfigSupported({codec:c,width:W,height:H,bitrate:vbr(),framerate:30,...x});if(r.supported){codec=c;extra=x;break find}}catch(e){}}
   if(!codec)throw new Error('この端末ではMP4を作れません（エンコーダなし）');
   ovCache.clear();
-  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},audio:aT?{codec:'aac',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels}:undefined,fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  const bt=blobTarget(),muxer=new Mp4Muxer.Muxer({target:bt.target,video:{codec:'avc',width:W,height:H},audio:aT?{codec:'aac',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels}:undefined,fastStart:false,firstTimestampBehavior:'offset'});
   // 音声：すき間は無音で埋め、重なりは捨てて、映像とずれないように並べる
   let aEnd=0,aFirst=true;const aFrame=aT?1024e6/aT.sampleRate:0,silent=aT?new Uint8Array(AAC_SILENT[aT.numberOfChannels]):null;
   const aMeta=aT?{decoderConfig:{codec:'mp4a.40.2',sampleRate:aT.sampleRate,numberOfChannels:aT.numberOfChannels,description:new Uint8Array([(2<<3)|(AAC_RATES.indexOf(aT.sampleRate)>>1),((AAC_RATES.indexOf(aT.sampleRate)&1)<<7)|(aT.numberOfChannels<<3)])}}:null;
@@ -857,7 +880,7 @@ async function exportFast(list2,total,t0){
   await enc.flush();enc.close();if(err)throw err;
   putA(null,outBase-aFrame*.5,0);
   muxer.finalize();
-  return {blob:new Blob([muxer.target.buffer],{type:'video/mp4'}),ext:'mp4',chap,fast:true,aNote};
+  return {blob:bt.blob(),ext:'mp4',chap,fast:true,aNote};
 }
 
 // ---- ふつうモード（再生しながら録画）
@@ -915,7 +938,7 @@ async function makeVideo(forceNormal){
   if(longs.length&&!confirm(`${longs.map(c=>c.name+'（'+Math.round(len(c)/60)+'分）').join('、')} は長い動画です。全部使うと時間がかかります。このまま作りますか？`))return;
   const miss=clips.filter(c=>!PHASES.includes(c.type)&&!hasMin(c)).length;if(miss)toast(`${miss}本 何分かが空です（字幕なしで作ります）`);
   cancel=false;previewEnd=null;v.pause();
-  $('exp').disabled=true;$('prog').hidden=false;$('out').hidden=true;$('ps').textContent='準備中…';$('pb').style.width='0';
+  busy(true);$('exp').disabled=true;$('prog').hidden=false;$('out').hidden=true;$('ps').textContent='準備中…';$('pb').style.width='0';
   try{await Promise.all(['900 40px "Noto Sans JP"','900 40px "Noto Serif JP"','700 40px "Noto Serif JP"'].map(f=>document.fonts.load(f,'前半開始試合終了0123456789分ゴール')))}catch(e){}
   const list2=clips.slice(),total=list2.reduce((x,c)=>x+len(c),0),t0=performance.now();
   let r=null;UI={pb:'pb',ps:'ps'};
@@ -935,7 +958,7 @@ async function makeVideo(forceNormal){
       sub:r.chap.map(l=>{const m=l.match(/^(\d+):(\d+) (.*)$/);return m?{t:+m[1]*60+ +m[2],name:m[3]}:null}).filter(Boolean)};
     $('s5').classList.remove('off');renderJoin();renderNarr('hl');saved.hl=false;$('next').hidden=false;
   }catch(err){toast('動画を作れませんでした');$('ps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
-  finally{$('exp').disabled=false}
+  finally{$('exp').disabled=false;busy(false)}
 }
 $('exp').onclick=()=>makeVideo(false);
 $('redo').onclick=()=>makeVideo(true);
@@ -987,7 +1010,7 @@ $('jexp').onclick=async()=>{
   if(!hl){toast('先に④でハイライトを作ってください');return}
   if(joins.length<2){toast('つなぐ動画を入れてください');return}
   cancel=false;previewEnd=null;v.pause();UI={pb:'jpb',ps:'jps'};
-  $('jexp').disabled=$('exp').disabled=true;$('jprog').hidden=false;$('jout').hidden=true;$('jps').textContent='準備中…';$('jpb').style.width='0';
+  busy(true);$('jexp').disabled=$('exp').disabled=true;$('jprog').hidden=false;$('jout').hidden=true;$('jps').textContent='準備中…';$('jpb').style.width='0';
   const list2=joins.map(jget),total=list2.reduce((x,c)=>x+len(c),0),t0=performance.now();
   try{
     const r=await runExport(list2,total,t0,false);
@@ -997,7 +1020,7 @@ $('jexp').onclick=async()=>{
     $('jps').textContent=modeTxt(r,(performance.now()-t0)/1000)+(r.aNote&&r.aNote.length?`　${r.aNote.join('・')}本目は、音の形式が違い、この端末では変換できないため無音です`:'');
     $('jchap').value=r.chap.join('\n');renderNarr('join');saved.join=false;
   }catch(err){toast('動画を作れませんでした');$('jps').textContent='失敗：'+(err&&err.message||err)+(fastErr?`（速いモードも使えませんでした：${fastErr}）`:'')}
-  finally{$('jexp').disabled=$('exp').disabled=false;UI={pb:'pb',ps:'ps'}}
+  finally{$('jexp').disabled=$('exp').disabled=false;UI={pb:'pb',ps:'ps'};busy(false)}
 };
 $('jstop').onclick=()=>{cancel=true};
 
@@ -1091,7 +1114,7 @@ async function narrFast(src,narr,G,onp){
   if(!acodec)throw new Error('この端末では音を作り直せません（音声エンコーダなし）');
   if(at&&!(await AudioDecoder.isConfigSupported({codec:at.codec,sampleRate:sr,numberOfChannels:at.audio.channel_count,description:aDesc(sc.mp4,at.id)}).catch(()=>({}))).supported)throw new Error('この端末では試合の音を読めません');
   const T=vt.duration/vt.timescale,d=await loadRange(file,sc,0,T*1e6+1e6),nd=await narrPCM(narr.blob,sr),off=narr.offset;
-  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:vt.video.width,height:vt.video.height},audio:{codec:acodec==='opus'?'opus':'aac',sampleRate:sr,numberOfChannels:CH},fastStart:'in-memory',firstTimestampBehavior:'offset'});
+  const bt=blobTarget(),muxer=new Mp4Muxer.Muxer({target:bt.target,video:{codec:'avc',width:vt.video.width,height:vt.video.height},audio:{codec:acodec==='opus'?'opus':'aac',sampleRate:sr,numberOfChannels:CH},fastStart:false,firstTimestampBehavior:'offset'});
   // 映像：作り直さずにそのままコピー
   const us=(x,ts)=>Math.round(x*1e6/ts),vs=d.samples[vt.id]||[],desc=vDesc(sc.mp4,vt.id);
   vs.forEach((sm,i)=>muxer.addVideoChunkRaw(sm.data,sm.is_sync?'key':'delta',us(sm.cts,vt.timescale),us(sm.duration,vt.timescale),i===0?{decoderConfig:{codec:vt.codec,codedWidth:vt.video.width,codedHeight:vt.video.height,description:desc}}:undefined,us(sm.cts-sm.dts,vt.timescale)));
@@ -1116,7 +1139,7 @@ async function narrFast(src,narr,G,onp){
   if(cancel){try{enc.close()}catch(e){}return null}
   await enc.flush();enc.close();if(err)throw err;
   muxer.finalize();
-  return {blob:new Blob([muxer.target.buffer],{type:'video/mp4'}),ext:'mp4',fast:true};
+  return {blob:bt.blob(),ext:'mp4',fast:true};
 }
 // ふつうの作り方：動画を再生しながら、試合の音と実況を混ぜて録画する（動画の長さぶん時間がかかる）
 async function narrRealtime(src,narr,G,onp){
@@ -1143,7 +1166,7 @@ async function narrRealtime(src,narr,G,onp){
 $('nexp').onclick=async()=>{
   const src=nSrc();if(!src||!nRec)return;
   const nv=$('nv');nv.pause();$('na')&&$('na').pause();nSyncing=false;
-  cancel=false;$('nexp').disabled=true;$('nprog').hidden=false;$('nout').hidden=true;$('nps').textContent='準備中…';$('npb').style.width='0';
+  busy(true);cancel=false;$('nexp').disabled=true;$('nprog').hidden=false;$('nout').hidden=true;$('nps').textContent='準備中…';$('npb').style.width='0';
   const G=nGain(),t0=performance.now(),onp=p=>{$('npb').style.width=(Math.min(1,p)*100).toFixed(1)+'%';const el=(performance.now()-t0)/1000;$('nps').textContent=`${Math.round(Math.min(1,p)*100)}%`+(p>.03?`・あと約${secTxt(el*(1-p)/p)}`:'')};
   let r=null,why='';
   try{
@@ -1156,7 +1179,7 @@ $('nexp').onclick=async()=>{
     $('nov').src=URL.createObjectURL(nOut);$('nout').hidden=false;$('npb').style.width='100%';
     $('nps').textContent=`完成！（${secTxt((performance.now()-t0)/1000)}かかりました・${r.fast?'速いモード':'ふつうモード'}）`+(why?`　速いモードが使えなかった理由：${why}`:'');
   }catch(err){toast('動画を作れませんでした');$('nps').textContent='失敗：'+(err&&err.message||err)}
-  finally{$('nexp').disabled=false}
+  finally{$('nexp').disabled=false;busy(false)}
 };
 $('nstop').onclick=()=>{cancel=true};
 $('nsave').onclick=()=>{saved.narr=true;saveBlob(nOut,Lname()+'vs'+Rname()+'_ハイライト_実況.'+nOutExt)};
@@ -1179,6 +1202,7 @@ function resetAll(){
   window.scrollTo({top:$('file').closest('section').offsetTop-10,behavior:'smooth'});
   toast('リセットしました。次の動画のクリップを入れてください');
 }
+$('crashok').onclick=()=>{$('crash').hidden=true};
 $('reset').onclick=()=>{
   const un=[!saved.hl&&outBlob&&'④のハイライト',!saved.join&&joinBlob&&'⑤でつないだ動画',!saved.narr&&nOut&&'⑥の実況入りの動画'].filter(Boolean);
   const msg=(un.length?`まだ保存していない動画があります（${un.join('・')}）。\n`:'')+'入れたクリップと作った動画を消して、次の動画を最初から作りますか？（チーム・エンブレム・色・試合の形式はそのまま残ります）';
@@ -1186,6 +1210,10 @@ $('reset').onclick=()=>{
   resetAll();
 };
 showQ();showFmt();
+// 動画を作っている途中でページが読み込み直されたら（iPhoneのメモリ不足）、何が起きたかを知らせる
+function busy(on){try{on?sessionStorage.setItem('veo-busy',String(Date.now())):sessionStorage.removeItem('veo-busy')}catch(e){}}
+(()=>{let t=null;try{t=sessionStorage.getItem('veo-busy');sessionStorage.removeItem('veo-busy')}catch(e){}
+  if(t){$('crash').hidden=false}})();
 if(document.fonts)document.fonts.ready.then(drawPreview);
 (async()=>{try{dl=window.claude&&await window.claude.use('downloads')}catch(e){dl=null}})();
 }
