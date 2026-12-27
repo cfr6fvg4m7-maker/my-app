@@ -838,3 +838,45 @@ test('縦長のときでも字幕が横からはみ出さない（長い字幕�
   });
   expect(edge).toBe(0);
 });
+
+test('iPhoneの画面収録（縦長で記録・回転の印・左右に黒い帯）：正しい向きで、黒い帯を切って16:9いっぱいに入る', async ({ page }) => {
+  // screenrec.mp4：clip-b（16:9）の左右に黒い帯をつけ（780x360）、縦長（360x780）で記録して「90度回して表示」の印をつけたもの（持ち主の画面収録と同じ作り）
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('screenrec.mp4', 'ScreenRecording_12分.mov')]);
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  await page.locator('#list .it .minin').fill('');
+  await page.locator('#list .it .minin').dispatchEvent('change');
+  const r = await exportVideo(page);
+  expect(r.mode).toBe('fast');
+  expect([r.w, r.h]).toEqual([1280, 720]); // 16:9
+  const cmp = await page.evaluate(async () => {
+    const grab = async (src, t) => {
+      const v = document.createElement('video'); v.muted = true; v.src = src; await new Promise((r) => { v.onloadeddata = r; });
+      v.currentTime = t; await new Promise((r) => { v.onseeked = r; });
+      const c = document.createElement('canvas'); c.width = 32; c.height = 18; const x = c.getContext('2d');
+      x.drawImage(v, 0, v.videoHeight * 0.25, v.videoWidth, v.videoHeight * 0.5, 0, 4.5, 32, 9); // 真ん中の帯（字幕・スコアボードを避ける）
+      return x.getImageData(0, 4, 32, 10).data;
+    };
+    const ref = await grab(URL.createObjectURL(await (await fetch('/tests/fixtures/veo/clip-b.mp4')).blob()), 1.2);
+    const out = await grab(document.getElementById('ov').src, 1.2);
+    const d = (p, q) => { let s = 0; for (let i = 0; i < p.length; i += 4) s += Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]); return s / (p.length / 4); };
+    const flip = new Uint8ClampedArray(out.length); for (let i = 0; i < out.length; i += 4) { const j = out.length - 4 - i; flip[i] = out[j]; flip[i + 1] = out[j + 1]; flip[i + 2] = out[j + 2]; flip[i + 3] = 255; }
+    // 左右の端が黒くないか（帯が切れて、映像が横いっぱい）
+    const v = document.getElementById('ov'); v.currentTime = 1.2; await new Promise((r) => { v.onseeked = r; });
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const x = c.getContext('2d'); x.drawImage(v, 0, 0);
+    const lum = (px, py) => { const p = x.getImageData(px, py, 1, 1).data; return p[0] * .299 + p[1] * .587 + p[2] * .114; };
+    return { ok: d(ref, out), wrong: d(ref, flip), left: lum(4, 360), right: lum(1275, 360) };
+  });
+  expect(cmp.ok).toBeLessThan(cmp.wrong * 0.5); // 正しい向き
+  expect(cmp.ok).toBeLessThan(60); // 帯が切れて元の16:9の絵と同じ並び
+  expect(cmp.left).toBeGreaterThan(40); // 左右の端まで映像
+  expect(cmp.right).toBeGreaterThan(40);
+});
+
+test('黒い余白のないクリップは切らない（ふつうのVeoのクリップはそのまま）', async ({ page }) => {
+  await page.goto('/veo/index.html');
+  await page.setInputFiles('#file', [clip('hd1080.mp4', 'a_12分.mp4')]);
+  await expect(page.locator('#list .it')).toHaveCount(1);
+  const r = await exportVideo(page);
+  expect([r.w, r.h]).toEqual([1280, 720]);
+});

@@ -705,11 +705,27 @@ function drawPreview(){const p=$('pv'),x=p.getContext('2d');x.clearRect(0,0,p.wi
 /* ---------- 書き出し（つなぐ） ---------- */
 const cv=$('cv'),ctx=cv.getContext('2d');
 let actx=null,dest=null,gain=null;
-// 映像を画面いっぱい（はみ出さず・黒い帯つき）に描く。rad：動画の「回転して表示する」印（iPhoneの縦撮り・画面収録など）
-function fitSrc(src,sw,sh,rad=0){const sw2=Math.abs(Math.sin(rad))>.5,dw=sw2?sh:sw,dh=sw2?sw:sh,r=Math.min(cv.width/dw,cv.height/dh),w=sw*r,h=sh*r;
+// 映像を画面いっぱい（はみ出さず・黒い帯つき）に描く
+// rad：動画の「回転して表示する」印（iPhoneの縦撮り・画面収録など）。crop：切り出す所（回したあとの向きでの {x,y,w,h}。黒い余白を切る）
+function fitSrc(src,sw,sh,rad=0,crop=null){
+  const sw2=Math.abs(Math.sin(rad))>.5,dw=sw2?sh:sw,dh=sw2?sw:sh,c=crop||{x:0,y:0,w:dw,h:dh},r=Math.min(cv.width/c.w,cv.height/c.h),ow=c.w*r,oh=c.h*r;
   ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
-  if(!rad){ctx.drawImage(src,(cv.width-w)/2,(cv.height-h)/2,w,h);return}
-  ctx.save();ctx.translate(cv.width/2,cv.height/2);ctx.rotate(rad);ctx.drawImage(src,-w/2,-h/2,w,h);ctx.restore()}
+  if(!rad&&!crop){ctx.drawImage(src,(cv.width-ow)/2,(cv.height-oh)/2,ow,oh);return}
+  ctx.save();ctx.beginPath();ctx.rect((cv.width-ow)/2,(cv.height-oh)/2,ow,oh);ctx.clip();
+  ctx.translate(cv.width/2,cv.height/2);ctx.scale(r,r);ctx.translate(dw/2-(c.x+c.w/2),dh/2-(c.y+c.h/2));ctx.rotate(rad);ctx.drawImage(src,-sw/2,-sh/2,sw,sh);ctx.restore()}
+// クリップの最初の1コマから、まわりの真っ黒な余白（画面収録の左右の帯など）を見つける。なければ null
+function findCrop(src,sw,sh,rad){
+  const sw2=Math.abs(Math.sin(rad))>.5,dw=sw2?sh:sw,dh=sw2?sw:sh,k=Math.min(1,240/Math.max(dw,dh)),W=Math.max(8,Math.round(dw*k)),H=Math.max(8,Math.round(dh*k));
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});
+  x.save();x.translate(W/2,H/2);x.scale(k,k);x.rotate(rad);x.drawImage(src,-sw/2,-sh/2,sw,sh);x.restore();
+  const d=x.getImageData(0,0,W,H).data,lit=(i)=>(d[i]*.299+d[i+1]*.587+d[i+2]*.114)>40;
+  const col=cx=>{let n=0;for(let y=0;y<H;y++)if(lit((y*W+cx)*4))n++;return n>H*.02},row=cy=>{let n=0;for(let xx=0;xx<W;xx++)if(lit((cy*W+xx)*4))n++;return n>W*.02};
+  let l=0,r=W-1,t=0,b=H-1;while(l<r&&!col(l))l++;while(r>l&&!col(r))r--;while(t<b&&!row(t))t++;while(b>t&&!row(b))b--;
+  const cw=r-l+1,ch=b-t+1;
+  if(cw*ch<W*H*.3)return null; // ほとんど真っ黒なコマ（暗転など）では切らない
+  if(cw>W*.96&&ch>H*.96)return null; // 余白がない
+  return {x:l/k,y:t/k,w:cw/k,h:ch/k};
+}
 // 動画の回転の印（tkhd の matrix）を読む：0・±90・180度（ラジアン）
 function rotOf(info){const m=info&&info.videoTracks[0]&&info.videoTracks[0].matrix;if(!m)return 0;const d=Math.round(Math.atan2(m[1],m[0])*180/Math.PI/90)*90;return d*Math.PI/180}
 const waitEv=(el,ev,ms)=>new Promise(r=>{let ok=false;const d=()=>{if(!ok){ok=true;r()}};el.addEventListener(ev,d,{once:true});if(ev==='loadeddata')el.addEventListener('error',d,{once:true});setTimeout(d,ms)});
@@ -723,9 +739,11 @@ function progress(done,total,t0,label){
 // 書き出しの大きさ：720pは元より大きくしない。1080pは小さい元動画も1080pにする（文字がくっきりする）
 // 書き出す動画の大きさ：いつも横長（YouTube用）。縦長の元動画は横長の画面に黒い帯つきで入れる
 // 720pは元より大きくしない。1080pは小さい元動画も1080pにする（文字がくっきりする）
+// 書き出す動画の大きさ：いつも16:9の横長（YouTube用）。それ以外の形のクリップは黒い帯つきで真ん中に
+// 720pで元が16:9の小さい動画なら、元より大きくしない
 function sizeCanvas(w,h){const hi=+S.q===1080,W=hi?1920:1280,H=hi?1080:720;
-  if(h>w){cv.width=W;cv.height=H;return}
-  let r=Math.min(W/w,H/h);if(!hi)r=Math.min(1,r);cv.width=Math.round(w*r/2)*2;cv.height=Math.round(h*r/2)*2}
+  if(!hi&&Math.abs(w/h-16/9)<.02&&w<W){cv.width=Math.round(w/2)*2;cv.height=Math.round(h/2)*2;return}
+  cv.width=W;cv.height=H}
 const vbr=()=>+S.q===1080?8e6:6e6; // 1080pはYouTubeがすすめる8Mbps
 
 // ---- 速いモード（WebCodecs：再生せずに作り直す）
@@ -873,6 +891,7 @@ async function exportFast(list2,total,t0){
     $(UI.ps).textContent=`${i+1}/${list2.length}　${chapName(c)}　読み込み中…`;
     const d=await loadRange(c.file,scans[i],tsU,endU),vt=d.info.videoTracks[0];
     const rot=rotOf(scans[i].info); // 回転の印（縦撮りなど）
+    let crop; // 黒い余白（最初の1コマで決める）
     const vs=d.samples[vt.id]||[],us=x=>x*1e6/vt.timescale;
     chap.push(...chapLines(c,outBase/1e6));
     let k0=0;for(let j=0;j<vs.length;j++){if(vs[j].is_sync&&us(vs[j].cts)<=tsU)k0=j;if(us(vs[j].dts)>tsU)break}
@@ -881,7 +900,8 @@ async function exportFast(list2,total,t0){
       const t=fr.timestamp;
       if(t<tsU-2000||t>endU||err){fr.close();return}
       if(Math.max(0,base+(t-tsU))-lastOt<30000){fr.close();return}
-      fitSrc(fr,fr.displayWidth,fr.displayHeight,rot);fr.close();
+      if(crop===undefined)crop=findCrop(fr,fr.displayWidth,fr.displayHeight,rot);
+      fitSrc(fr,fr.displayWidth,fr.displayHeight,rot,crop);fr.close();
       overlayFast(ctx,c,W,H,(t-tsU)/span);
       const ot=Math.max(0,base+(t-tsU));
       if(ot-lastOt<30000){fr.close();return} // 60fpsなどは30fpsに間引く（速くなる）
