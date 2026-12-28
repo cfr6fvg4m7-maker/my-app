@@ -99,7 +99,8 @@ const person = (id) => S.people.find((p) => p.id === id);
 const visitsOf = (pid) => S.visits.filter((v) => v.pid === pid).sort((a, b) => a.date.localeCompare(b.date));
 const lastContact = (p) => (p.log || []).reduce((m, l) => (l.at > m ? l.at : m), p.created || '');
 const badge = (st) => `<span class="badge s-${st}">${esc(ST_NAME[st] || st)}</span>`;
-const subOf = (p) => [p.school, p.grade, p.pos, p.route].filter(Boolean).join('・');
+const schoolOf = (p) => p.school || p.team2 || '';
+const subOf = (p) => [schoolOf(p), p.grade, p.pos, p.route].filter(Boolean).join('・');
 
 function toast(msg) {
   const t = $('#toast');
@@ -446,7 +447,7 @@ function render() {
 function personRow(p, extra = '') {
   return `<div class="person" data-act="view" data-id="${p.id}">
     <div class="main"><div class="nm">${esc(p.name)} ${badge(p.status)}${p.result ? ` <span class="badge res${isPass(p) ? ' pass' : ''}">${esc(p.result)}</span>` : ''}</div>
-    <div class="sub">${esc(subOf(p) || '(高校などは未入力)')}${p.owner ? ' / 担当 ' + esc(p.owner) : ''}</div>${extra}</div><span class="muted">›</span></div>`;
+    <div class="sub">${schoolOf(p) ? `<span class="sch">${esc(schoolOf(p))}</span>` : '<span>高校は未入力</span>'}${[p.pos, p.faculty, p.owner && '担当 ' + p.owner].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>${extra}</div><span class="muted">›</span></div>`;
 }
 
 function visitRow(v, opts = {}) {
