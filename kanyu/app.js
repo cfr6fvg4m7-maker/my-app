@@ -445,9 +445,11 @@ function render() {
 }
 
 function personRow(p, extra = '') {
-  return `<div class="person" data-act="view" data-id="${p.id}">
+  const sch = schoolOf(p);
+  return `<div class="person${isPass(p) ? ' passed' : ''}" data-act="view" data-id="${p.id}">
     <div class="main"><div class="nm">${esc(p.name)} ${badge(p.status)}${p.result ? ` <span class="badge res${isPass(p) ? ' pass' : ''}">${esc(p.result)}</span>` : ''}</div>
-    <div class="sub">${schoolOf(p) ? `<span class="sch">${esc(schoolOf(p))}</span>` : '<span>高校は未入力</span>'}${[p.pos, p.faculty, p.owner && '担当 ' + p.owner].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>${extra}</div><span class="muted">›</span></div>`;
+    <div class="sub">${sch ? `<span class="sch">${esc(sch)}</span>` : '<span>高校は未入力</span>'}${[p.pos, p.faculty, p.owner && '担当 ' + p.owner].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div>${extra}</div>
+    <div class="cols"><span class="c-sch">${esc(sch) || '<span class="muted">-</span>'}</span><span class="c-pos">${esc(p.pos || '')}</span><span class="c-fac">${esc(p.faculty || '')}</span></div><span class="muted">›</span></div>`;
 }
 
 function visitRow(v, opts = {}) {
@@ -521,6 +523,13 @@ function renderHome() {
     : '右上の「＋ 高校生」で追加するか、申込を取り込んでください。';
 }
 
+const byName = (a, b) => (a.kana || a.name).localeCompare(b.kana || b.name, 'ja');
+const SORTS = {
+  next: (a, b) => (a.next || '9999').localeCompare(b.next || '9999') || byName(a, b),
+  pass: (a, b) => (isPass(b) - isPass(a)) || byName(a, b),
+  school: (a, b) => (schoolOf(a) || 'ん').localeCompare(schoolOf(b) || 'ん', 'ja') || byName(a, b),
+  name: byName,
+};
 function renderList() {
   const q = norm($('#q').value).toLowerCase();
   const fs = [['active', '勧誘中'], ['all', 'すべて'], ['pass', '合格'], ...ST];
@@ -528,8 +537,10 @@ function renderList() {
   const t = today();
   const list = S.people.filter((p) => filter === 'all' || (filter === 'active' ? ACTIVE.includes(p.status) : filter === 'pass' ? isPass(p) : p.status === filter))
     .filter((p) => !q || norm([p.name, p.kana, p.school, p.jhs, p.team2, p.team3, p.pos, p.faculty, p.owner, p.memo].join(' ')).toLowerCase().includes(q))
-    .sort((a, b) => (a.next || '9999').localeCompare(b.next || '9999') || a.name.localeCompare(b.name, 'ja'));
-  $('#list').innerHTML = list.length ? `<div class="card">${list.map((p) => {
+    .sort(SORTS[S.set.sort] || SORTS.next);
+  $('#sort').value = SORTS[S.set.sort] ? S.set.sort : 'next';
+  const head = '<div class="list-head"><span class="main">名前</span><div class="cols"><span>高校</span><span>ポジション</span><span>志望学部</span></div><span class="arw">›</span></div>';
+  $('#list').innerHTML = list.length ? `<div class="card"><div class="list-n muted small">${list.length}人</div>${head}${list.map((p) => {
     const nv = visitsOf(p.id).find((v) => v.date >= t && v.state === 'plan');
     const bits = [];
     if (nv) bits.push(`⚽ 練習 ${md(nv.date)}`);
@@ -878,6 +889,7 @@ function showTab(name) {
 document.querySelector('.tabbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 $('#btn-add').addEventListener('click', () => openEdit(''));
 $('#q').addEventListener('input', renderList);
+$('#sort').addEventListener('change', (e) => { S.set.sort = e.target.value; save(); renderList(); });
 $('#m-person').addEventListener('change', () => { renderVisitSelect(); fillMsg(); });
 $('#m-tpl').addEventListener('change', fillMsg);
 $('#m-visit').addEventListener('change', fillMsg);

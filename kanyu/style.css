@@ -138,3 +138,20 @@ body.selecting main { padding-bottom: 150px; }
   #print-area tr.first td { border-top: 2px solid #000; }
   @page { margin: 14mm; }
 }
+
+/* 名簿の一覧: 合格の人は薄いピンク。パソコンなど広い画面では表のように列をそろえる */
+.person.passed { background: color-mix(in srgb, #ff5fa2 10%, transparent); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 8px; }
+.person .cols, .list-head { display: none; }
+.list-n { margin-bottom: 4px; }
+@media (min-width: 760px) {
+  .person .sub { display: none; }
+  .person .cols, .list-head .cols { display: grid; grid-template-columns: 200px 90px 170px; gap: 12px; }
+  .person .cols { font-size: 14px; align-items: center; }
+  .person .cols > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .person .c-sch { font-weight: 600; }
+  .list-head { display: flex; gap: 10px; font-size: 12px; color: var(--muted); padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .list-head .main { flex: 1; }
+  .list-head .arw { visibility: hidden; }
+}
+label:has(> #sort) { display: inline-flex; align-items: center; gap: 6px; }
+#sort { width: auto; padding: 4px 8px; font-size: 13px; margin: 0; }

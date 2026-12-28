@@ -667,6 +667,21 @@ test('同じ人が2人になっていたら1人にまとめる(名字だけ・�
   expect(d2.visits.filter((v) => v.pid === 'r1').map((v) => v.date)).toEqual(['2026-12-19', '2026-12-26']);
 });
 
+test('名簿の一覧: 高校・ポジション・学部を出し、合格の人は色を付け、並びを変えられる', async ({ page }) => {
+  const P = (id, name, o = {}) => ({ id, name, status: 'contact', created: '2026-11-01', log: [], ...o });
+  await open(page, { set: SET, people: [P('a', 'あ', { kana: 'あ', team2: 'Z高校', pos: 'GK' }), P('b', 'い', { kana: 'い', school: 'A高校', pos: 'FW', faculty: '経営学部', result: '合格' })] });
+  await page.locator('.tabbar [data-tab="list"]').click();
+  await page.locator('#filters .chip', { hasText: 'すべて' }).click();
+  const rows = page.locator('#list .person');
+  await expect(rows.nth(0)).toContainText('Z高校'); // 名簿シートから入った人は出身チーム
+  await expect(rows.nth(1)).toHaveClass(/passed/);
+  await page.selectOption('#sort', 'pass');
+  await expect(rows.nth(0)).toContainText('い');
+  await page.selectOption('#sort', 'school');
+  await expect(rows.nth(0)).toContainText('A高校');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('kanyu')).set.sort)).toBe('school');
+});
+
 test('入部予定の人用フォーム: 名前・高校・参加したい日だけ → 名簿シートは行を増やさず備考に足し、アプリでは入部確定のまま予定が入る', async ({ page }) => {
   await open(page, {
     set: { ...SET, gas: GAS, key: 'k9' },
