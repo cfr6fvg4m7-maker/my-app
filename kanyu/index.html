@@ -22,13 +22,14 @@
   <main>
     <!-- ホーム -->
     <section id="tab-home" class="tab">
-      <div class="card" id="home-count-card" hidden>
-        <h2>練習日ごとの人数</h2>
-        <div id="home-count" class="counts"></div>
-      </div>
-      <div id="home-days"></div>
+      <div id="home-kpi" class="kpi"></div>
       <div class="card">
-        <h2>連絡する人</h2>
+        <div class="row tight between"><h2>これからの練習</h2><button class="btn small" type="button" data-act="tab" data-tab="prac">練習の予定へ</button></div>
+        <div id="home-count-card" hidden><div id="home-count" class="counts"></div></div>
+        <div id="home-days"></div>
+      </div>
+      <div class="card">
+        <h2>連絡する人 <span class="cnt-n" id="home-todo-n"></span></h2>
         <div id="home-todo"></div>
       </div>
       <div class="card">

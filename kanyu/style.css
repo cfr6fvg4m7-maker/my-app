@@ -155,3 +155,14 @@ body.selecting main { padding-bottom: 150px; }
 }
 label:has(> #sort) { display: inline-flex; align-items: center; gap: 6px; }
 #sort { width: auto; padding: 4px 8px; font-size: 13px; margin: 0; }
+
+/* ホーム: 上の数字・今日の練習・出欠の記録 */
+.kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.kpi button { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 6px; color: var(--text); font: inherit; cursor: pointer; text-align: center; }
+.kpi b { display: block; font-size: 28px; line-height: 1.1; color: var(--primary); }
+.kpi span { font-size: 12px; color: var(--muted); }
+.day.today .day-h { background: color-mix(in srgb, var(--warn) 22%, transparent); }
+.warn-box { border: 1px solid var(--warn); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; }
+.warn-box h3 { margin: 4px 0; color: var(--warn); font-size: 14px; }
+.btn.more { margin-top: 8px; width: 100%; }
+@media (max-width: 420px) { .kpi b { font-size: 22px; } }

@@ -481,38 +481,49 @@ function dayCounts() {
 let pracDay = '';
 const countsHtml = (cs, on) => cs.map(([d, n]) => `<button type="button" class="cnt${n ? '' : ' zero'}${d === on ? ' on' : ''}" data-act="prac-day" data-date="${d}"><span>${md(d)}</span><b>${n}人</b></button>`).join('');
 
+let homeAll = false;
 function renderHome() {
   const t = today(), tm = addDays(t, 1);
   const cs = dayCounts();
   $('#home-count-card').hidden = !cs.length;
   $('#home-count').innerHTML = countsHtml(cs);
   const up = S.visits.filter((v) => v.date >= t && person(v.pid));
+  // 上の数字: 全体・合格・入部確定・練習に来る予定の人(押すと名簿をしぼる)
+  const nJoin = S.people.filter((p) => p.status === 'join').length;
+  const kpi = [['all', '全体', S.people.length], ['pass', '合格', S.people.filter(isPass).length], ['join', '入部確定', nJoin], ['visit', '練習に来る予定', new Set(up.filter((v) => v.state === 'plan').map((v) => v.pid)).size]];
+  $('#home-kpi').innerHTML = kpi.map(([k, n, v]) => `<button type="button" data-act="${k === 'visit' ? 'tab' : 'filter'}" data-st="${k}" data-tab="prac"><b>${v}</b><span>${n}</span></button>`).join('');
+  // 今日・明日と、その次の練習(人がいる日だけ。最大3日)
   const dates = [...new Set(up.map((v) => v.date))].sort();
-  const show = [t, tm, ...dates.filter((d) => d > tm && d <= addDays(t, 7)).slice(0, 2)];
-  let html = '';
-  for (const d of [...new Set(show)]) {
-    const vs = S.visits.filter((v) => v.date === d && person(v.pid));
-    if (!vs.length && d !== t) continue;
+  const show = dates.filter((d) => d <= tm);
+  for (const d of dates) if (d > tm && show.length < 3 && (show.length === 0 || d <= addDays(t, 7))) show.push(d);
+  $('#home-days').innerHTML = show.length ? show.map((d) => {
+    const vs = up.filter((v) => v.date === d);
     const label = d === t ? '今日' : d === tm ? '明日' : `あと${daysBetween(t, d)}日`;
-    html += `<div class="card ${d === t && vs.length ? 'today-card' : ''}"><div class="row tight between"><h2>${label} ${md(d)} の練習参加 ${vs.length}人</h2>
-      ${vs.length ? `<button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button>` : ''}</div>
-      ${vs.length ? vs.map((v) => visitRow(v, { remind: d === tm && v.state === 'plan', thanks: d === t })).join('') : '<p class="muted small">予定はありません</p>'}</div>`;
-  }
-  $('#home-days').innerHTML = html;
+    const info = dateOf(d);
+    const common = info ? [info.time, isMatch(info) ? info.kind : '', info.place].filter(Boolean).join(' / ') : '';
+    return `<div class="day${d === t ? ' today' : ''}"><div class="day-h"><div><b class="day-d">${label} ${md(d)} の練習参加</b> <span class="cnt-n">${vs.length}人</span>${common ? `<div class="small muted">${esc(common)}</div>` : ''}</div>
+      <button class="btn small" data-act="day-share" data-date="${d}">部内に共有</button></div>
+      ${vs.map((v, i) => visitRow(v, { remind: d === tm && v.state === 'plan', thanks: d === t, common: info, no: i + 1 })).join('')}</div>`;
+  }).join('') : '<p class="muted small">これからの練習参加の予定はありません</p>';
 
   // 連絡する人
   const todo = [];
   for (const p of S.people) {
     if (!ACTIVE.includes(p.status)) continue;
     const last = lastContact(p);
-    if (p.next && p.next <= t) todo.push([p, p.next < t ? `<span class="late">連絡予定 ${md(p.next)}(${daysBetween(p.next, t)}日すぎ)</span>` : '<span class="late">今日 連絡する</span>', p.next]);
-    else if (p.status === 'lead' && !(p.log || []).length) todo.push([p, 'まだ一度も連絡していない', '0']);
-    else if (!p.next && last && daysBetween(last, t) >= QUIET_DAYS) todo.push([p, `最後の連絡から${daysBetween(last, t)}日`, last]);
+    if (p.next && p.next <= t) todo.push([p, p.next < t ? `<span class="late">連絡予定 ${md(p.next)}(${daysBetween(p.next, t)}日すぎ)</span>` : '<span class="late">今日 連絡する</span>', '0' + p.next]);
+    else if (p.status === 'lead' && !(p.log || []).length) todo.push([p, 'まだ一度も連絡していない', '1']);
+    else if (!p.next && last && daysBetween(last, t) >= QUIET_DAYS) todo.push([p, `最後の連絡から${daysBetween(last, t)}日`, '2' + last]);
   }
   const unrec = S.visits.filter((v) => v.date < t && v.state === 'plan' && person(v.pid));
   todo.sort((a, b) => String(a[2]).localeCompare(String(b[2])));
-  $('#home-todo').innerHTML = (unrec.length ? `<h3>出欠を記録していない練習参加</h3>${unrec.map((v) => `<div class="small muted">${md(v.date)}</div>` + visitRow(v)).join('')}` : '')
-    + (todo.length ? todo.map(([p, why]) => personRow(p, `<div class="small">${why}</div>`)).join('') : '<p class="muted small">いまは連絡が必要な人はいません 👍</p>');
+  $('#home-todo-n').textContent = todo.length ? `${todo.length}人` : '';
+  const LIMIT = 5;
+  const list = homeAll ? todo : todo.slice(0, LIMIT);
+  $('#home-todo').innerHTML = (unrec.length ? `<div class="warn-box"><h3>出欠を記録していない練習参加 ${unrec.length}件</h3>${unrec.map((v) => `<div class="small muted">${md(v.date)}</div>` + visitRow(v)).join('')}</div>` : '')
+    + (todo.length ? list.map(([p, why]) => personRow(p, `<div class="small">${why}</div>`)).join('')
+      + (todo.length > LIMIT ? `<button class="btn small more" type="button" data-act="home-all">${homeAll ? '少なくする' : `全部見る(あと${todo.length - LIMIT}人)`}</button>` : '')
+      : '<p class="muted small">いまは連絡が必要な人はいません 👍</p>');
 
   const cnt = Object.fromEntries(ST.map(([k]) => [k, 0]));
   S.people.forEach((p) => { cnt[p.status] = (cnt[p.status] || 0) + 1; });
@@ -903,6 +914,7 @@ document.addEventListener('click', async (e) => {
     case 'close-view': $('#dlg-view').close(); break;
     case 'edit': openEdit(id); break;
     case 'filter': filter = el.dataset.st; showTab('list'); renderList(); break;
+    case 'tab': showTab(el.dataset.tab); break;
     case 'sel-mode': selMode = !selMode; picked.clear(); renderList(); break;
     case 'sel-toggle': if (picked.has(id)) picked.delete(id); else picked.add(id); renderList(); break;
     case 'sel-all': { const all = shown.every((x) => picked.has(x)); for (const x of shown) if (all) picked.delete(x); else picked.add(x); renderList(); break; }
@@ -978,6 +990,7 @@ document.addEventListener('click', async (e) => {
     case 'share-line': openLine(`${S.set.club || 'サッカー部'}の練習に参加してみませんか?\n参加したい日を選んで申込できます👇\n${applyUrl()}`); break;
     case 'day-share': copy(daySummary(el.dataset.date)); break;
     case 'prac-pdf': pracPdf(); break;
+    case 'home-all': homeAll = !homeAll; renderHome(); break;
     case 'prac-day': pracDay = el.dataset.date; if ($('#tab-prac').hidden) showTab('prac'); renderPrac(); break;
     case 'share-summary': copy(fullSummary()); break;
     case 'export-csv': download(`勧誘名簿_${t}.csv`, toCsv(), 'text/csv'); break;
