@@ -744,6 +744,8 @@ test('Excel → スプレッドシート: マクロに URL と合言葉が入り
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain('Const GAS_KEY As String = "kx"');
   expect(text).toContain('Sub スプレッドシートへ送る()');
+  expect(text).toContain('Sub Auto_Open()'); // 開いたら自動で同期
+  expect(text).toContain('WatchBook');
 });
 
 test('Excel ⇄ スプレッドシート(v2): Excelが一番。Excelに入っているものはExcelの内容、Excelが空のところはスプレッドシートの内容に。片方にだけいる人は両方に', () => {
