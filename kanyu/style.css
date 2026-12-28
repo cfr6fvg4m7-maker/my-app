@@ -56,11 +56,13 @@ textarea { resize: vertical; }
 .pipe button { border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 10px; padding: 8px 4px; font-family: inherit; cursor: pointer; }
 .pipe b { display: block; font-size: 22px; }
 .pipe span { font-size: 12px; }
-.person { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.person { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); cursor: pointer; }
 .card > .person:first-of-type, #list .person:first-child { border-top: 0; }
 .person .main { flex: 1; min-width: 0; }
 .person .nm { font-weight: 600; }
-.person .sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .sub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.person .sub .sch { color: var(--text); font-weight: 600; }
+.person .sub span + span::before { content: '・'; margin: 0 2px; color: var(--muted); }
 .late { color: var(--danger); font-weight: 600; }
 .day { margin-top: 6px; }
 .day h3 { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
