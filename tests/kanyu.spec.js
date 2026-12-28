@@ -144,6 +144,10 @@ test('ホーム: 今日の練習参加・前日連絡・連絡する人・出欠
   const todo = page.locator('#home-todo');
   await expect(todo).toContainText('連絡予定すぎ');
   await expect(todo).toContainText('2日すぎ');
+  await expect(page.locator('#home-todo-n')).toHaveText('6人');
+  await expect(todo.locator('.person')).toHaveCount(5); // はじめは5人だけ(連絡予定をすぎた人が先)
+  await todo.locator('[data-act="home-all"]').click();
+  await expect(todo.locator('.person')).toHaveCount(6);
   await expect(todo).toContainText('最後の連絡から30日');
   await expect(todo).toContainText('まだ一度も連絡していない');
   await expect(todo).not.toContainText('入部確定');
@@ -164,8 +168,10 @@ test('ホーム: 今日の練習参加・前日連絡・連絡する人・出欠
   await expect(page.locator('#tab-msg')).toBeVisible();
   await expect(page.locator('#m-text')).toHaveValue(/明日来る人さん\n\n明日 12月11日\(金\) の練習/);
 
-  // 状況の数からフィルター
+  // 上の数字(全体・合格・入部確定・練習に来る予定)
   await page.locator('.tabbar [data-tab="home"]').click();
+  await expect(page.locator('#home-kpi button')).toHaveText(['7全体', '0合格', '1入部確定', '1練習に来る予定']);
+  // 状況の数からフィルター
   await page.locator('#home-pipe [data-st="join"]').click();
   await expect(page.locator('#list .person')).toHaveCount(1);
   await expect(page.locator('#list')).toContainText('入部確定');
