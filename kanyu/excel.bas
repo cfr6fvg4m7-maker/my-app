@@ -4,13 +4,84 @@
 ' - Excel が一番。片方にだけいる人は足す。同じ人が何行もあるときは上の行にまとめる。勧誘ノートで消した人は消す
 ' - 足した人には続きの番号を入れ、上の行と同じ書式にする。見出しがスプレッドシートにない列はそのまま
 ' - 合格の行は、ほかの合格の行と同じ色・書式にする
+' - 一度「スプレッドシートと同期」を押したブックとシートは、次から開くたびに自動で同期する(個人用マクロブックに入れたとき)
 ' 内容は Excel から Google に直接送られ、ほかには送られない
 Const GAS_URL As String = "__URL__"
 Const GAS_KEY As String = "__KEY__"
 
+Private synced As Collection ' 開いてから自動で同期したブック
+Private nextCheck As Date
+Private barUntil As Date
+
+' 手で押したとき: 開いているシートで同期する。このブックとシートを覚えて、次から開いたときに自動で同期する
 Sub スプレッドシートと同期()
-    Dim ws As Worksheet, rg As Range, r As Long, c As Long, cellTxt As String, rowTxt As String, v As Variant
-    Set ws = ActiveSheet
+    If SyncSheet(ActiveSheet, False) Then
+        SaveSetting "kanyu", "sync", "book", ActiveWorkbook.Name
+        SaveSetting "kanyu", "sync", "sheet", ActiveSheet.Name
+        ' 見張りがまだなら始める(今のブックはもう同期したので、閉じてまた開いたときに自動で同期する)
+        On Error Resume Next
+        If synced Is Nothing Then Set synced = New Collection
+        synced.Add ActiveWorkbook.Name, ActiveWorkbook.Name
+        If nextCheck = 0 Then WatchBook
+    End If
+End Sub
+
+' Excel を起動したとき(個人用マクロブックが開いたとき)に見張りを始め、閉じるときにやめる
+Sub Auto_Open()
+    WatchBook
+End Sub
+Sub Auto_Close()
+    On Error Resume Next
+    Application.OnTime nextCheck, "'" & ThisWorkbook.Name & "'!WatchBook", , False
+End Sub
+
+' 前に同期したブックが開かれたら、開くたびに1回だけ自動で同期する(5秒ごとに確かめる)
+Sub WatchBook()
+    Dim book As String, sh As String, wb As Workbook, ws As Worksheet, n As Variant, keep As Collection
+    On Error Resume Next
+    If synced Is Nothing Then Set synced = New Collection
+    ' 閉じたブックは忘れる(また開いたら、また同期する)
+    Set keep = New Collection
+    For Each n In synced
+        Set wb = Nothing
+        Set wb = Workbooks(CStr(n))
+        If Not wb Is Nothing Then keep.Add CStr(n), CStr(n)
+    Next n
+    Set synced = keep
+    If barUntil > 0 And Now > barUntil Then Application.StatusBar = False: barUntil = 0
+    book = GetSetting("kanyu", "sync", "book", "")
+    sh = GetSetting("kanyu", "sync", "sheet", "")
+    If Len(book) > 0 And Len(sh) > 0 Then
+        Set wb = Nothing
+        Set wb = Workbooks(book)
+        If Not wb Is Nothing Then
+            n = Empty
+            n = synced(book)
+            If IsEmpty(n) Then
+                synced.Add book, book
+                Set ws = Nothing
+                Set ws = wb.Worksheets(sh)
+                If Not ws Is Nothing Then SyncSheet ws, True
+                Application.ScreenUpdating = True
+            End If
+        End If
+    End If
+    nextCheck = Now + TimeValue("00:00:05")
+    Application.OnTime nextCheck, "'" & ThisWorkbook.Name & "'!WatchBook"
+End Sub
+
+' 知らせる: 手で押したときは画面に、自動のときは下の帯(ステータスバー)に出す
+Private Sub Say(ByVal msg As String, ByVal quiet As Boolean, Optional ByVal style As VbMsgBoxStyle = vbInformation)
+    If quiet Then
+        Application.StatusBar = "勧誘ノート: " & Replace(msg, vbCrLf, " ")
+        barUntil = Now + TimeValue("00:00:15")
+    Else
+        MsgBox msg, style
+    End If
+End Sub
+
+Private Function SyncSheet(ws As Worksheet, ByVal quiet As Boolean) As Boolean
+    Dim rg As Range, r As Long, c As Long, cellTxt As String, rowTxt As String, v As Variant
     Set rg = ws.UsedRange
     For r = 1 To rg.Rows.Count
         cellTxt = ""
@@ -35,13 +106,13 @@ Sub スプレッドシートと同期()
 
     If Left$(res, 3) <> "OK" & vbTab Then
         If InStr(res, "head") > 0 Then
-            MsgBox "「氏名」の列が見つかりませんでした。名簿のシートを開いてから実行してください。", vbExclamation
+            Say "「氏名」の列が見つかりませんでした。名簿のシートを開いてから実行してください。", quiet, vbExclamation
         ElseIf InStr(res, "key") > 0 Then
-            MsgBox "合言葉が違います。勧誘ノートからマクロをコピーし直してください。", vbExclamation
+            Say "合言葉が違います。勧誘ノートからマクロをコピーし直してください。", quiet, vbExclamation
         Else
-            MsgBox "うまくいったか分かりませんでした。スプレッドシートのコードを新しくしたか(新バージョンでデプロイ)確かめてください。" & vbCrLf & Left$(res, 200), vbExclamation
+            Say "うまくいったか分かりませんでした。スプレッドシートのコードを新しくしたか(新バージョンでデプロイ)確かめてください。" & vbCrLf & Left$(res, 200), quiet, vbExclamation
         End If
-        Exit Sub
+        Exit Function
     End If
 
     ' スプレッドシートの内容を Excel に入れる(違うマスだけ書く)
@@ -191,13 +262,15 @@ Sub スプレッドシートと同期()
     End If
     Application.ScreenUpdating = True
 
-    MsgBox "スプレッドシートと同じにしました。" & vbCrLf & _
+    SyncSheet = True
+    Say "スプレッドシートと同じにしました。" & vbCrLf & _
         "スプレッドシート: 書き換え " & f(1) & "人 / 追加 " & f(2) & "人" & vbCrLf & _
-        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人 / 削除 " & dels.Count & "人 / 上に詰めた " & moved & "人 / 合格の色 " & colored & "人", vbInformation
-    Exit Sub
+        "Excel: 書き換え " & changed & "か所 / 追加 " & got & "人 / 削除 " & dels.Count & "人 / 上に詰めた " & moved & "人 / 合格の色 " & colored & "人", quiet
+    Exit Function
 NG:
-    MsgBox "送れませんでした。インターネットにつながっているか確かめてください。" & vbCrLf & Err.Description, vbExclamation
-End Sub
+    Application.ScreenUpdating = True
+    Say "送れませんでした。インターネットにつながっているか確かめてください。" & vbCrLf & Err.Description, quiet, vbExclamation
+End Function
 
 ' 前の名前でも動くように
 Sub スプレッドシートへ送る()
