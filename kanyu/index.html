@@ -49,7 +49,15 @@
       <div class="card">
         <input id="q" type="search" placeholder="名前・高校・ポジションで探す" aria-label="探す">
         <div id="filters" class="chips"></div>
-        <div class="row"><button class="btn small" type="button" id="btn-sel" data-act="sel-mode">まとめて選ぶ</button></div>
+        <div class="row tight between">
+          <button class="btn small" type="button" id="btn-sel" data-act="sel-mode">まとめて選ぶ</button>
+          <label class="small muted">並び <select id="sort">
+            <option value="next">連絡する日が近い順</option>
+            <option value="pass">合格を上に</option>
+            <option value="school">高校順</option>
+            <option value="name">名前順</option>
+          </select></label>
+        </div>
       </div>
       <div id="list"></div>
     </section>
